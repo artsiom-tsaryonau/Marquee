@@ -7,6 +7,8 @@
 #                         [--size 1280x720] [--record] [--out DIR] [--drive] [--keep-saves]
 #                         [--visible]
 #
+# Hidden runs also record what the game played into OUT/sound.wav and measure it
+# (OUT/sound.json).
 # --visible shows the game in a window on the desktop, with sound, so the owner can
 # watch. Input from headless-drive.py still goes only to that window's private
 # display. Containerized runners and saves behave as in a hidden run.
@@ -70,6 +72,18 @@ start_silent_audio() {
     private pipewire-pulse > "$silent_dir/pulse.log" 2>&1 & audio_pids+=($!)
     wait_socket "$silent_dir/pulse/native"
     PULSE_SERVER="unix:$silent_dir/pulse/native" pactl load-module module-null-sink sink_name=silent > /dev/null
+    # Record what the game sends to that sink, so sound can be measured and heard
+    # later without anything reaching the speakers.
+    PULSE_SERVER="unix:$silent_dir/pulse/native" parecord --device=silent.monitor \
+        --rate=48000 --channels=2 --format=s16le --file-format=wav "$out/sound.wav" \
+        2> "$silent_dir/record.log" & sound=$!
+}
+finish_sound() {
+    [ -n "${sound:-}" ] || return 0
+    kill -INT "$sound" 2>/dev/null || true
+    wait "$sound" 2>/dev/null || true
+    sound=""
+    python3 "$root/scripts/play_check_sound.py" "$out/sound.wav" "$out/sound.json" || true
 }
 # Only the game gets these (after gamescope's --). Its runtime folder is private so
 # containers mount the silent sockets; gamescope's own sockets are linked in, or
@@ -89,6 +103,7 @@ stop_game() {
 }
 # On any exit, stop the game first.
 cleanup() {
+    finish_sound
     stop_game
     pkill -KILL -f "gamescope --backend $backend -W $w -H $h" 2>/dev/null || true
     kill "${guard:-}" 2>/dev/null || true
@@ -185,6 +200,7 @@ if [ -n "$recorder" ]; then
     kill -INT "$recorder" 2>/dev/null || true
     wait "$recorder" 2>/dev/null || true
 fi
+finish_sound
 stop_game
 wait "$launcher" 2>/dev/null || true
 sleep 1

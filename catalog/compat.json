@@ -24,8 +24,8 @@
       "key": "CUSA03745",
       "status": "gameplay",
       "checked": "2026-11-28",
-      "note": "Walking with Trico. Needs Marquee's Ngs2 audio patch (catalog/source-builds/shadps4). If the opening stays on one picture, try the stick, then Enter, Yes (Skip). Sound not judged.",
-      "runner": "shadps4-ngs2",
+      "note": "Released shadPS4 0.21.0, silent: mash the wake-up prompt, then if a scene stays still press Enter, Yes (Skip); walked with Trico. The audio-patched build (runner shadps4-ngs2) plays sound in the opening but did not pass the wake-up prompt in its one run through Marquee.",
+      "runner": "shadps4",
       "upstream": "shadPS4's Linux report: in-game. Its reports require the console's own firmware libraries."
     },
     {
@@ -278,7 +278,37 @@
       "key": "58410A83",
       "status": "boots",
       "checked": "2026-11-28",
-      "note": "Stays on the lure demo: Start and A are ignored from the keyboard and a gamepad. It reads input with XamInputGetKeystrokeEx, as the Dreamcast Collection picker does."
+      "note": "Stays on the lure demo. A patched Xenia showed Start and A reaching the game through XamInputGetState, so input is delivered; the cause is unknown."
+    },
+    {
+      "system": "ps4",
+      "key": "CUSA03173",
+      "status": "gameplay",
+      "checked": "2026-11-28",
+      "note": "Walking in the clinic; no exploding geometry seen. Seeded relaxed readbacks. Choose Play Offline; click the on-screen keyboard to type a name. Sound present.",
+      "runner": "shadps4"
+    },
+    {
+      "system": "ps4",
+      "key": "CUSA24899",
+      "status": "broken",
+      "checked": "2026-11-28",
+      "note": "Quits after 15 s calling Sony's libSceLibcInternal functions, which shadPS4 does not provide; its testers use firmware modules dumped from their own PS4.",
+      "runner": "shadps4"
+    },
+    {
+      "system": "n64",
+      "key": "Legend of Zelda, The - Ocarina of Time (axekin.com)",
+      "status": "gameplay",
+      "checked": "2026-11-28",
+      "note": "Walking in Link's house. Sound present. RMG's update popup is turned off."
+    },
+    {
+      "system": "xbox",
+      "key": "Tom Clancy's Splinter Cell (axekin.com)",
+      "status": "gameplay",
+      "checked": "2026-11-28",
+      "note": "Training level; camera control (I J K L). Walking (E S D F) hardly moved Sam in the test. Sound present."
     }
   ]
 }

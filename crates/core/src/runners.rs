@@ -428,6 +428,30 @@ mod title_runner_tests {
         }
     }
 
+    /// A runner made for certain games is only ever chosen when its system
+    /// accepts it, so a missing line there silently leaves it unused.
+    #[test]
+    fn every_title_runner_is_accepted_by_its_systems() {
+        let catalogue = crate::emulators::catalogue().unwrap();
+        for def in catalogue.iter().filter(|d| !d.titles.is_empty()) {
+            for system in &def.systems {
+                let mut candidate = runner(&def.id);
+                candidate.systems = vec![system.clone()];
+                assert!(
+                    compatible(&candidate, system),
+                    "{} is not listed for {system}",
+                    def.id
+                );
+                for title in &def.titles {
+                    assert_eq!(
+                        for_title(std::slice::from_ref(&candidate), system, title),
+                        Some(candidate.id.as_str())
+                    );
+                }
+            }
+        }
+    }
+
     #[test]
     fn a_title_runner_serves_only_its_titles() {
         let both = [runner("order1886"), runner("shadps4")];

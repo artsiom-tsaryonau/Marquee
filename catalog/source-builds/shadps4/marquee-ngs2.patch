@@ -21,7 +21,7 @@ index 0c45a5d8..44984912 100644
  struct OrbisNgs2CustomVoiceReverbParam {
      OrbisNgs2VoiceParamHeader header;
 diff --git a/src/core/libraries/ngs2/ngs2_impl.cpp b/src/core/libraries/ngs2/ngs2_impl.cpp
-index a1772930..5b965da6 100644
+index a1772930..946a2a62 100644
 --- a/src/core/libraries/ngs2/ngs2_impl.cpp
 +++ b/src/core/libraries/ngs2/ngs2_impl.cpp
 @@ -12,6 +12,7 @@
@@ -105,7 +105,7 @@ index a1772930..5b965da6 100644
      case RackId::CustomMastering:
          LOG_ERROR(Lib_Ngs2, "Custom rack creation is not implemented (id={:#x})", rackId);
          return ORBIS_NGS2_ERROR_FAIL;
-@@ -504,10 +551,18 @@ s32 CreateRack(const std::shared_ptr<System>& system, const RackConfig& config,
+@@ -504,10 +551,16 @@ s32 CreateRack(const std::shared_ptr<System>& system, const RackConfig& config,
          BufferArena arena{buffer};
          rack->info = arena.Allocate<OrbisNgs2RackInfo>();
          rack->voices = arena.Allocate<Voice>(config.option.maxVoices);
@@ -115,17 +115,15 @@ index a1772930..5b965da6 100644
              rack->runtime.resize(config.option.maxVoices);
          }
  
-+        if (IsSubmixer(config.id)) {
-+            for (auto& runtime : rack->runtime) {
-+                runtime.ports.assign(config.option.maxPorts, VoicePort{});
-+                runtime.matrices.assign(config.option.maxMatrices, {});
-+            }
++        for (auto& runtime : rack->runtime) {
++            runtime.ports.assign(config.option.maxPorts, VoicePort{});
++            runtime.matrices.assign(config.option.maxMatrices, {});
 +        }
 +
          auto& info = *rack->info;
          std::copy_n(config.option.name, sizeof(info.name), info.name);
          info.name[sizeof(info.name) - 1] = 0;
-@@ -549,6 +604,20 @@ s32 CreateRack(const std::shared_ptr<System>& system, const RackConfig& config,
+@@ -549,6 +602,20 @@ s32 CreateRack(const std::shared_ptr<System>& system, const RackConfig& config,
      }
  }
  
@@ -146,7 +144,7 @@ index a1772930..5b965da6 100644
  const OrbisNgs2VoiceParamHeader* NextParam(const OrbisNgs2VoiceParamHeader* header) {
      return header->next ? reinterpret_cast<const OrbisNgs2VoiceParamHeader*>(
                                reinterpret_cast<const u8*>(header) + header->next)
-@@ -577,6 +646,12 @@ s32 ApplyVoiceEvent(const HandleEntry& entry, u32 eventId) {
+@@ -577,6 +644,12 @@ s32 ApplyVoiceEvent(const HandleEntry& entry, u32 eventId) {
      const bool isSetup = isSampler ? runtime.sampler.IsSetup() : runtime.mastering.IsSetup();
      const auto event = static_cast<VoiceEvent>(eventId);
  
@@ -159,12 +157,18 @@ index a1772930..5b965da6 100644
      if (event == VoiceEvent::Play && !isSetup) {
          return ORBIS_NGS2_ERROR_UNINIT_VOICE;
      }
-@@ -692,10 +767,16 @@ s32 ApplyVoiceParam(const HandleEntry& entry, const OrbisNgs2VoiceParamHeader& h
+@@ -692,10 +765,22 @@ s32 ApplyVoiceParam(const HandleEntry& entry, const OrbisNgs2VoiceParamHeader& h
          if (param.port >= maxPorts || param.port >= runtime.ports.size()) {
              return ORBIS_NGS2_ERROR_INVALID_PORT_INDEX;
          }
 -        if (param.destHandle && !FindHandle(param.destHandle, HandleType::Voice).rack) {
 -            return ORBIS_NGS2_ERROR_INVALID_PATCH;
++        // The Last Guardian connects a port and then sends it an empty
++        // destination, expecting the connection to stay. Taking that as a
++        // disconnect silences every sound.
++        if (!param.destHandle) {
++            return ORBIS_OK;
++        }
 +        // A game may name a whole rack as the destination: its first voice.
 +        auto destHandle = param.destHandle;
 +        if (destHandle && !FindHandle(destHandle, HandleType::Voice).rack) {
@@ -179,7 +183,19 @@ index a1772930..5b965da6 100644
          runtime.ports[param.port].destInputId = param.destInputId;
          return ORBIS_OK;
      }
-@@ -752,6 +833,25 @@ s32 ApplyVoiceParam(const HandleEntry& entry, const OrbisNgs2VoiceParamHeader& h
+@@ -719,10 +804,10 @@ s32 ApplyVoiceParam(const HandleEntry& entry, const OrbisNgs2VoiceParamHeader& h
+         if (!sizeIs(sizeof(OrbisNgs2SamplerVoiceSetupParam))) {
+             return ORBIS_NGS2_ERROR_INVALID_VOICE_CONTROL_SIZE;
+         }
++        // Setting a voice up again keeps its connections.
+         const auto result =
+             runtime.sampler.Setup(ParamAs<OrbisNgs2SamplerVoiceSetupParam>(header).format);
+         if (result >= 0) {
+-            ResetVoicePorts(rack, runtime);
+             state |= StateFlagInUse;
+         }
+         return result;
+@@ -752,6 +837,24 @@ s32 ApplyVoiceParam(const HandleEntry& entry, const OrbisNgs2VoiceParamHeader& h
          return result;
      }
      default: {
@@ -194,7 +210,6 @@ index a1772930..5b965da6 100644
 +                const bool playing = runtime.mastering.playing;
 +                runtime.mastering.Setup(channels);
 +                runtime.mastering.playing = playing;
-+                ResetVoicePorts(rack, runtime);
 +                state |= StateFlagInUse;
 +                return ORBIS_OK;
 +            }
@@ -205,7 +220,7 @@ index a1772930..5b965da6 100644
          const u32 family = header.id & 0xF0000000;
          if ((family == 0x10000000 && rack.config.id == RackId::Sampler) ||
              (family == 0x30000000 && rack.config.id == RackId::Mastering)) {
-@@ -763,9 +863,35 @@ s32 ApplyVoiceParam(const HandleEntry& entry, const OrbisNgs2VoiceParamHeader& h
+@@ -763,9 +866,35 @@ s32 ApplyVoiceParam(const HandleEntry& entry, const OrbisNgs2VoiceParamHeader& h
      }
  }
  
@@ -241,7 +256,7 @@ index a1772930..5b965da6 100644
      for (const auto handle : system.racks) {
          const auto entry = FindHandle(handle, HandleType::Rack);
          if (!entry.rack || !entry.rack->alive) {
-@@ -775,6 +901,16 @@ void RenderSystem(System& system, std::span<const OrbisNgs2RenderBufferInfo> buf
+@@ -775,6 +904,16 @@ void RenderSystem(System& system, std::span<const OrbisNgs2RenderBufferInfo> buf
              samplerRacks.push_back(entry.rack);
          } else if (entry.rack->config.id == RackId::Mastering) {
              masteringRacks.push_back(entry.rack);
@@ -258,7 +273,7 @@ index a1772930..5b965da6 100644
          }
      }
  
-@@ -798,26 +934,21 @@ void RenderSystem(System& system, std::span<const OrbisNgs2RenderBufferInfo> buf
+@@ -798,26 +937,21 @@ void RenderSystem(System& system, std::span<const OrbisNgs2RenderBufferInfo> buf
              voiceOutput.resize(static_cast<size_t>(grain) * channels);
              sampler.Render(voiceOutput, grain, system.info->sampleRate);
  
@@ -299,7 +314,7 @@ index a1772930..5b965da6 100644
          }
      }
  
-@@ -1254,7 +1385,7 @@ s32 VoiceGetStateFlags(OrbisNgs2Handle voiceHandle, u32* outStateFlags) {
+@@ -1254,7 +1388,7 @@ s32 VoiceGetStateFlags(OrbisNgs2Handle voiceHandle, u32* outStateFlags) {
      }
  
      auto voice = LockedHandle{voiceHandle, HandleType::Voice};
@@ -308,7 +323,7 @@ index a1772930..5b965da6 100644
      return voice ? ORBIS_OK : ORBIS_NGS2_ERROR_INVALID_VOICE_HANDLE;
  }
  
-@@ -1273,7 +1404,8 @@ s32 VoiceGetState(OrbisNgs2Handle voiceHandle, OrbisNgs2VoiceState* outState, si
+@@ -1273,7 +1407,8 @@ s32 VoiceGetState(OrbisNgs2Handle voiceHandle, OrbisNgs2VoiceState* outState, si
      }
  
      const auto id = voice.entry.rack->config.id;
@@ -318,7 +333,7 @@ index a1772930..5b965da6 100644
                              : id == RackId::Submixer ? sizeof(OrbisNgs2SubmixerVoiceState)
                              : id == RackId::Reverb   ? sizeof(OrbisNgs2ReverbVoiceState)
                                                       : sizeof(OrbisNgs2MasteringVoiceState);
-@@ -1281,7 +1413,7 @@ s32 VoiceGetState(OrbisNgs2Handle voiceHandle, OrbisNgs2VoiceState* outState, si
+@@ -1281,7 +1416,7 @@ s32 VoiceGetState(OrbisNgs2Handle voiceHandle, OrbisNgs2VoiceState* outState, si
      // Firmware accepts intermediate sizes without writing any part of the state.
      if (stateSize == sizeof(*outState) || stateSize >= fullSize) {
          std::memset(outState, 0, stateSize == sizeof(*outState) ? sizeof(*outState) : fullSize);

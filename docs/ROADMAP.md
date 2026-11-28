@@ -340,9 +340,13 @@ judged by play checks.
 **Open, in order:**
 
 1. **Broken:** samsh5nd (the set has no program or sound-sample files, and
-   `neogeo.zip` is not on this PC). The Last Guardian plays with a
-   [patched shadPS4](../catalog/source-builds/shadps4/README.md); open there:
-   judging its sound, one opening pause that may need Skip, effect modules.
+   `neogeo.zip` is not on this PC); Stray (needs Sony's `libSceLibcInternal`).
+   **The Last Guardian** reaches gameplay silently on released shadPS4. The
+   [audio-patched build](../catalog/source-builds/shadps4/README.md) now produces
+   sound but has not passed the wake-up prompt through Marquee, so the owner's
+   library is set to the released one for this game. Until 2026-11-28 night the
+   patched runner was never chosen (missing from `catalog/systems/ps4.json`), so
+   earlier "through Marquee" results for it were the released build.
 2. **Partly working:** Need for Speed past its intro; the "menus" rows played further.
 3. **Untested:** 42 of the 43 Ren'Py games and 8 of the 9 Windows games taken
    over from Lutris ([Windows runner](LAUNCHERS.md)); one of each ran on the
@@ -354,10 +358,9 @@ judged by play checks.
 5. **Xbox 360 Arcade:** single-file packages list, play and package
    (`marquee xbox360-arcade <package or disc> --out <folder>`). They run as trials
    under Xenia's default licence setting. SEGA Bass Fishing and the Dreamcast
-   Collection menu ignore input; both read it with `XamInputGetKeystrokeEx`. Lead,
-   unproven: at the pinned commit its any-user branch declares `result` twice, so
-   "no key waiting" is returned as "not connected". Testing that needs a Xenia
-   source build. Packages with separate data files are not supported. **PS5** is
+   Collection menu ignore input. A patched Xenia showed Start and A reaching Bass
+   Fishing through `XamInputGetState`, so the cause is not input delivery; it is
+   unknown. Packages with separate data files are not supported. **PS5** is
    not wired.
 6. **Packaging:** emulator games export, verify and import
    ([packages](PORTABLE_PACKAGES.md)); MP2 (launch an imported game in a second

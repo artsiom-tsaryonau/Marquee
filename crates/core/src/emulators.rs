@@ -1375,7 +1375,14 @@ mod tests {
             "[Rosalie's Mupen GUI - Input Plugin Profile 0]\n\nPluggedIn = True\nDeviceType = 4\n";
         fs::write(&path, owner).unwrap();
         seed_config(&def, temp.path());
-        assert_eq!(fs::read_to_string(&path).unwrap(), owner);
+        // The owner's layout stays as it was; only the update check, which
+        // blocks every launch, is added after it.
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.starts_with(owner));
+        assert_eq!(
+            &text[owner.len()..],
+            "\n[Rosalie's Mupen GUI]\nCheckForUpdates = False\n"
+        );
     }
 
     #[test]

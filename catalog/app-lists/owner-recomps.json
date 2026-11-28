@@ -1,0 +1,14 @@
+{
+  "name": "Owner's recomp watch list (2026-11-28)",
+  "apps": [
+    {"name": "Ultimate No Mercy", "folderName": "ultimate-no-mercy", "repository": "shadynightinteractive/ultimate-no-mercy", "tags": ["n64", "windows-only", "needs WWF No Mercy USA Rev 1"]},
+    {"name": "Shadow Hearts: Nocturne", "folderName": "shadow-hearts-nocturne", "repository": "NfgOdin/Shadow-Hearts-Nocturne", "tags": ["ps1", "ps2", "windows-only", "needs NTSC-U discs"]},
+    {"name": "Syndicate recomp", "folderName": "syndicate-recomp", "repository": "panalexeu/syndicate-recomp", "tags": ["xbox360", "linux source build", "title screen only", "needs Syndicate 2012"]},
+    {"name": "Metroid Prime 4 recomp", "folderName": "metroid-prime-4-recomp", "repository": "jaigner-hub/metroid-prime-4-recomp", "tags": ["switch", "windows-only", "needs Metroid Prime 4 Beyond"]},
+    {"name": "Moon River (Bayonetta 2)", "folderName": "moon-river", "repository": "Zexyen/Moon-River", "tags": ["switch", "linux", "needs Bayonetta 2 1.2"]},
+    {"name": "TMSRecomp", "folderName": "tmsrecomp", "repository": "godofknife/TMSRecomp", "tags": ["switch", "linux experimental", "needs Tokyo Mirage Sessions 1.0.0"]},
+    {"name": "PE2PC (Parasite Eve II)", "folderName": "pe2-pc-port", "repository": "Snaity-CORE/pe2-pc-port", "tags": ["ps1", "windows release", "needs SLUS-01042 and SLUS-01055"]},
+    {"name": "Midtown Madness 3 recomp", "folderName": "midtown-madness-3", "repository": "lakshya16157/midtown-madness-3-PC-Native", "tags": ["xbox", "linux", "needs Midtown Madness 3"]},
+    {"name": "Alter Echo recomp", "folderName": "alter-echo-recomp", "repository": "WNBDEV/alter-echo-recomp", "tags": ["xbox", "linux", "needs Alter Echo NTSC"]}
+  ]
+}

@@ -22,6 +22,14 @@
   "fullscreen_args": [
     "--fullscreen"
   ],
+  "settings": [
+    {
+      "path": "RMG/mupen64plus.cfg",
+      "section": "Rosalie's Mupen GUI",
+      "key": "CheckForUpdates",
+      "value": "False"
+    }
+  ],
   "seed_sections": [
     {
       "path": "RMG/mupen64plus.cfg",
