@@ -11,7 +11,7 @@
   ],
   "binary": "AppRun",
   "config_subdir": "vita3k",
-  "requirement": "PS Vita emulator (rolling CI build, recorded by file hash). Needs the official firmware (PSVUPDAT.PUP) and font package (PSP2UPDAT.PUP), installed with --firmware. PSN .pkg games install with their zRIF licence. Library Play is not wired yet.",
+  "requirement": "PS Vita emulator (rolling CI build, recorded by file hash). Needs the official firmware (PSVUPDAT.PUP) and font package (PSP2UPDAT.PUP), installed with --firmware. Install games with Vita3K itself, using your own licence; Marquee lists and starts installed games. Keyboard: X Cross, C Circle, WASD left stick, IJKL right stick, Enter Start.",
   "firmware": [
     {
       "name": "PSVUPDAT.PUP",
@@ -27,5 +27,12 @@
       "dir": "vita3k/firmware",
       "note": "PS Vita font package from Sony; Vita3K uses it for system fonts."
     }
-  ]
+  ],
+  "launch": [
+    "--frontend",
+    "sdl",
+    "-r",
+    "{folder}"
+  ],
+  "kind": "emulator"
 }

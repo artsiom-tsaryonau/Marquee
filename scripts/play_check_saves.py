@@ -44,6 +44,7 @@ SAVES = [
     "rpcs3/xdg-config/rpcs3/dev_hdd0/savedata",
     "shadps4/xdg-data/shadPS4/home/*/savedata",
     "shadps4/xdg-data/shadPS4/home/*/trophy",
+    "vita3k/xdg-data/Vita3K/Vita3K/ux0/user/*/savedata",
     "xemu/xdg-data/xemu/xemu/xbox_hdd.qcow2",
     "xemu/xdg-data/xemu/xemu/eeprom.bin",
     "xenia/xdg-data/content",

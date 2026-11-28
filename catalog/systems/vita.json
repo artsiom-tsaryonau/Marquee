@@ -1,0 +1,14 @@
+{
+  "id": "vita",
+  "display_name": "PlayStation Vita",
+  "supported_extensions": [
+    "bin"
+  ],
+  "skipped_extensions": [
+    "pkg",
+    "vpk"
+  ],
+  "runner_kind": "emulator",
+  "emulator": "vita3k",
+  "notes": "Games already installed in Vita3K (ux0/app/<title ID>/eboot.bin beside sce_sys/param.sfo). Install a dump or package with Vita3K itself, using your own licence."
+}

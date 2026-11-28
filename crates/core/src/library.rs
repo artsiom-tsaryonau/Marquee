@@ -169,6 +169,10 @@ fn walk_dir(
         {
             continue;
         }
+        // A game installed in Vita3K is `app/<title ID>/eboot.bin`.
+        if descriptor.id == "vita" && vita_installed_param(&path).is_none() {
+            continue;
+        }
         if descriptor.id == "renpy" && !is_renpy_start_script(&path) {
             continue; // Libraries inside a game ship shell scripts of their own.
         }
@@ -236,7 +240,11 @@ fn ingest_disc(
     } else {
         None
     };
-    let ps4 = (descriptor.id == "ps4").then(|| ps4_param(path)).flatten();
+    let ps4 = match descriptor.id.as_str() {
+        "ps4" => ps4_param(path),
+        "vita" => vita_installed_param(path),
+        _ => None,
+    };
     let installed = (descriptor.id == "ps3" && kind == MediaKind::Rom)
         .then(|| ps3_installed_param(path))
         .flatten();
@@ -403,6 +411,16 @@ pub(crate) fn ps3_installed_param(path: &Path) -> Option<crate::ps3::Metadata> {
     let meta = crate::ps3::parse_sfo(&fs::read(sfo).ok()?).ok()?;
     (matches!(meta.category.as_str(), "HG" | "DG") && !meta.title.ends_with("Digital Manual"))
         .then_some(meta)
+}
+
+/// PARAM.SFO of a game installed in Vita3K. The folder is named after the title
+/// ID, which is how Vita3K starts it.
+fn vita_installed_param(path: &Path) -> Option<crate::ps3::Metadata> {
+    let game = path.parent()?;
+    if !game.parent()?.file_name()?.eq_ignore_ascii_case("app") {
+        return None;
+    }
+    ps4_param(path).filter(|m| game.file_name().is_some_and(|n| n == m.title_id.as_str()))
 }
 
 /// PARAM.SFO of a prepared PS4 game, read beside its eboot.bin.

@@ -252,7 +252,17 @@ pub fn launch_argv(
             argv.extend(mode.iter().cloned());
         }
         let rom = img.to_string_lossy();
-        argv.extend(template.iter().map(|a| a.replace("{rom}", &rom)));
+        // The game's own folder name: the title ID of an installed game.
+        let folder = img
+            .parent()
+            .and_then(Path::file_name)
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        argv.extend(
+            template
+                .iter()
+                .map(|a| a.replace("{rom}", &rom).replace("{folder}", &folder)),
+        );
         return Ok(argv);
     }
     if runner.kind == RunnerKind::Pcsx2 {

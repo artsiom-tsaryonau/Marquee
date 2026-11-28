@@ -244,6 +244,13 @@
       "note": "A race. The MotorStorm Demo (installs to folder NPEA90006). Write Color Buffers. E/T drive.",
       "runner": "rpcs3",
       "upstream": "RPCS3: Playable (listed as MotorStorm Demo)."
+    },
+    {
+      "system": "vita",
+      "key": "PCSA00027",
+      "status": "gameplay",
+      "checked": "2026-11-28",
+      "note": "Tutorial driving with the right stick. On Sony's Online Terms press Circle (C) to decline; nothing needs accepting. Installed with Vita3K from the owner's dump."
     }
   ]
 }

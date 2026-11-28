@@ -239,6 +239,10 @@ fn ps3_hdd(paths: &Paths) -> PathBuf {
     paths.data_dir.join("rpcs3/xdg-config/rpcs3/dev_hdd0/game")
 }
 
+fn vita_apps(paths: &Paths) -> PathBuf {
+    paths.data_dir.join("vita3k/xdg-data/Vita3K/Vita3K/ux0/app")
+}
+
 fn switch_content(paths: &Paths) -> PathBuf {
     paths.data_dir.join("eden/xdg-data/eden/external-content")
 }
@@ -375,6 +379,16 @@ fn plan_export(db: &Db, paths: &Paths, edition_id: &str) -> Result<Plan> {
         entry = PS3_INSTALLED_ENTRY.into();
         title_id = file_name(game)?;
         collect(game, "game", &mut sources)?;
+        Some(title_id.clone())
+    } else if system == "vita" {
+        title_id = file_name(&parent)?;
+        // `sce_sys/package` holds the licence.
+        collect_without(
+            &parent,
+            "game",
+            &|path| path.eq_ignore_ascii_case("game/sce_sys/package"),
+            &mut sources,
+        )?;
         Some(title_id.clone())
     } else if system == "wiiu" && extension == "rpx" {
         let game = parent
@@ -707,8 +721,15 @@ struct Move {
     to: PathBuf,
 }
 
-fn is_ps3_installed(manifest: &Manifest) -> bool {
-    manifest.platform == "ps3" && manifest.folder.is_some() && manifest.entry == PS3_INSTALLED_ENTRY
+/// The emulator folder a game installs into, when it does not live in a library
+/// folder of the owner's.
+fn emulator_home(paths: &Paths, manifest: &Manifest) -> Option<PathBuf> {
+    manifest.folder.as_ref()?;
+    match manifest.platform.as_str() {
+        "ps3" if manifest.entry == PS3_INSTALLED_ENTRY => Some(ps3_hdd(paths)),
+        "vita" => Some(vita_apps(paths)),
+        _ => None,
+    }
 }
 
 /// Where each part of a package goes. The first move is always the game.
@@ -962,19 +983,18 @@ impl Core {
         let (_, manifest) = open_package(package)?;
         let system = manifest.platform.clone();
         let into = into.map(fs::canonicalize).transpose()?;
-        if is_ps3_installed(&manifest) {
-            let hdd = ps3_hdd(&self.paths);
+        if let Some(hdd) = emulator_home(&self.paths, &manifest) {
             let report = self.with_db(|db| import_into(db, &self.paths, package, &hdd, dry_run))?;
             if report.imported {
-                // A new library does not list RPCS3's game folder yet.
+                // A new library does not list the emulator's game folder yet.
                 let hdd = fs::canonicalize(&hdd)?;
                 if !self
                     .with_db(|db| db.list_roots())?
                     .iter()
                     .any(|r| r.path == hdd)
                 {
-                    let label = crate::catalog::by_id("ps3")?.display_name;
-                    self.add_root("ps3", hdd, Some(label))?;
+                    let label = crate::catalog::by_id(&system)?.display_name;
+                    self.add_root(&system, hdd, Some(label))?;
                 }
                 self.scan(None, None)?;
             }

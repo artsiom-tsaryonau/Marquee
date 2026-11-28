@@ -357,7 +357,8 @@ pub struct EmulatorDef {
     pub bios_subdir: Option<String>,
     pub bios_system: Option<String>,
     pub requirement: String,
-    /// Arguments that start a game, with `{rom}` standing for the image path.
+    /// Arguments that start a game, with `{rom}` standing for the image path and
+    /// `{folder}` for the name of the folder holding it.
     /// Used by systems that run through this emulator (`kind` = `emulator`).
     #[serde(default = "default_launch")]
     pub launch: Vec<String>,
@@ -1872,6 +1873,7 @@ mod tests {
             kinds,
             [
                 "duckstation",
+                "emulator",
                 "emulator",
                 "emulator",
                 "emulator",

@@ -348,16 +348,18 @@ judged by play checks.
    over from Lutris ([Windows runner](LAUNCHERS.md)); one of each ran on the
    desktop with sound and no console (no input sent, screens not captured),
    Metal Gear Solid disc 2, King of Fighters '94.
-4. **Not wired:** Xbox 360 Arcade (STFS) packages, including the four games on
-   the Dreamcast Collection disc (its picker ignores input; Crazy Taxi run directly
-   plays as a trial under Xenia's default licence setting); Vita (Vita3K has no library adapter; the MotorStorm RC
-   packages also need their licences), PS5.
-5. **Packaging:** emulator games export, verify and import
+4. **Vita:** games installed with Vita3K list and play (MotorStorm RC). Not
+   done: installing a dump or `.pkg` from Marquee; the other two MotorStorm RC
+   archives are untried.
+5. **Not wired:** Xbox 360 Arcade (STFS) packages, including the four games on
+   the Dreamcast Collection disc (its picker ignores input; Crazy Taxi run
+   directly plays as a trial under Xenia's default licence setting); PS5.
+6. **Packaging:** emulator games export, verify and import
    ([packages](PORTABLE_PACKAGES.md)); MP2 (launch an imported game in a second
    library) and the desktop UI are open. Windows and Ren'Py games are not packaged
    here (owner, 2026-11-28): they are found automatically in download folders
    ([Windows runner](LAUNCHERS.md)).
-6. **Waiting for the owner:** hearing The Order's sound; Pacific Rift add-on
+7. **Waiting for the owner:** hearing The Order's sound; Pacific Rift add-on
    licences.
 
 Third-party ports are downloaded with pinned checksums and run sandboxed.
