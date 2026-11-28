@@ -280,6 +280,8 @@ executable identity and compatibility remain unverified.
 Xenia Canary's official native Linux AppImage is pinned at revision
 `451f915566d57436555c6eb4ee77bb4717eb01de`, 18,868,728 bytes, SHA-256
 `b96b2723b0af55b5c4d837916e12035f172fe9ebbab2e90ba6c64f2f21fd5d8b`.
+(Since 2026-11-28 the library pin is newer; `catalog/emulators/xenia.json` is
+current. The private-display streaming image still uses this one.)
 The catalogue installs this exact artifact. Launch explicitly sets storage,
 content, cache and config paths under Marquee's Xenia tree; custom arguments
 cannot replace those paths or request portable mode. Upstream XDG defaults alone

@@ -698,6 +698,7 @@ file conversion, one patched unpacking tool or Marquee's own code. Recipes live 
 | PS4 scan | An update folder would list as a second game | `-UPDATE`, `-patch` and `-mods` folders are skipped | `crates/core/src/library.rs` |
 | Original Xbox | Forza ignored the keyboard at "Press A to start" | Keyboard assigned to controller port 1 | `catalog/emulators/xemu.json` |
 | Original Xbox | Redump disc images do not boot | Intake trims them to XISO | intake |
+| Xbox 360, Forza Motorsport 2 | GPU hang (`ErrorDeviceLost`, black screen) when the first cutscene loaded | Xenia pin moved to the Linux build `e6c8c7f`; a Vulkan render-path setting did not help. Forza 4 also got past its intro | `catalog/emulators/xenia.json` |
 | Stop game | A child ignoring SIGTERM (xemu under a wrapper) survived Stop | Stop waits for, then kills, the whole process group | `crates/core/src/sessions.rs` |
 | RPCS3 | Closing asked "Exit Game?" | Prompt turned off | RPCS3 recipe |
 | N64 (RMG) | No keyboard controller | Seeded layout | `catalog/emulators/rmg.json` |

@@ -157,28 +157,28 @@
       "key": "53450841",
       "status": "gameplay",
       "checked": "2026-11-28",
-      "note": "Tutorial. In the 'No active profile' popup press Left, then Enter."
+      "note": "Tutorial camera control, rechecked on Xenia e6c8c7f. In the 'No active profile' popup press Left, then Enter. The washed-out title screen was the same on 451f915."
     },
     {
       "system": "xbox360",
       "key": "4D530910",
-      "status": "boots",
+      "status": "gameplay",
       "checked": "2026-11-28",
-      "note": "Intro video."
+      "note": "Opening drive past the intro, on Xenia e6c8c7f."
     },
     {
       "system": "xbox360",
       "key": "4D5307EA",
-      "status": "broken",
+      "status": "gameplay",
       "checked": "2026-11-28",
-      "note": "Black screen."
+      "note": "Exhibition race on Nissan Speedway. Black screen (GPU hang) on Xenia 451f915; fixed by e6c8c7f."
     },
     {
       "system": "xbox360",
       "key": "5345085A",
       "status": "menus",
       "checked": "2026-11-28",
-      "note": "Stays on the game picker; not yet passed."
+      "note": "The disc's picker ignores keyboard and gamepad. The four games are separate Arcade packages under Content/, which Marquee does not list yet; Crazy Taxi run directly in Xenia reached gameplay as a trial."
     },
     {
       "system": "genesis",

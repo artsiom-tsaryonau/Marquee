@@ -1407,7 +1407,7 @@ mod tests {
         let pin = def.download.unwrap();
         assert_eq!(
             pin.sha256,
-            "b96b2723b0af55b5c4d837916e12035f172fe9ebbab2e90ba6c64f2f21fd5d8b"
+            "56ec0ff5d629912aa0e95c6248176dcf6b9521611f98a777766e1d89d7bbcbaf"
         );
         let args = launch_command(
             &paths,

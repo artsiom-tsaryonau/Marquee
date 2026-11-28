@@ -339,16 +339,17 @@ judged by play checks.
 
 **Open, in order:**
 
-1. **Broken:** Forza Motorsport 2 (black screen); The Last Guardian (waits for
+1. **Broken:** The Last Guardian (waits for
    shadPS4's Ngs2 custom racks: the 2026-11-28 preview has Ngs2 but not those;
    the alternative is the console's `libSceNgs2.sprx`); samsh5nd (missing file).
-2. **Partly working:** Dreamcast Collection's picker; Forza Motorsport 4 and Need
-   for Speed past their intros; the "menus" rows played further.
+2. **Partly working:** Need for Speed past its intro; the "menus" rows played further.
 3. **Untested:** 42 of the 43 Ren'Py games and 8 of the 9 Windows games taken
    over from Lutris ([Windows runner](LAUNCHERS.md)); one of each ran on the
    desktop with sound and no console (no input sent, screens not captured),
    Metal Gear Solid disc 2, King of Fighters '94.
-4. **Not wired:** Vita (Vita3K has no library adapter; the MotorStorm RC
+4. **Not wired:** Xbox 360 Arcade (STFS) packages, including the four games on
+   the Dreamcast Collection disc (its picker ignores input; Crazy Taxi run directly
+   plays as a trial under Xenia's default licence setting); Vita (Vita3K has no library adapter; the MotorStorm RC
    packages also need their licences), PS5.
 5. **Packaging:** MP2 (launch an imported game in a second library), desktop UI,
    installed PS3 games and Switch updates.

@@ -109,3 +109,4 @@ keys.txt
 # Local .marquee game packages
 /packages/
 *.marquee
+__pycache__/
