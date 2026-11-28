@@ -34,6 +34,9 @@ SAVES = [
     "eden/xdg-data/eden/nand/user/save",
     "eden/xdg-data/eden/nand/system/save",
     "melonds/xdg-config/melonDS",
+    "melonds/xdg-data/saves",
+    "melonds/xdg-data/states",
+    "order1886/user/home/*/savedata",
     "order1886/user/order1886/savedata",
     "pcsx2/xdg-config/PCSX2/memcards",
     "ppsspp/xdg-config/ppsspp/PSP/SAVEDATA",
@@ -43,7 +46,7 @@ SAVES = [
     "shadps4/xdg-data/shadPS4/home/*/trophy",
     "xemu/xdg-data/xemu/xemu/xbox_hdd.qcow2",
     "xemu/xdg-data/xemu/xemu/eeprom.bin",
-    "xenia/content",
+    "xenia/xdg-data/content",
     "ymir/xdg-data/StrikerX3/Ymir/backup",
 ]
 
