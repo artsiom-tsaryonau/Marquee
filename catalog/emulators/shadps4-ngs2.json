@@ -1,0 +1,27 @@
+{
+  "id": "shadps4-ngs2",
+  "name": "shadPS4 with Marquee's audio patch",
+  "kind": "emulator",
+  "systems": [
+    "ps4"
+  ],
+  "titles": [
+    "CUSA03745"
+  ],
+  "binary": "marquee-run.sh",
+  "launcher": "shadps4-ngs2",
+  "config_subdir": "shadPS4",
+  "launch": [
+    "-g",
+    "{rom}"
+  ],
+  "fullscreen_args": [
+    "-f",
+    "true"
+  ],
+  "windowed_args": [
+    "-f",
+    "false"
+  ],
+  "requirement": "For The Last Guardian only. Build it first with catalog/source-builds/shadps4/build.sh (Fedora 44). Shares saves and settings with shadPS4."
+}

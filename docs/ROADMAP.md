@@ -339,9 +339,10 @@ judged by play checks.
 
 **Open, in order:**
 
-1. **Broken:** The Last Guardian (waits for
-   shadPS4's Ngs2 custom racks: the 2026-11-28 preview has Ngs2 but not those;
-   the alternative is the console's `libSceNgs2.sprx`); samsh5nd (missing file).
+1. **Broken:** samsh5nd (the set has no program or sound-sample files, and
+   `neogeo.zip` is not on this PC). The Last Guardian plays with a
+   [patched shadPS4](../catalog/source-builds/shadps4/README.md); open there:
+   judging its sound, one opening pause that may need Skip, effect modules.
 2. **Partly working:** Need for Speed past its intro; the "menus" rows played further.
 3. **Untested:** 42 of the 43 Ren'Py games and 8 of the 9 Windows games taken
    over from Lutris ([Windows runner](LAUNCHERS.md)); one of each ran on the

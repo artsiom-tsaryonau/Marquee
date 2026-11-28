@@ -1,0 +1,580 @@
+diff --git a/src/core/libraries/ngs2/ngs2_custom.h b/src/core/libraries/ngs2/ngs2_custom.h
+index 0c45a5d8..44984912 100644
+--- a/src/core/libraries/ngs2/ngs2_custom.h
++++ b/src/core/libraries/ngs2/ngs2_custom.h
+@@ -37,7 +37,7 @@ struct OrbisNgs2CustomChorusModuleOption {
+ 
+     u32 maxPhases;
+     u32 reserved;
+-} OrbisNgs2CustomChorusModuleOption;
++};
+ 
+ struct OrbisNgs2CustomPeakMeterModuleOption {
+     OrbisNgs2CustomModuleOption customModuleOption;
+@@ -308,7 +308,7 @@ struct OrbisNgs2CustomVoicePeakMeterParam {
+     OrbisNgs2VoiceParamHeader header;
+     u32 enableFlag;
+     u32 reserved;
+-} OrbisNgs2CustomVoicePeakMeterParam;
++};
+ 
+ struct OrbisNgs2CustomVoiceReverbParam {
+     OrbisNgs2VoiceParamHeader header;
+diff --git a/src/core/libraries/ngs2/ngs2_impl.cpp b/src/core/libraries/ngs2/ngs2_impl.cpp
+index a1772930..5b965da6 100644
+--- a/src/core/libraries/ngs2/ngs2_impl.cpp
++++ b/src/core/libraries/ngs2/ngs2_impl.cpp
+@@ -12,6 +12,7 @@
+ 
+ #include "common/logging/log.h"
+ #include "core/libraries/error_codes.h"
++#include "core/libraries/ngs2/ngs2_custom.h"
+ #include "core/libraries/ngs2/ngs2_error.h"
+ #include "core/libraries/ngs2/ngs2_impl.h"
+ #include "core/libraries/ngs2/ngs2_mastering.h"
+@@ -49,6 +50,8 @@ constexpr u32 MaxGrainSamples = 1024;
+ constexpr u32 FirmwareRackOptionFlags = 0xc0000000;
+ 
+ constexpr u32 StateFlagInUse = 1;
++constexpr u32 StateFlagPlaying = 2;
++constexpr u32 StateFlagPaused = 4;
+ 
+ struct Voice {
+     OrbisNgs2Handle handle{};
+@@ -203,10 +206,55 @@ s32 ReadSystemOption(const OrbisNgs2SystemOption* option, OrbisNgs2SystemOption&
+     return ORBIS_OK;
+ }
+ 
++bool IsSubmixer(RackId id) {
++    return id == RackId::Submixer || id == RackId::CustomSubmixer;
++}
++
++// A custom submixer is described as a graph of effect modules. The modules are
++// not emulated: the rack takes input, keeps voice state and passes sound on.
++s32 ReadCustomSubmixerOption(const OrbisNgs2RackOption* option, RackConfig& result) {
++    result.type = RackType::Effect;
++    result.option = {sizeof(OrbisNgs2RackOption), "", 0, 512, 1, 1, 1, 8, {}};
++    u32 maxChannels = MaxVoiceChannels;
++    u32 maxInputs = 1;
++    if (option) {
++        if (option->size < sizeof(OrbisNgs2CustomSubmixerRackOption)) {
++            return ORBIS_NGS2_ERROR_INVALID_OPTION_SIZE;
++        }
++        const auto& custom = *reinterpret_cast<const OrbisNgs2CustomSubmixerRackOption*>(option);
++        result.option = *option;
++        result.option.size = sizeof(OrbisNgs2RackOption);
++        maxChannels = std::clamp(custom.maxChannels, 1u, MaxVoiceChannels);
++        maxInputs = std::max(custom.maxInputs, 1u);
++        LOG_DEBUG(Lib_Ngs2, "Custom submixer: {} voices, {} channels, {} modules",
++                 result.option.maxVoices, maxChannels, custom.customRackOption.numModules);
++    }
++    const auto& base = result.option;
++    if (!ValidGrain(base.maxGrainSamples)) {
++        return ORBIS_NGS2_ERROR_INVALID_MAX_GRAIN_SAMPLES;
++    }
++    if (!base.maxVoices || base.maxVoices > 1024) {
++        return ORBIS_NGS2_ERROR_INVALID_MAX_VOICES;
++    }
++    if (base.maxMatrices > 16) {
++        return ORBIS_NGS2_ERROR_INVALID_MAX_MATRICES;
++    }
++    if (base.maxPorts > 16) {
++        return ORBIS_NGS2_ERROR_INVALID_MAX_PORTS;
++    }
++    result.maxChannels = maxChannels;
++    result.maxInputs = maxInputs;
++    result.maxChannelWorks = base.maxVoices * maxChannels;
++    return ORBIS_OK;
++}
++
+ s32 ReadRackOption(u32 rackId, const OrbisNgs2RackOption* option, RackConfig& result) {
+     result = {};
+     const auto id = static_cast<RackId>(rackId);
+     result.id = id;
++    if (id == RackId::CustomSubmixer) {
++        return ReadCustomSubmixerOption(option, result);
++    }
+ 
+     switch (id) {
+     case RackId::Sampler:
+@@ -230,7 +278,6 @@ s32 ReadRackOption(u32 rackId, const OrbisNgs2RackOption* option, RackConfig& re
+         result.extra = {8, 8};
+         break;
+     case RackId::CustomSampler:
+-    case RackId::CustomSubmixer:
+     case RackId::CustomMastering:
+         LOG_ERROR(Lib_Ngs2, "Custom rack creation is not implemented (id={:#x})", rackId);
+         return ORBIS_NGS2_ERROR_FAIL;
+@@ -504,10 +551,18 @@ s32 CreateRack(const std::shared_ptr<System>& system, const RackConfig& config,
+         BufferArena arena{buffer};
+         rack->info = arena.Allocate<OrbisNgs2RackInfo>();
+         rack->voices = arena.Allocate<Voice>(config.option.maxVoices);
+-        if (config.type == RackType::Sampler || config.type == RackType::Mastering) {
++        if (config.type == RackType::Sampler || config.type == RackType::Mastering ||
++            IsSubmixer(config.id)) {
+             rack->runtime.resize(config.option.maxVoices);
+         }
+ 
++        if (IsSubmixer(config.id)) {
++            for (auto& runtime : rack->runtime) {
++                runtime.ports.assign(config.option.maxPorts, VoicePort{});
++                runtime.matrices.assign(config.option.maxMatrices, {});
++            }
++        }
++
+         auto& info = *rack->info;
+         std::copy_n(config.option.name, sizeof(info.name), info.name);
+         info.name[sizeof(info.name) - 1] = 0;
+@@ -549,6 +604,20 @@ s32 CreateRack(const std::shared_ptr<System>& system, const RackConfig& config,
+     }
+ }
+ 
++u32 VoiceFlags(const Rack& rack, u32 index) {
++    u32 flags = rack.voices[index].state;
++    if (rack.config.id == RackId::Sampler && (flags & StateFlagInUse)) {
++        const auto& sampler = rack.runtime[index].sampler;
++        if (sampler.playing && sampler.HasData()) {
++            flags |= StateFlagPlaying;
++        }
++        if (sampler.paused) {
++            flags |= StateFlagPaused;
++        }
++    }
++    return flags;
++}
++
+ const OrbisNgs2VoiceParamHeader* NextParam(const OrbisNgs2VoiceParamHeader* header) {
+     return header->next ? reinterpret_cast<const OrbisNgs2VoiceParamHeader*>(
+                               reinterpret_cast<const u8*>(header) + header->next)
+@@ -577,6 +646,12 @@ s32 ApplyVoiceEvent(const HandleEntry& entry, u32 eventId) {
+     const bool isSetup = isSampler ? runtime.sampler.IsSetup() : runtime.mastering.IsSetup();
+     const auto event = static_cast<VoiceEvent>(eventId);
+ 
++    if (event == VoiceEvent::Play && !isSetup && IsSubmixer(rack.config.id)) {
++        runtime.mastering.Setup(rack.config.maxChannels);
++        runtime.mastering.playing = true;
++        state |= StateFlagInUse;
++        return ORBIS_OK;
++    }
+     if (event == VoiceEvent::Play && !isSetup) {
+         return ORBIS_NGS2_ERROR_UNINIT_VOICE;
+     }
+@@ -692,10 +767,16 @@ s32 ApplyVoiceParam(const HandleEntry& entry, const OrbisNgs2VoiceParamHeader& h
+         if (param.port >= maxPorts || param.port >= runtime.ports.size()) {
+             return ORBIS_NGS2_ERROR_INVALID_PORT_INDEX;
+         }
+-        if (param.destHandle && !FindHandle(param.destHandle, HandleType::Voice).rack) {
+-            return ORBIS_NGS2_ERROR_INVALID_PATCH;
++        // A game may name a whole rack as the destination: its first voice.
++        auto destHandle = param.destHandle;
++        if (destHandle && !FindHandle(destHandle, HandleType::Voice).rack) {
++            const auto target = FindHandle(destHandle, HandleType::Rack).rack;
++            if (!target || !target->config.option.maxVoices) {
++                return ORBIS_NGS2_ERROR_INVALID_PATCH;
++            }
++            destHandle = target->voices[0].handle;
+         }
+-        runtime.ports[param.port].destHandle = param.destHandle;
++        runtime.ports[param.port].destHandle = destHandle;
+         runtime.ports[param.port].destInputId = param.destInputId;
+         return ORBIS_OK;
+     }
+@@ -752,6 +833,25 @@ s32 ApplyVoiceParam(const HandleEntry& entry, const OrbisNgs2VoiceParamHeader& h
+         return result;
+     }
+     default: {
++        if (IsSubmixer(rack.config.id)) {
++            // Setup is the first parameter of the submixer family and carries the
++            // input channel count first. Effect parameters are accepted unused.
++            if ((header.id & 0xFFFF) == 0 &&
++                header.size >= sizeof(OrbisNgs2VoiceParamHeader) + sizeof(u32)) {
++                const u32 channels = std::clamp(
++                    ParamAs<OrbisNgs2CustomSubmixerVoiceSetupParam>(header).numInputChannels, 1u,
++                    MaxVoiceChannels);
++                const bool playing = runtime.mastering.playing;
++                runtime.mastering.Setup(channels);
++                runtime.mastering.playing = playing;
++                ResetVoicePorts(rack, runtime);
++                state |= StateFlagInUse;
++                return ORBIS_OK;
++            }
++            LOG_DEBUG(Lib_Ngs2, "Submixer voice param id {:#x} size {} ignored", header.id,
++                      header.size);
++            return ORBIS_OK;
++        }
+         const u32 family = header.id & 0xF0000000;
+         if ((family == 0x10000000 && rack.config.id == RackId::Sampler) ||
+             (family == 0x30000000 && rack.config.id == RackId::Mastering)) {
+@@ -763,9 +863,35 @@ s32 ApplyVoiceParam(const HandleEntry& entry, const OrbisNgs2VoiceParamHeader& h
+     }
+ }
+ 
++// Add one voice's grain to every mastering or submixer voice it is patched to.
++void RouteVoice(const VoiceRuntime& runtime, std::span<const float> samples, u32 channels,
++                u32 grain) {
++    for (const auto& port : runtime.ports) {
++        if (!port.destHandle) {
++            continue;
++        }
++        const auto dest = FindHandle(port.destHandle, HandleType::Voice);
++        if (!dest.rack || (dest.rack->config.id != RackId::Mastering &&
++                           !IsSubmixer(dest.rack->config.id))) {
++            continue;
++        }
++        auto& target = dest.rack->runtime[dest.voiceIndex];
++        if (!target.mastering.IsSetup() || &target == &runtime) {
++            continue;
++        }
++
++        std::span<const float> matrix;
++        if (port.matrixId >= 0 && static_cast<size_t>(port.matrixId) < runtime.matrices.size()) {
++            matrix = runtime.matrices[port.matrixId];
++        }
++        target.mastering.Mix(samples, channels, grain, port.volume, matrix);
++    }
++}
++
+ void RenderSystem(System& system, std::span<const OrbisNgs2RenderBufferInfo> buffers, u32 grain) {
+     std::vector<std::shared_ptr<Rack>> samplerRacks;
+     std::vector<std::shared_ptr<Rack>> masteringRacks;
++    std::vector<std::shared_ptr<Rack>> submixerRacks;
+     for (const auto handle : system.racks) {
+         const auto entry = FindHandle(handle, HandleType::Rack);
+         if (!entry.rack || !entry.rack->alive) {
+@@ -775,6 +901,16 @@ void RenderSystem(System& system, std::span<const OrbisNgs2RenderBufferInfo> buf
+             samplerRacks.push_back(entry.rack);
+         } else if (entry.rack->config.id == RackId::Mastering) {
+             masteringRacks.push_back(entry.rack);
++        } else if (IsSubmixer(entry.rack->config.id)) {
++            submixerRacks.push_back(entry.rack);
++        }
++    }
++
++    for (const auto& rack : submixerRacks) {
++        for (auto& runtime : rack->runtime) {
++            if (runtime.mastering.IsSetup()) {
++                runtime.mastering.BeginGrain(grain);
++            }
+         }
+     }
+ 
+@@ -798,26 +934,21 @@ void RenderSystem(System& system, std::span<const OrbisNgs2RenderBufferInfo> buf
+             voiceOutput.resize(static_cast<size_t>(grain) * channels);
+             sampler.Render(voiceOutput, grain, system.info->sampleRate);
+ 
+-            for (const auto& port : runtime.ports) {
+-                if (!port.destHandle) {
+-                    continue;
+-                }
+-                const auto dest = FindHandle(port.destHandle, HandleType::Voice);
+-                if (!dest.rack || dest.rack->config.id != RackId::Mastering) {
+-                    continue;
+-                }
+-                auto& mastering = dest.rack->runtime[dest.voiceIndex].mastering;
+-                if (!mastering.IsSetup()) {
+-                    continue;
+-                }
+-
+-                std::span<const float> matrix;
+-                if (port.matrixId >= 0 &&
+-                    static_cast<size_t>(port.matrixId) < runtime.matrices.size()) {
+-                    matrix = runtime.matrices[port.matrixId];
+-                }
+-                mastering.Mix(voiceOutput, channels, grain, port.volume, matrix);
++            RouteVoice(runtime, voiceOutput, channels, grain);
++        }
++    }
++
++    // Submixers feed the mastering stage, or a submixer created after them.
++    for (const auto& rack : submixerRacks) {
++        for (auto& runtime : rack->runtime) {
++            auto& submix = runtime.mastering;
++            if (!submix.IsSetup() || !submix.playing) {
++                continue;
+             }
++            const u32 channels = submix.NumInputChannels();
++            voiceOutput.assign(static_cast<size_t>(grain) * channels, 0.0f);
++            submix.Output(voiceOutput, channels, grain);
++            RouteVoice(runtime, voiceOutput, channels, grain);
+         }
+     }
+ 
+@@ -1254,7 +1385,7 @@ s32 VoiceGetStateFlags(OrbisNgs2Handle voiceHandle, u32* outStateFlags) {
+     }
+ 
+     auto voice = LockedHandle{voiceHandle, HandleType::Voice};
+-    *outStateFlags = voice ? voice.entry.rack->voices[voice.entry.voiceIndex].state : 0;
++    *outStateFlags = voice ? VoiceFlags(*voice.entry.rack, voice.entry.voiceIndex) : 0;
+     return voice ? ORBIS_OK : ORBIS_NGS2_ERROR_INVALID_VOICE_HANDLE;
+ }
+ 
+@@ -1273,7 +1404,8 @@ s32 VoiceGetState(OrbisNgs2Handle voiceHandle, OrbisNgs2VoiceState* outState, si
+     }
+ 
+     const auto id = voice.entry.rack->config.id;
+-    const size_t fullSize = id == RackId::Sampler    ? sizeof(OrbisNgs2SamplerVoiceState)
++    const size_t fullSize = id == RackId::CustomSubmixer ? sizeof(OrbisNgs2CustomSubmixerVoiceState)
++                            : id == RackId::Sampler  ? sizeof(OrbisNgs2SamplerVoiceState)
+                             : id == RackId::Submixer ? sizeof(OrbisNgs2SubmixerVoiceState)
+                             : id == RackId::Reverb   ? sizeof(OrbisNgs2ReverbVoiceState)
+                                                      : sizeof(OrbisNgs2MasteringVoiceState);
+@@ -1281,7 +1413,7 @@ s32 VoiceGetState(OrbisNgs2Handle voiceHandle, OrbisNgs2VoiceState* outState, si
+     // Firmware accepts intermediate sizes without writing any part of the state.
+     if (stateSize == sizeof(*outState) || stateSize >= fullSize) {
+         std::memset(outState, 0, stateSize == sizeof(*outState) ? sizeof(*outState) : fullSize);
+-        outState->stateFlags = voice.entry.rack->voices[voice.entry.voiceIndex].state;
++        outState->stateFlags = VoiceFlags(*voice.entry.rack, voice.entry.voiceIndex);
+         if (id == RackId::Sampler && stateSize >= fullSize) {
+             const auto& sampler = voice.entry.rack->runtime[voice.entry.voiceIndex].sampler;
+             auto* samplerState = reinterpret_cast<OrbisNgs2SamplerVoiceState*>(outState);
+diff --git a/src/core/libraries/ngs2/ngs2_runtime.h b/src/core/libraries/ngs2/ngs2_runtime.h
+index 347ed194..5ef10214 100644
+--- a/src/core/libraries/ngs2/ngs2_runtime.h
++++ b/src/core/libraries/ngs2/ngs2_runtime.h
+@@ -4,6 +4,7 @@
+ #pragma once
+ 
+ #include <deque>
++#include <memory>
+ #include <span>
+ #include <vector>
+ 
+@@ -43,6 +44,8 @@ enum class WaveformType : u32 {
+     PcmI32BigEndian = 0x17,
+     PcmF32LittleEndian = 0x18,
+     PcmF32BigEndian = 0x19,
++    Vag = 0x1C,
++    Atrac9 = 0x40,
+ };
+ 
+ constexpr u32 MaxVoiceChannels = 8;
+@@ -62,6 +65,8 @@ struct SamplerBlock {
+     u32 numRepeats{};
+     double position{};
+     u32 countedFrames{};
++    // Float samples of a block that arrived compressed; `data` points into it.
++    std::shared_ptr<std::vector<float>> decoded{};
+ };
+ 
+ class SamplerVoice {
+@@ -85,7 +90,11 @@ public:
+     }
+ 
+     u64 DecodedDataSize() const {
+-        return numDecodedSamples * frameBytes;
++        return static_cast<u64>(numDecodedSamples * sourceBytesPerFrame);
++    }
++
++    bool HasData() const {
++        return !blocks.empty();
+     }
+ 
+     const void* WaveformData() const {
+@@ -96,8 +105,14 @@ public:
+     bool paused{};
+ 
+ private:
++    bool DecodeBlock(const u8* source, u32 size, std::vector<float>& out);
++
+     bool setup{};
+     OrbisNgs2WaveformFormat format{};
++    WaveformType sourceType{};
++    double sourceBytesPerFrame{};
++    std::shared_ptr<void> atrac9;
++    std::vector<s32> vagHistory;
+     u32 sampleBytes{};
+     u32 frameBytes{};
+     u64 numDecodedSamples{};
+@@ -118,6 +133,10 @@ public:
+         return setup;
+     }
+ 
++    u32 NumInputChannels() const {
++        return numInputChannels;
++    }
++
+     bool playing{};
+ 
+ private:
+diff --git a/src/core/libraries/ngs2/ngs2_sampler.cpp b/src/core/libraries/ngs2/ngs2_sampler.cpp
+index 3fe3dde2..1c3208a9 100644
+--- a/src/core/libraries/ngs2/ngs2_sampler.cpp
++++ b/src/core/libraries/ngs2/ngs2_sampler.cpp
+@@ -5,6 +5,8 @@
+ #include <bit>
+ #include <cstring>
+ 
++#include <libatrac9.h>
++
+ #include "core/libraries/error_codes.h"
+ #include "core/libraries/ngs2/ngs2_error.h"
+ #include "core/libraries/ngs2/ngs2_runtime.h"
+@@ -15,6 +17,41 @@ namespace {
+ 
+ constexpr u32 MaxWaveformBlocks = 16;
+ 
++bool IsCompressed(WaveformType type) {
++    return type == WaveformType::Vag || type == WaveformType::Atrac9;
++}
++
++// Sony's 4-bit ADPCM: 16 bytes hold 28 samples of one channel. Blocks of a
++// stream with several channels alternate between them.
++void DecodeVag(const u8* source, u32 size, u32 channels, std::vector<s32>& history,
++               std::vector<float>& out) {
++    static constexpr s32 Filters[5][2] = {{0, 0}, {60, 0}, {115, -52}, {98, -55}, {122, -60}};
++    constexpr u32 BlockBytes = 16;
++    constexpr u32 BlockSamples = 28;
++    const u32 groups = size / (BlockBytes * channels);
++    history.resize(static_cast<size_t>(channels) * 2, 0);
++    out.assign(static_cast<size_t>(groups) * BlockSamples * channels, 0.0f);
++    for (u32 group = 0; group < groups; ++group) {
++        for (u32 channel = 0; channel < channels; ++channel) {
++            const u8* block = source + (static_cast<size_t>(group) * channels + channel) * BlockBytes;
++            const u32 shift = std::min<u32>(block[0] & 0xF, 12);
++            const u32 filter = std::min<u32>(block[0] >> 4, 4);
++            s32& previous = history[channel * 2];
++            s32& before = history[channel * 2 + 1];
++            for (u32 i = 0; i < BlockSamples; ++i) {
++                const u32 nibble = (block[2 + i / 2] >> ((i & 1) * 4)) & 0xF;
++                s32 sample = static_cast<s16>(nibble << 12) >> shift;
++                sample += (previous * Filters[filter][0] + before * Filters[filter][1]) / 64;
++                sample = std::clamp(sample, -32768, 32767);
++                before = previous;
++                previous = sample;
++                out[(static_cast<size_t>(group) * BlockSamples + i) * channels + channel] =
++                    static_cast<float>(sample) / 32768.0f;
++            }
++        }
++    }
++}
++
+ bool IsSupportedWaveformType(u32 type) {
+     switch (static_cast<WaveformType>(type)) {
+     case WaveformType::PcmI16LittleEndian:
+@@ -25,6 +62,8 @@ bool IsSupportedWaveformType(u32 type) {
+     case WaveformType::PcmI32BigEndian:
+     case WaveformType::PcmF32LittleEndian:
+     case WaveformType::PcmF32BigEndian:
++    case WaveformType::Vag:
++    case WaveformType::Atrac9:
+         return true;
+     default:
+         return false;
+@@ -105,8 +144,31 @@ s32 SamplerVoice::Setup(const OrbisNgs2WaveformFormat& waveformFormat) {
+ 
+     Reset();
+     format = waveformFormat;
++    sourceType = static_cast<WaveformType>(format.waveformType);
++    if (sourceType == WaveformType::Atrac9) {
++        // The four configuration bytes start with 0xFE, the value's top byte.
++        u32 packed = format.configData;
++        if ((packed >> 24) == 0xFE) {
++            packed = std::byteswap(packed);
++        }
++        unsigned char config[4];
++        std::memcpy(config, &packed, sizeof(config));
++        std::shared_ptr<void> handle{Atrac9GetHandle(), Atrac9ReleaseHandle};
++        Atrac9CodecInfo info{};
++        if (Atrac9InitDecoder(handle.get(), config) != 0 ||
++            Atrac9GetCodecInfo(handle.get(), &info) != 0 ||
++            static_cast<u32>(info.channels) != format.numChannels) {
++            return ORBIS_NGS2_ERROR_INVALID_WAVEFORM_TYPE;
++        }
++        atrac9 = std::move(handle);
++    }
++    if (IsCompressed(sourceType)) {
++        // Render sees decoded float samples.
++        format.waveformType = static_cast<u32>(WaveformType::PcmF32LittleEndian);
++    }
+     sampleBytes = WaveformSampleBytes(static_cast<WaveformType>(format.waveformType));
+     frameBytes = sampleBytes * format.numChannels;
++    sourceBytesPerFrame = frameBytes;
+     setup = true;
+     return ORBIS_OK;
+ }
+@@ -115,7 +177,10 @@ s32 SamplerVoice::AddBlocks(const void* data, u32 numBlocks, const OrbisNgs2Wave
+     if (!setup) {
+         return ORBIS_NGS2_ERROR_UNINIT_VOICE;
+     }
+-    if (numBlocks < 1 || numBlocks > MaxWaveformBlocks) {
++    if (numBlocks == 0) {
++        return ORBIS_OK;
++    }
++    if (numBlocks > MaxWaveformBlocks) {
+         return ORBIS_NGS2_ERROR_INVALID_NUM_WAVEFORM_BLOCKS;
+     }
+     if (!aBlock || !data) {
+@@ -124,6 +189,33 @@ s32 SamplerVoice::AddBlocks(const void* data, u32 numBlocks, const OrbisNgs2Wave
+ 
+     waveformData = data;
+     for (const auto& block : std::span{aBlock, numBlocks}) {
++        if (IsCompressed(sourceType)) {
++            auto samples = std::make_shared<std::vector<float>>();
++            if (!DecodeBlock(static_cast<const u8*>(data) + block.dataOffset, block.dataSize,
++                             *samples)) {
++                continue;
++            }
++            const u32 decoded = static_cast<u32>(samples->size() / format.numChannels);
++            // The skipped samples are the encoder's lead-in, ahead of the count.
++            const u32 skip = std::min(block.numSkipSamples, decoded);
++            u32 length = decoded - skip;
++            if (block.numSamples != 0 && block.numSamples != InfiniteRepeats) {
++                length = std::min(length, block.numSamples);
++            }
++            if (!length) {
++                continue;
++            }
++            sourceBytesPerFrame = static_cast<double>(block.dataSize) / decoded;
++            const auto* start = reinterpret_cast<const u8*>(
++                samples->data() + static_cast<size_t>(skip) * format.numChannels);
++            blocks.push_back({.data = start,
++                              .numFrames = length,
++                              .numRepeats = block.numRepeats,
++                              .position = 0.0,
++                              .countedFrames = 0,
++                              .decoded = std::move(samples)});
++            continue;
++        }
+         const u32 availableFrames = block.dataSize / frameBytes;
+         const u32 numFrames = block.numSamples == 0 || block.numSamples == InfiniteRepeats
+                                   ? availableFrames
+@@ -138,7 +230,39 @@ s32 SamplerVoice::AddBlocks(const void* data, u32 numBlocks, const OrbisNgs2Wave
+     return ORBIS_OK;
+ }
+ 
++bool SamplerVoice::DecodeBlock(const u8* source, u32 size, std::vector<float>& out) {
++    if (sourceType == WaveformType::Vag) {
++        DecodeVag(source, size, format.numChannels, vagHistory, out);
++        return !out.empty();
++    }
++    Atrac9CodecInfo info{};
++    if (!atrac9 || Atrac9GetCodecInfo(atrac9.get(), &info) != 0 || info.superframeSize <= 0) {
++        return false;
++    }
++    const size_t frameSamples = static_cast<size_t>(info.frameSamples) * info.channels;
++    std::vector<float> frame(frameSamples);
++    for (u32 start = 0; start + info.superframeSize <= size; start += info.superframeSize) {
++        const u8* input = source + start;
++        int remaining = info.superframeSize;
++        for (int i = 0; i < info.framesInSuperframe && remaining > 0; ++i) {
++            int used = 0;
++            if (Atrac9DecodeF32(atrac9.get(), input, remaining, frame.data(), &used, 0) != 0 ||
++                used <= 0) {
++                return !out.empty();
++            }
++            out.insert(out.end(), frame.begin(), frame.end());
++            input += used;
++            remaining -= used;
++        }
++    }
++    return !out.empty();
++}
++
+ void SamplerVoice::Reset() {
++    atrac9.reset();
++    vagHistory.clear();
++    sourceType = {};
++    sourceBytesPerFrame = 0;
+     setup = false;
+     playing = false;
+     paused = false;

@@ -52,7 +52,8 @@ SAVES = [
 
 
 def running_emulators():
-    runners = str(DATA / "runners")
+    # Downloaded emulators and local source builds.
+    runners = (str(DATA / "runners"), str(DATA / "builds"))
     found = []
     for proc in Path("/proc").iterdir():
         if not proc.name.isdigit():

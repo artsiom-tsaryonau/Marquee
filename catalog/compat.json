@@ -22,10 +22,10 @@
     {
       "system": "ps4",
       "key": "CUSA03745",
-      "status": "broken",
+      "status": "gameplay",
       "checked": "2026-11-28",
-      "note": "Silent; stops at the wake-up prompt. Tried shadPS4 preview d117c44 (2026-11-28), which adds Ngs2: still silent and stuck, log 'Custom rack creation is not implemented'. Retest when shadPS4 implements Ngs2 custom racks.",
-      "runner": "shadps4",
+      "note": "Walking with Trico. Needs Marquee's Ngs2 audio patch (catalog/source-builds/shadps4). If the opening stays on one picture, try the stick, then Enter, Yes (Skip). Sound not judged.",
+      "runner": "shadps4-ngs2",
       "upstream": "shadPS4's Linux report: in-game. Its reports require the console's own firmware libraries."
     },
     {

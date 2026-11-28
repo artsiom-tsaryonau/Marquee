@@ -25,6 +25,7 @@ const CATALOGUE: &[&str] = &[
     include_str!("../../../catalog/emulators/renpy.json"),
     include_str!("../../../catalog/emulators/windows.json"),
     include_str!("../../../catalog/emulators/order1886.json"),
+    include_str!("../../../catalog/emulators/shadps4-ngs2.json"),
     include_str!("../../../catalog/emulators/xenia.json"),
     include_str!("../../../catalog/emulators/ymir.json"),
     include_str!("../../../catalog/emulators/blastem.json"),
@@ -558,6 +559,7 @@ fn bundled_launcher(name: &str) -> Option<&'static str> {
     match name {
         "order1886" => Some(include_str!("../../../catalog/launchers/order1886.sh")),
         "renpy" => Some(include_str!("../../../catalog/launchers/renpy.sh")),
+        "shadps4-ngs2" => Some(include_str!("../../../catalog/launchers/shadps4-ngs2.sh")),
         "windows" => Some(include_str!("../../../catalog/launchers/windows.py")),
         _ => None,
     }
@@ -1870,6 +1872,7 @@ mod tests {
             kinds,
             [
                 "duckstation",
+                "emulator",
                 "emulator",
                 "emulator",
                 "emulator",

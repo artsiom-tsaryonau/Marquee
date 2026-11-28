@@ -1,0 +1,13 @@
+# Build tools for shadPS4 with Marquee's patch. Fedora matches the host, so the
+# program runs there without an AppImage. See README.md.
+FROM registry.fedoraproject.org/fedora:44
+RUN dnf -y install clang lld cmake ninja-build git libatomic \
+    alsa-lib-devel pipewire-jack-audio-connection-kit-devel pipewire-devel \
+    pulseaudio-libs-devel openal-soft-devel openssl-devel zlib-ng-compat-devel \
+    libevdev-devel systemd-devel libXext-devel libXcursor-devel libXi-devel \
+    libXrandr-devel libXScrnSaver-devel libXtst-devel libXfixes-devel \
+    libX11-devel libxkbcommon-devel wayland-devel wayland-protocols-devel \
+    libdecor-devel mesa-libGL-devel mesa-libEGL-devel libdrm-devel \
+    mesa-libgbm-devel dbus-devel ibus-devel vulkan-devel libpng-devel \
+    libuuid-devel which findutils \
+  && dnf clean all
