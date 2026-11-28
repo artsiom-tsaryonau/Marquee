@@ -178,7 +178,7 @@
       "key": "5345085A",
       "status": "menus",
       "checked": "2026-11-28",
-      "note": "The disc's picker ignores keyboard and gamepad. The four games are separate Arcade packages under Content/, which Marquee does not list yet; Crazy Taxi run directly in Xenia reached gameplay as a trial."
+      "note": "The disc's menu ignores keyboard and gamepad. Its four games are separate library entries (marquee xbox360-arcade)."
     },
     {
       "system": "genesis",
@@ -251,6 +251,34 @@
       "status": "gameplay",
       "checked": "2026-11-28",
       "note": "Tutorial driving with the right stick. On Sony's Online Terms press Circle (C) to decline; nothing needs accepting. Installed with Vita3K from the owner's dump."
+    },
+    {
+      "system": "xbox360",
+      "key": "58410A34",
+      "status": "gameplay",
+      "checked": "2026-11-28",
+      "note": "Driving. Arcade package from the Dreamcast Collection disc; runs as a trial."
+    },
+    {
+      "system": "xbox360",
+      "key": "58410A25",
+      "status": "gameplay",
+      "checked": "2026-11-28",
+      "note": "Emerald Coast as Sonic; trial. On the Game button press A (J): Xenia crashed once after Enter there."
+    },
+    {
+      "system": "xbox360",
+      "key": "58410A39",
+      "status": "gameplay",
+      "checked": "2026-11-28",
+      "note": "First stage's dance sequence; trial."
+    },
+    {
+      "system": "xbox360",
+      "key": "58410A83",
+      "status": "boots",
+      "checked": "2026-11-28",
+      "note": "Stays on the lure demo: Start and A are ignored from the keyboard and a gamepad. It reads input with XamInputGetKeystrokeEx, as the Dreamcast Collection picker does."
     }
   ]
 }

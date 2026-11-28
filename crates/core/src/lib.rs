@@ -54,6 +54,7 @@ pub mod streaming;
 pub mod transfer;
 pub mod wanted;
 pub mod windows;
+pub mod xbox360_arcade;
 pub mod xenia_saves;
 
 use crate::db::Db;

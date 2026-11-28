@@ -701,6 +701,7 @@ repository.
 | Original Xbox | Redump disc images do not boot | Intake trims them to XISO | intake |
 | PS4, The Last Guardian | Stopped at the wake-up prompt: shadPS4 refused its custom submixer and compressed sounds, and submixers passed no sound | Source patch to shadPS4's `Ngs2` library, as a title-only runner sharing shadPS4's saves | `catalog/source-builds/shadps4/` |
 | Xbox 360, Forza Motorsport 2 | GPU hang (`ErrorDeviceLost`, black screen) when the first cutscene loaded | Xenia pin moved to the Linux build `e6c8c7f`; a Vulkan render-path setting did not help. Forza 4 also got past its intro | `catalog/emulators/xenia.json` |
+| Xbox 360, Dreamcast Collection disc | Its menu ignores input, so its four games could not be started | `marquee xbox360-arcade` copies the Arcade packages off the disc into the library | `crates/core/src/xbox360_arcade.rs` |
 | Stop game | A child ignoring SIGTERM (xemu under a wrapper) survived Stop | Stop waits for, then kills, the whole process group | `crates/core/src/sessions.rs` |
 | RPCS3 | Closing asked "Exit Game?" | Prompt turned off | RPCS3 recipe |
 | N64 (RMG) | No keyboard controller | Seeded layout | `catalog/emulators/rmg.json` |

@@ -89,7 +89,8 @@ impl MediaKind {
     /// and importing it separately would double-count one disc.
     pub fn for_system_extension(system: &str, ext: &str) -> Option<Self> {
         match ext.to_ascii_lowercase().as_str() {
-            "iso" if system == "xbox360" => Some(Self::Xbox360Iso),
+            // Disc images and Arcade packages share Xbox 360 identity checks.
+            "iso" | "xbla" if system == "xbox360" => Some(Self::Xbox360Iso),
             "iso" if system == "ps3" => Some(Self::Ps3Iso),
             // An installed game; the scanner accepts only its USRDIR/EBOOT.BIN.
             "bin" if system == "ps3" => Some(Self::Rom),

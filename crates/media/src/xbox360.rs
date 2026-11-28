@@ -1,4 +1,5 @@
-//! Bounded read-only XDVDFS / XEX2 identity inspection. No decryption or execution.
+//! Bounded read-only identity inspection of XDVDFS discs (their XEX2 program) and
+//! Xbox Live Arcade packages. No decryption or execution.
 //! Layout checked against Xenia Canary 451f915's disc_image_device.cc / xex2_info.h.
 use crate::error::{AppError, Result};
 use serde::{Deserialize, Serialize};
@@ -19,6 +20,180 @@ pub struct Disc {
     pub disc_count: u8,
     pub partition_offset: u64,
     pub boot_bytes: u64,
+    /// The name an Arcade package gives itself. A disc has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+/// Bytes of a package header that hold everything read here.
+const PACKAGE_HEADER: usize = 0x1800;
+const ARCADE: u32 = 0x000D_0000;
+
+fn is_package_magic(magic: &[u8]) -> bool {
+    matches!(magic, b"LIVE" | b"PIRS" | b"CON ")
+}
+
+/// A UTF-16BE name field of `bytes` bytes, without control characters.
+fn utf16_name(header: &[u8], at: usize, bytes: usize) -> Option<String> {
+    let units: Vec<u16> = header[at..at + bytes]
+        .chunks_exact(2)
+        .map(|c| u16::from_be_bytes([c[0], c[1]]))
+        .take_while(|u| *u != 0)
+        .collect();
+    let name: String = String::from_utf16(&units)
+        .ok()?
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect();
+    let name = name.trim().to_owned();
+    (!name.is_empty()).then_some(name)
+}
+
+/// Identity of an Arcade package that is one file (an STFS volume).
+fn package_identity(header: &[u8]) -> Result<Disc> {
+    if header.len() < PACKAGE_HEADER || !is_package_magic(&header[..4]) {
+        return Err(invalid("Not an Xbox 360 package"));
+    }
+    if be32(header, 0x344) != ARCADE {
+        return Err(invalid(
+            "Only Xbox 360 Arcade packages are supported, not saves, add-ons or updates",
+        ));
+    }
+    if be32(header, 0x3a9) != 0 {
+        return Err(invalid(
+            "This package keeps its game in separate data files, which is not supported",
+        ));
+    }
+    let title_id = be32(header, 0x360);
+    if matches!(title_id, 0 | u32::MAX) {
+        return Err(invalid("Invalid Xbox 360 title ID"));
+    }
+    Ok(Disc {
+        title_id: format!("{title_id:08X}"),
+        media_id: format!("{:08X}", be32(header, 0x354)),
+        version: be32(header, 0x358),
+        disc_number: 1,
+        disc_count: 1,
+        partition_offset: 0,
+        boot_bytes: 0,
+        // The English display name, else the title name.
+        name: utf16_name(header, 0x411, 128).or_else(|| utf16_name(header, 0x1691, 128)),
+    })
+}
+
+/// An Arcade package stored on a game disc, as a byte range of the image.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiscPackage {
+    pub offset: u64,
+    pub size: u64,
+    pub identity: Disc,
+}
+
+/// One directory entry: name, whether it is a folder, and its byte range.
+struct Item {
+    name: String,
+    folder: bool,
+    at: u64,
+    size: u64,
+}
+
+fn directory(
+    file: &mut File,
+    partition: u64,
+    at: u64,
+    size: u64,
+    length: u64,
+) -> Result<Vec<Item>> {
+    if size == 0 {
+        return Ok(Vec::new());
+    }
+    if size > 32 * 1024 * 1024 {
+        return Err(invalid("Invalid XDVDFS directory size"));
+    }
+    let data = read(file, at, size as usize, length)?;
+    let (mut pending, mut seen, mut items) = (vec![0usize], BTreeSet::new(), Vec::new());
+    while let Some(offset) = pending.pop() {
+        if seen.len() >= 65_536 || !seen.insert(offset) {
+            return Err(invalid("Cyclic or excessive XDVDFS directory links"));
+        }
+        range(offset as u64, 14, data.len() as u64)?;
+        let name_size = data[offset + 13] as usize;
+        range(offset as u64 + 14, name_size as u64, data.len() as u64)?;
+        let entry = &data[offset..offset + 14 + name_size];
+        for child in [0, 2] {
+            let ordinal = u16::from_le_bytes(entry[child..child + 2].try_into().unwrap());
+            if ordinal != 0 && ordinal != u16::MAX {
+                pending.push(usize::from(ordinal) * 4);
+            }
+        }
+        let name = String::from_utf8_lossy(&entry[14..]).into_owned();
+        let at = partition + u64::from(le32(entry, 4)) * SECTOR;
+        let size = u64::from(le32(entry, 8));
+        range(at, size, length)?;
+        items.push(Item {
+            name,
+            folder: entry[12] & 0x10 != 0,
+            at,
+            size,
+        });
+    }
+    Ok(items)
+}
+
+/// The Arcade packages a disc carries under
+/// `Content/<profile>/<title ID>/000D0000/`.
+pub fn arcade_on_disc(path: &Path) -> Result<Vec<DiscPackage>> {
+    let mut file = File::open(path)?;
+    let length = file.metadata()?.len();
+    for partition in OFFSETS {
+        let at = partition + 32 * SECTOR;
+        if range(at, SECTOR, length).is_err() {
+            continue;
+        }
+        let header = read(&mut file, at, SECTOR as usize, length)?;
+        if &header[..20] != MAGIC {
+            continue;
+        }
+        let root_at = partition + u64::from(le32(&header, 20)) * SECTOR;
+        let root_size = u64::from(le32(&header, 24));
+        // Walk the four fixed folder levels, keeping only what matches.
+        let mut folders = vec![(root_at, root_size)];
+        for level in 0..4 {
+            let mut next = Vec::new();
+            for (at, size) in folders {
+                for item in directory(&mut file, partition, at, size, length)? {
+                    let wanted = match level {
+                        0 => item.name.eq_ignore_ascii_case("Content"),
+                        3 => item.name.eq_ignore_ascii_case("000D0000"),
+                        _ => true,
+                    };
+                    if item.folder && wanted {
+                        next.push((item.at, item.size));
+                    }
+                }
+            }
+            folders = next;
+        }
+        let mut found = Vec::new();
+        for (at, size) in folders {
+            for item in directory(&mut file, partition, at, size, length)? {
+                if item.folder || item.size < PACKAGE_HEADER as u64 {
+                    continue;
+                }
+                let header = read(&mut file, item.at, PACKAGE_HEADER, length)?;
+                if let Ok(identity) = package_identity(&header) {
+                    found.push(DiscPackage {
+                        offset: item.at,
+                        size: item.size,
+                        identity,
+                    });
+                }
+            }
+        }
+        found.sort_by_key(|p| p.offset);
+        return Ok(found);
+    }
+    Err(invalid("No supported XDVDFS game partition found"))
 }
 fn invalid(message: &str) -> AppError {
     AppError::new("XBOX360_FORMAT", message)
@@ -64,6 +239,9 @@ pub fn inspect(path: &Path) -> Result<Disc> {
     }
     let length = meta.len();
     let mut file = File::open(path)?;
+    if length >= PACKAGE_HEADER as u64 && is_package_magic(&read(&mut file, 0, 4, length)?) {
+        return package_identity(&read(&mut file, 0, PACKAGE_HEADER, length)?);
+    }
     for partition in OFFSETS {
         let at = partition + 32 * SECTOR;
         if range(at, SECTOR, length).is_err() {
@@ -152,6 +330,7 @@ pub fn inspect(path: &Path) -> Result<Disc> {
             disc_count: info[19],
             partition_offset: partition,
             boot_bytes,
+            name: None,
         });
     }
     Err(invalid("No supported XDVDFS game partition found"))
@@ -185,6 +364,19 @@ pub fn test_disc() -> Vec<u8> {
     b
 }
 
+/// A synthetic Arcade package header with no game contents.
+#[cfg(any(test, feature = "test-fixtures"))]
+pub fn test_package(name: &str, title_id: u32) -> Vec<u8> {
+    let mut b = vec![0; 0x2000];
+    b[..4].copy_from_slice(b"PIRS");
+    b[0x344..0x348].copy_from_slice(&ARCADE.to_be_bytes());
+    b[0x360..0x364].copy_from_slice(&title_id.to_be_bytes());
+    for (i, unit) in name.encode_utf16().enumerate() {
+        b[0x411 + i * 2..0x413 + i * 2].copy_from_slice(&unit.to_be_bytes());
+    }
+    b
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -213,6 +405,68 @@ mod tests {
         std::os::unix::fs::symlink(&path, temp.path().join("link.iso")).unwrap();
         assert!(inspect(&temp.path().join("link.iso")).is_err());
     }
+    /// Add one directory entry at `at`, linking a `right` sibling if given.
+    fn entry(
+        b: &mut [u8],
+        at: usize,
+        right: usize,
+        sector: u32,
+        size: u32,
+        folder: bool,
+        name: &str,
+    ) {
+        b[at + 2..at + 4].copy_from_slice(&((right / 4) as u16).to_le_bytes());
+        b[at + 4..at + 8].copy_from_slice(&sector.to_le_bytes());
+        b[at + 8..at + 12].copy_from_slice(&size.to_le_bytes());
+        b[at + 12] = if folder { 0x10 } else { 0 };
+        b[at + 13] = name.len() as u8;
+        b[at + 14..at + 14 + name.len()].copy_from_slice(name.as_bytes());
+    }
+
+    #[test]
+    fn arcade_packages_are_identified_alone_and_found_on_a_disc() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("game.xbla");
+        let package = test_package("Taxi Game", 0x58410A34);
+        fs::write(&path, &package).unwrap();
+        let found = inspect(&path).unwrap();
+        assert_eq!(found.title_id, "58410A34");
+        assert_eq!(found.name.as_deref(), Some("Taxi Game"));
+        for (at, value) in [(0x344usize, 2u32), (0x3a9, 1), (0x360, 0)] {
+            let mut bad = package.clone();
+            bad[at..at + 4].copy_from_slice(&value.to_be_bytes());
+            fs::write(&path, bad).unwrap();
+            assert!(inspect(&path).is_err(), "bad field at {at:#x}");
+        }
+
+        // root/Content/<profile>/<title>/000D0000/<package>, plus a decoy.
+        let mut disc = test_disc();
+        let sector = |n: usize| n * 2048;
+        entry(&mut disc, sector(40) + 64, 0, 60, 64, true, "Content");
+        disc[sector(40) + 2..sector(40) + 4].copy_from_slice(&16u16.to_le_bytes());
+        entry(&mut disc, sector(60), 0, 61, 64, true, "0000000000000000");
+        entry(&mut disc, sector(61), 0, 62, 64, true, "58410A34");
+        entry(&mut disc, sector(62), 0, 63, 128, true, "000D0000");
+        entry(&mut disc, sector(63), 64, 70, 0x2000, false, "AAAA");
+        entry(
+            &mut disc,
+            sector(63) + 64,
+            0,
+            80,
+            0x2000,
+            false,
+            "NOTAPACKAGE",
+        );
+        disc[sector(70)..sector(70) + 0x2000].copy_from_slice(&package);
+        let iso = temp.path().join("disc.iso");
+        fs::write(&iso, disc).unwrap();
+        let packages = arcade_on_disc(&iso).unwrap();
+        assert_eq!(packages.len(), 1);
+        assert_eq!(packages[0].offset, sector(70) as u64);
+        assert_eq!(packages[0].identity.name.as_deref(), Some("Taxi Game"));
+        assert!(inspect(&iso).unwrap().name.is_none());
+    }
+
     #[test]
     fn rejects_wrong_console_and_damaged_directory_or_executable_bounds() {
         let temp = tempfile::tempdir().unwrap();

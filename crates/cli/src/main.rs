@@ -118,6 +118,13 @@ enum Command {
     /// `.marquee` game packages: one file holding a prepared game
     #[command(subcommand)]
     Package(PackageCmd),
+    /// Add Xbox 360 Arcade games from a package, or from a disc image carrying them
+    Xbox360Arcade {
+        source: PathBuf,
+        /// Library folder to put the games in
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Read-only PS4 package / PS5 and Xbox-family archive inventory; never extracts or launches
     ConsoleInspect {
         #[arg(long)]
@@ -951,6 +958,10 @@ fn run() -> marquee_core::error::Result<()> {
         Command::Package(PackageCmd::Export { edition_id, out }) => {
             let exported = core.export_package(&edition_id, &out)?;
             println!("{}", serde_json::to_string_pretty(&exported)?);
+        }
+        Command::Xbox360Arcade { source, out } => {
+            let games = core.add_xbox360_arcade(&source, &out)?;
+            println!("{}", serde_json::to_string_pretty(&games)?);
         }
         Command::Package(PackageCmd::ExportAll { out, system }) => {
             let outcomes = core.export_all_packages(&out, &system, &mut |o| {

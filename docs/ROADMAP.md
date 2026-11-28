@@ -351,9 +351,14 @@ judged by play checks.
 4. **Vita:** games installed with Vita3K list and play (MotorStorm RC). Not
    done: installing a dump or `.pkg` from Marquee; the other two MotorStorm RC
    archives are untried.
-5. **Not wired:** Xbox 360 Arcade (STFS) packages, including the four games on
-   the Dreamcast Collection disc (its picker ignores input; Crazy Taxi run
-   directly plays as a trial under Xenia's default licence setting); PS5.
+5. **Xbox 360 Arcade:** single-file packages list, play and package
+   (`marquee xbox360-arcade <package or disc> --out <folder>`). They run as trials
+   under Xenia's default licence setting. SEGA Bass Fishing and the Dreamcast
+   Collection menu ignore input; both read it with `XamInputGetKeystrokeEx`. Lead,
+   unproven: at the pinned commit its any-user branch declares `result` twice, so
+   "no key waiting" is returned as "not connected". Testing that needs a Xenia
+   source build. Packages with separate data files are not supported. **PS5** is
+   not wired.
 6. **Packaging:** emulator games export, verify and import
    ([packages](PORTABLE_PACKAGES.md)); MP2 (launch an imported game in a second
    library) and the desktop UI are open. Windows and Ren'Py games are not packaged
