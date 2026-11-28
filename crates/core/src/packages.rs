@@ -966,6 +966,16 @@ impl Core {
             let hdd = ps3_hdd(&self.paths);
             let report = self.with_db(|db| import_into(db, &self.paths, package, &hdd, dry_run))?;
             if report.imported {
+                // A new library does not list RPCS3's game folder yet.
+                let hdd = fs::canonicalize(&hdd)?;
+                if !self
+                    .with_db(|db| db.list_roots())?
+                    .iter()
+                    .any(|r| r.path == hdd)
+                {
+                    let label = crate::catalog::by_id("ps3")?.display_name;
+                    self.add_root("ps3", hdd, Some(label))?;
+                }
                 self.scan(None, None)?;
             }
             return Ok(report);

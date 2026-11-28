@@ -100,10 +100,17 @@ damaged or altered package changes nothing. Nothing in a package is executed
 during import. Hashes prove the files match the manifest, not who made the
 package: import only packages you made or trust.
 
-Real-game check (2026-11-28): The Last of Us Remastered with update 1.11 and 7
-add-ons (189 files, 63.6 GB) and a DS ROM were imported into a separate empty
-library. All files matched the originals byte for byte. They were not launched
-there (no emulator installed in it), which is MP2.
+Real-game check (2026-11-28): all 33 packages of this library's emulator games
+(359 GB) passed `verify`. The Last of Us Remastered with update 1.11 and 7
+add-ons, a DS ROM, a PS1 CD, a Wii U folder game and an installed PS3 game were
+imported into separate empty libraries and matched the originals byte for byte.
+None was launched there (no emulator installed in them), which is MP2.
+
+On this PC the old download archives that `covers` proved packaged, three PS3 and
+PS4 installer archives whose installed form is packaged, and two CD archives that
+differ only in the `.cue` were then moved to the Trash. Archives for games not in
+the library, firmware, BIOS, keys and licences stay in
+`~/Games/Marquee/sources/`.
 
 Emulator packages are worth adding only for a locally modified emulator or an
 offline second PC; no emulator has been modified so far.
