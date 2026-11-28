@@ -1,7 +1,7 @@
 # Portable Marquee installations — proposal
 
-Updated 2026-11-28. **Game packages work** (MP1, CLI only): export and import of
-`.marquee` files. Runtime (emulator) packages, a desktop UI and network transfer
+Updated 2026-11-28. **Game packages work** (MP1, CLI only): export, verify and
+import of `.marquee` files. Runtime (emulator) packages, a desktop UI and network transfer
 are not built. See [Using game packages](#using-game-packages).
 
 A prepared game can be reusable across Marquee instances without converting it
@@ -45,39 +45,68 @@ not the prepared installation; package exports cannot replace that dependency.
 ## Using game packages
 
     marquee package export <edition-id> --out <folder>
-    marquee package inspect <file>          # checks the manifest and file list, changes nothing
-    marquee package import <file> [--into <library folder>]
+    marquee package export-all --out <folder> [--system <id>]...
+    marquee package verify <file>...                    # reads every file back, checks SHA-256
+    marquee package inspect <file>                      # manifest and destinations; changes nothing
+    marquee package import <file> [--into <folder>]
+    marquee package covers <archive>... --in <folder>   # is everything in an old archive packaged?
 
-`marquee list` shows edition IDs. A package is a ZIP64 with stored (uncompressed)
-members: `marquee.json` (schema 2, `crates/manager/src/portable.rs`), then
-`game/` and, for PS4, `update/` and `addcont/`. Code:
-`crates/core/src/packages.rs`.
+`marquee list` shows edition IDs. `export-all` writes `<folder>/<system>/` and
+leaves existing packages alone, so it is also how new games get packaged. It does
+not refresh a package after its game changed: delete that file first. This PC's
+packages are in `~/Games/Marquee/packages/`.
 
-| Packaged | Not packaged |
+A package is a ZIP64 with stored (uncompressed) members: `marquee.json`
+(schema 2, `crates/manager/src/portable.rs`), then the files. It is named
+`Title [ID].<system>.marquee`. Code: `crates/core/src/packages.rs`.
+
+| Game | What is packaged |
 | --- | --- |
-| PS4 game folder, its `-UPDATE` or `-patch` folder, shadPS4 add-ons for the title | Saves, BIOS, firmware, keys, `.rap` licences |
-| Single-file games (ISO, ROM, XISO, NSP and similar) | Per-title fixes and key bindings: the receiving Marquee seeds them from its catalogue |
-| The exporting emulator's ID and version, as information | The emulator itself |
+| Single file (ISO, ROM, XCI/NSP, XISO) | The file |
+| PS1 and Saturn CD | The `.cue` and the tracks it lists |
+| PS4 | Game folder, its `-UPDATE` or `-patch` folder, shadPS4 add-ons |
+| PS3 disc image | The image, plus an update installed in RPCS3 (`update/`) |
+| PS3 installed game | Its `dev_hdd0/game/<ID>` folder; imports back into RPCS3 |
+| Wii U folder | `code/`, `content/`, `meta/` |
+| Switch | The game file, plus Eden add-on files with a matching title ID (`extra/`) |
+| Ren'Py | The game folder with its mods and execute bits, without saves and logs |
+| Windows | The program's folder; importing needs `--into` and creates a new prefix |
 
-Not supported yet, and refused: `.cue`/`.gdi`/`.m3u` sets, Wii U folder games,
-PS3 games installed in RPCS3, and extra content kept outside the game file for
-other systems (Switch updates and DLC, Wii U add-ons).
+**Never packaged:** saves, BIOS, firmware, keys (`.dkey`, `prod.keys`), `.rap`
+licences, emulators, per-title fixes and key bindings (the receiving Marquee
+seeds those from its catalogue). Windows programs installed inside a Wine prefix
+(store launchers) are refused, because the prefix holds accounts. Ren'Py saves
+under `~/.renpy` and Windows saves in the prefix stay where they are; copy them
+yourself when moving to another PC. `.gdi`, `.m3u`, `.ccd` and `.mds` sets and
+Wii U add-ons are not supported yet.
 
-Import needs a library folder for the system, checks free space, extracts into a
-hidden staging folder, verifies every SHA-256, and only then moves the game into
-place. It never replaces an existing file; a damaged or altered package changes
-nothing. Nothing in a package is executed. Hashes prove the files match the
-manifest, not who made the package: import only packages you made or trust.
+**Disk space.** Games still run from the unpacked files. On Btrfs (and XFS),
+files of 64 KiB or more are block-aligned in the package and then shared with the
+playable copy (`FIDEDUPERANGE`; the kernel compares the bytes first), so a package
+costs little extra while that copy exists. Tools such as `du` count both. Copying
+a package to another disk, or deleting the playable copy, takes full size. Other
+filesystems keep two full copies.
+
+**Old archives.** `covers` matches each archive member against packaged files by
+size and CRC-32. "Covered" means the archive holds nothing the packages lack
+(download-site notes ignored). It is not proof for converted games, such as a
+trimmed Xbox disc or an unpacked PS4 `.pkg`: those never match, and the package
+holds the converted form.
+
+Import needs a library folder for the system (not for an installed PS3 game),
+checks free space, extracts into hidden staging folders, verifies every SHA-256,
+and only then moves the game into place. It never replaces an existing file; a
+damaged or altered package changes nothing. Nothing in a package is executed
+during import. Hashes prove the files match the manifest, not who made the
+package: import only packages you made or trust.
 
 Real-game check (2026-11-28): The Last of Us Remastered with update 1.11 and 7
-add-ons (189 files, 63.6 GB; export 73 s, import 45 s on this NVMe disk) and a DS
-ROM were imported into a separate empty library. All files matched the originals
-byte for byte and both appeared in that library. They were not launched there
-(no emulator installed in it), which is MP2.
+add-ons (189 files, 63.6 GB) and a DS ROM were imported into a separate empty
+library. All files matched the originals byte for byte. They were not launched
+there (no emulator installed in it), which is MP2.
 
-Running a game still happens from the unpacked files. Emulator packages are
-worth adding only for a locally modified emulator or an offline second PC; no
-emulator has been modified so far.
+Emulator packages are worth adding only for a locally modified emulator or an
+offline second PC; no emulator has been modified so far.
 
 ## Implementation sequence
 

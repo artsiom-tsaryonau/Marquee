@@ -131,6 +131,18 @@ enum Command {
 enum WindowsCmd {
     /// Download Marquee's umu-launcher and create the games folder
     Setup,
+    /// Find games in this download folder from now on
+    Watch {
+        folder: PathBuf,
+        /// Stop watching it
+        #[arg(long)]
+        off: bool,
+    },
+    /// Look through the watched download folders now
+    Discover {
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Take over the Windows games configured in Lutris (its files are only read)
     ImportLutris {
         #[arg(long)]
@@ -163,6 +175,27 @@ enum PackageCmd {
         /// Folder to write the package into
         #[arg(long)]
         out: PathBuf,
+    },
+    /// Package every library game into <out>/<system>/; existing packages stay
+    ExportAll {
+        #[arg(long)]
+        out: PathBuf,
+        /// Only these systems (repeatable)
+        #[arg(long)]
+        system: Vec<String>,
+    },
+    /// Read every file in each package back and check its SHA-256
+    Verify {
+        #[arg(required = true)]
+        packages: Vec<PathBuf>,
+    },
+    /// Say whether every file in old .zip/.7z/.rar archives is inside a package
+    Covers {
+        #[arg(required = true)]
+        archives: Vec<PathBuf>,
+        /// Folder holding the packages
+        #[arg(long = "in")]
+        packages: PathBuf,
     },
     /// Check a package and show what importing it would create; changes nothing
     Inspect {
@@ -879,6 +912,17 @@ fn run() -> marquee_core::error::Result<()> {
                 println!("{} games: {}", rows.len(), totals.join(", "));
             }
         }
+        Command::Windows(WindowsCmd::Watch { folder, off }) => {
+            let folders = core.watch_downloads(&folder, !off)?;
+            println!("{}", serde_json::to_string_pretty(&folders)?);
+        }
+        Command::Windows(WindowsCmd::Discover { dry_run }) => {
+            let report = core.discover_downloads(dry_run)?;
+            if !dry_run && !report.is_empty() {
+                core.scan(None, None)?;
+            }
+            println!("{}", serde_json::to_string_pretty(&report)?);
+        }
         Command::Windows(WindowsCmd::Setup) => {
             println!("{}", core.setup_windows()?.display());
         }
@@ -907,6 +951,50 @@ fn run() -> marquee_core::error::Result<()> {
         Command::Package(PackageCmd::Export { edition_id, out }) => {
             let exported = core.export_package(&edition_id, &out)?;
             println!("{}", serde_json::to_string_pretty(&exported)?);
+        }
+        Command::Package(PackageCmd::ExportAll { out, system }) => {
+            let outcomes = core.export_all_packages(&out, &system, &mut |o| {
+                eprintln!(
+                    "{:8} {:8} {:7.2} GB ({:6.2} GB shared)  {}{}",
+                    o.status,
+                    o.system,
+                    o.bytes as f64 / 1e9,
+                    o.shared_bytes as f64 / 1e9,
+                    o.title,
+                    o.reason
+                        .as_ref()
+                        .map(|r| format!(": {r}"))
+                        .unwrap_or_default()
+                );
+            })?;
+            println!("{}", serde_json::to_string_pretty(&outcomes)?);
+        }
+        Command::Package(PackageCmd::Verify { packages }) => {
+            let mut failed = 0;
+            for package in packages {
+                match marquee_core::packages::verify_package(&package) {
+                    Ok(v) => println!(
+                        "ok      {} files {:.2} GB  {}",
+                        v.files,
+                        v.bytes as f64 / 1e9,
+                        package.display()
+                    ),
+                    Err(error) => {
+                        failed += 1;
+                        println!("FAILED  {}: {error}", package.display());
+                    }
+                }
+            }
+            if failed > 0 {
+                return Err(marquee_core::error::AppError::new(
+                    "PORTABLE",
+                    format!("{failed} package(s) failed verification"),
+                ));
+            }
+        }
+        Command::Package(PackageCmd::Covers { archives, packages }) => {
+            let report = marquee_core::packages::package_coverage(&archives, &packages)?;
+            println!("{}", serde_json::to_string_pretty(&report)?);
         }
         Command::Package(PackageCmd::Inspect { package, into }) => {
             let report = core.import_package(&package, into.as_deref(), true)?;

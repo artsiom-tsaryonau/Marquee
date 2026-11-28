@@ -373,7 +373,7 @@ fn is_ps4_overlay(dir: &Path) -> bool {
 }
 
 /// `Name.sh` beside `Name.py`, `renpy/` and `game/` starts a Linux Ren'Py game.
-fn is_renpy_start_script(path: &Path) -> bool {
+pub(crate) fn is_renpy_start_script(path: &Path) -> bool {
     path.extension().is_some_and(|e| e == "sh")
         && path.with_extension("py").is_file()
         && path.parent().is_some_and(|dir| {

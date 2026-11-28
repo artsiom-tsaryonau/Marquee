@@ -75,6 +75,8 @@ pub(crate) struct Header {
     pub name: String,
     pub size: u64,
     pub directory: bool,
+    /// None when the archive records another kind of hash.
+    pub crc32: Option<u32>,
 }
 
 fn error(code: i32) -> AppError {
@@ -150,6 +152,8 @@ impl Archive {
             name,
             size: (u64::from(h.unp_size_high) << 32) | u64::from(h.unp_size),
             directory: h.flags & ffi::RHDF_DIRECTORY != 0,
+            // RAR_HASH_CRC32
+            crc32: (h.hash_type == 1).then_some(h.file_crc),
         }))
     }
 

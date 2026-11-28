@@ -34,6 +34,8 @@ pub struct Entry {
     pub rel: PathBuf,
     pub size: u64,
     pub index: usize,
+    /// The archive's own CRC-32 of the contents, when it records one.
+    pub crc32: Option<u32>,
 }
 
 pub fn kind_of(path: &Path) -> Result<Kind> {
@@ -114,6 +116,7 @@ fn list_entries_bounded(path: &Path, kind: Kind, max_entries: usize) -> Result<V
                     rel,
                     size: f.size(),
                     index: i,
+                    crc32: Some(f.crc32()),
                 });
             }
         }
@@ -134,6 +137,7 @@ fn list_entries_bounded(path: &Path, kind: Kind, max_entries: usize) -> Result<V
                         rel,
                         size: h.size,
                         index,
+                        crc32: h.crc32,
                     });
                 }
                 archive.skip()?;
@@ -160,6 +164,7 @@ fn list_entries_bounded(path: &Path, kind: Kind, max_entries: usize) -> Result<V
                     rel,
                     size: f.size(),
                     index: i,
+                    crc32: f.has_crc.then_some(f.crc as u32),
                 });
             }
         }

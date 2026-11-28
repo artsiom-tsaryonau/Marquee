@@ -127,6 +127,16 @@ pub fn run() {
                 }
             });
 
+            // New games in watched download folders appear by themselves.
+            let watcher = Arc::clone(&core);
+            std::thread::spawn(move || loop {
+                std::thread::sleep(Duration::from_secs(10));
+                if let Err(err) = watcher.check_downloads() {
+                    eprintln!("download discovery: {err}");
+                }
+                std::thread::sleep(Duration::from_secs(110));
+            });
+
             app.manage(AppState {
                 core,
                 web_url,

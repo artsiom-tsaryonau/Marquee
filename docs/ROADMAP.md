@@ -351,8 +351,11 @@ judged by play checks.
    the Dreamcast Collection disc (its picker ignores input; Crazy Taxi run directly
    plays as a trial under Xenia's default licence setting); Vita (Vita3K has no library adapter; the MotorStorm RC
    packages also need their licences), PS5.
-5. **Packaging:** MP2 (launch an imported game in a second library), desktop UI,
-   installed PS3 games and Switch updates.
+5. **Packaging:** emulator games export, verify and import
+   ([packages](PORTABLE_PACKAGES.md)); MP2 (launch an imported game in a second
+   library) and the desktop UI are open. Windows and Ren'Py games are not packaged
+   here (owner, 2026-11-28): they are found automatically in download folders
+   ([Windows runner](LAUNCHERS.md)).
 6. **Waiting for the owner:** hearing The Order's sound; Pacific Rift add-on
    licences.
 

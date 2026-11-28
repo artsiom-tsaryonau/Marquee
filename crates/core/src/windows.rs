@@ -52,7 +52,7 @@ fn invalid(message: impl Into<String>) -> AppError {
     AppError::new("WINDOWS", message.into())
 }
 
-fn slug(name: &str) -> Result<String> {
+pub(crate) fn slug(name: &str) -> Result<String> {
     let mut out = String::new();
     for c in name.chars() {
         if c.is_ascii_alphanumeric() {
@@ -101,7 +101,7 @@ pub fn read(path: &Path) -> Result<Game> {
 }
 
 /// Write a new game file; an existing one is never replaced.
-fn write_new(dir: &Path, slug: &str, game: &Game) -> Result<PathBuf> {
+pub(crate) fn write_new(dir: &Path, slug: &str, game: &Game) -> Result<PathBuf> {
     check(game)?;
     fs::create_dir_all(dir)?;
     let target = dir.join(format!("{slug}.mqwin"));
@@ -286,7 +286,7 @@ impl Core {
         Ok(target)
     }
 
-    fn ensure_windows_root(&self) -> Result<PathBuf> {
+    pub(crate) fn ensure_windows_root(&self) -> Result<PathBuf> {
         let games = self.windows_dir().join("games");
         fs::create_dir_all(&games)?;
         let games = fs::canonicalize(games)?;

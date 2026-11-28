@@ -2,7 +2,8 @@
 //! `marquee_core::packages`.
 //!
 //! Schema 2 replaces the unused schema 1 contract: one package carries a whole
-//! game (`game/`, plus PS4 `update/` and `addcont/`), and it needs no manager
+//! game (`game/`, plus `update/` for PS4 and PS3, PS4 `addcont/` and Switch
+//! add-on files in `extra/`), and it needs no manager
 //! preparation receipt, which games prepared by hand do not have.
 
 use crate::{AppError, Result};
@@ -36,6 +37,9 @@ pub struct PayloadFile {
     pub path: String,
     pub size: u64,
     pub sha256: String,
+    /// Set the execute bit on import (Ren'Py ships its own programs).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub executable: bool,
 }
 
 /// What ran the game where it was exported. Informational: the receiving Marquee
@@ -99,11 +103,20 @@ pub fn check(manifest: &Manifest) -> Result<()> {
     if ps4 && (manifest.folder.is_none() || manifest.title_id.is_empty()) {
         return Err(invalid("a PS4 package needs its folder and title ID"));
     }
+    let mut game_files = 0;
     let mut seen = HashSet::new();
     for file in &manifest.files {
         check_relative(&file.path)?;
         let (part, rest) = file.path.split_once('/').unwrap_or((&file.path, ""));
-        let allowed = part == "game" || (ps4 && (part == "update" || part == "addcont"));
+        let ps3_update = manifest.platform == "ps3" && !manifest.title_id.is_empty();
+        let allowed = match part {
+            "game" => true,
+            "update" => ps4 || ps3_update,
+            "addcont" => ps4,
+            "extra" => manifest.platform == "switch" && !rest.contains('/'),
+            _ => false,
+        };
+        game_files += usize::from(part == "game");
         // Add-ons sit in one folder per entitlement.
         if !allowed || rest.is_empty() || (part == "addcont" && !rest.contains('/')) {
             return Err(invalid(format!(
@@ -123,7 +136,7 @@ pub fn check(manifest: &Manifest) -> Result<()> {
         return Err(invalid("the launch entry is not in the package"));
     }
     // A single-file game is exactly its entry.
-    if manifest.folder.is_none() && (manifest.files.len() != 1 || manifest.entry.contains('/')) {
+    if manifest.folder.is_none() && (game_files != 1 || manifest.entry.contains('/')) {
         return Err(invalid("a single-file game holds one file"));
     }
     Ok(())

@@ -14,6 +14,20 @@ and the game's existing prefix (saves live there).
     marquee windows run <game.mqwin> winecfg        # or winetricks <verbs>, or an installer
     marquee windows import-lutris [--dry-run]       # one-time takeover; reads Lutris only
 
+**New downloads are found automatically** in watched folders:
+
+    marquee windows watch <download folder> [--off]
+    marquee windows discover [--dry-run]
+
+The app checks at startup and every two minutes, and so does every full rescan. A
+Linux Ren'Py game stays native. Otherwise the program is the one executable left
+after installers, crash reporters and 32-bit twins, or the one whose name matches
+the engine's data (`<name>_Data`, `<name>.pck`). Unclear folders are only
+reported. Downloads share one Wine prefix, so a newer version of a game finds its
+saves. A folder changed in the last minute waits, and a game removed from the
+library is not added again. Archives are not unpacked. Code:
+`crates/core/src/downloads.rs`.
+
 **Before uninstalling Lutris:** keep `~/Games/` (the prefixes, including
 `umu/umu-default`) and `~/.local/share/umu/` (umu's Steam runtime). Marquee does
 not offer Lutris's online install scripts, a settings editor, or Epic/GOG sign-in;

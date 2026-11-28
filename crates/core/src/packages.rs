@@ -2,8 +2,10 @@
 //! another Marquee library.
 //!
 //! A package is a ZIP64 with stored members: `marquee.json` first, then the game
-//! (`game/`) and, for PS4, its update (`update/`) and add-ons (`addcont/`). Every
-//! file is hashed. Saves, BIOS, firmware, keys and licences are never included.
+//! (`game/`) and what belongs to it: a PS4 or PS3 update (`update/`), PS4 add-ons
+//! (`addcont/`) and Switch add-on files (`extra/`). Every file is hashed. Saves,
+//! BIOS, firmware, keys and licences are never included. On Btrfs and XFS large
+//! files share their disk blocks with the playable copy (see [`share_extents`]).
 //! Per-title fixes are not packaged either: the receiving Marquee seeds them from
 //! its own catalogue. Nothing in a package is executed during import.
 
@@ -16,6 +18,8 @@ use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
+use std::os::fd::AsRawFd;
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
@@ -23,10 +27,116 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 const MAX_MANIFEST: u64 = 128 * 1024 * 1024;
 /// Left free on the destination disk beyond the payload itself.
 const SPARE: u64 = 1024 * 1024 * 1024;
+/// Members this large start on a block boundary so their blocks can be shared.
+const ALIGN_FROM: u64 = 64 * 1024;
+const BLOCK: u64 = 4096;
+/// PS3 games installed in RPCS3 start from this file, relative to their folder.
+const PS3_INSTALLED_ENTRY: &str = "USRDIR/EBOOT.BIN";
 
 #[derive(Debug, Serialize)]
 pub struct Exported {
     pub package: PathBuf,
+    pub files: usize,
+    pub bytes: u64,
+    /// Bytes the package shares on disk with the files it was made from.
+    pub shared_bytes: u64,
+}
+
+/// What happened to one library game in a whole-library export.
+#[derive(Debug, Serialize)]
+pub struct Outcome {
+    pub edition_id: String,
+    pub system: String,
+    pub title: String,
+    /// `written`, `exists` or `skipped`.
+    pub status: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub package: Option<PathBuf>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    pub bytes: u64,
+    pub shared_bytes: u64,
+}
+
+/// Whether the files inside an old archive are all inside packages.
+#[derive(Debug, Serialize)]
+pub struct Coverage {
+    pub archive: PathBuf,
+    /// True only when every file that matters was found.
+    pub covered: bool,
+    pub files: usize,
+    pub missing: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+/// Download-site notes that no game needs.
+fn is_note(path: &Path) -> bool {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+    name == "vimm's lair.txt" || name.ends_with(".url") || name.ends_with(".html")
+}
+
+/// Size and CRC-32 of every file in every package below `dir`.
+fn packaged_contents(dir: &Path, out: &mut HashSet<(u64, u32)>) -> Result<()> {
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
+        let path = entry.path();
+        if entry.file_type()?.is_dir() {
+            packaged_contents(&path, out)?;
+        } else if path.extension().is_some_and(|e| e == "marquee") {
+            let (mut zip, _) = open_package(&path)?;
+            for index in 0..zip.len() {
+                let member = zip.by_index_raw(index).map_err(zip_error)?;
+                out.insert((member.size(), member.crc32()));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn coverage(archive: &Path, packaged: &HashSet<(u64, u32)>) -> Coverage {
+    let mut result = Coverage {
+        archive: archive.to_path_buf(),
+        covered: false,
+        files: 0,
+        missing: Vec::new(),
+        error: None,
+    };
+    let listed = marquee_media::archive::kind_of(archive)
+        .and_then(|kind| marquee_media::archive::list_entries(archive, kind));
+    match listed {
+        Ok(entries) => {
+            for entry in entries.iter().filter(|e| e.size > 0 && !is_note(&e.rel)) {
+                result.files += 1;
+                if !entry
+                    .crc32
+                    .is_some_and(|crc| packaged.contains(&(entry.size, crc)))
+                {
+                    result.missing.push(entry.rel.display().to_string());
+                }
+            }
+            result.covered = result.files > 0 && result.missing.is_empty();
+        }
+        Err(error) => result.error = Some(error.to_string()),
+    }
+    result
+}
+
+/// Compare each archive with the packages below `packages`, by size and CRC-32.
+/// Nothing is unpacked or changed.
+pub fn package_coverage(archives: &[PathBuf], packages: &Path) -> Result<Vec<Coverage>> {
+    let mut packaged = HashSet::new();
+    packaged_contents(packages, &mut packaged)?;
+    Ok(archives.iter().map(|a| coverage(a, &packaged)).collect())
+}
+
+#[derive(Debug, Serialize)]
+pub struct Verified {
+    pub title: String,
+    pub platform: String,
     pub files: usize,
     pub bytes: u64,
 }
@@ -66,6 +176,16 @@ fn addcont_dir(paths: &Paths, title_id: &str) -> PathBuf {
 /// Every regular file below `root`, as `<prefix>/<relative path>`. A link inside a
 /// game would copy something outside it, so links are refused.
 fn collect(root: &Path, prefix: &str, out: &mut Vec<(String, PathBuf)>) -> Result<()> {
+    collect_without(root, prefix, &|_| false, out)
+}
+
+/// Like [`collect`], leaving out entries whose prefixed path `skip` accepts.
+fn collect_without(
+    root: &Path,
+    prefix: &str,
+    skip: &dyn Fn(&str) -> bool,
+    out: &mut Vec<(String, PathBuf)>,
+) -> Result<()> {
     let mut entries: Vec<_> = fs::read_dir(root)?.collect::<io::Result<_>>()?;
     entries.sort_by_key(|e| e.file_name());
     for entry in entries {
@@ -75,8 +195,11 @@ fn collect(root: &Path, prefix: &str, out: &mut Vec<(String, PathBuf)>) -> Resul
             .into_string()
             .map_err(|_| invalid("a file name is not valid UTF-8"))?;
         let relative = format!("{prefix}/{name}");
+        if skip(&relative) {
+            continue;
+        }
         if kind.is_dir() {
-            collect(&entry.path(), &relative, out)?;
+            collect_without(&entry.path(), &relative, skip, out)?;
         } else if kind.is_file() {
             out.push((relative, entry.path()));
         } else {
@@ -112,6 +235,90 @@ struct Plan {
     sources: Vec<(String, PathBuf)>,
 }
 
+fn ps3_hdd(paths: &Paths) -> PathBuf {
+    paths.data_dir.join("rpcs3/xdg-config/rpcs3/dev_hdd0/game")
+}
+
+fn switch_content(paths: &Paths) -> PathBuf {
+    paths.data_dir.join("eden/xdg-data/eden/external-content")
+}
+
+/// Saves and logs a Ren'Py or RPG Maker game writes into its own folder.
+fn in_folder_save(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
+    path == "game/game/saves"
+        || matches!(
+            path,
+            "game/log.txt" | "game/errors.txt" | "game/traceback.txt"
+        )
+        || [".rpgsave", ".rmmzsave"].iter().any(|s| name.ends_with(s))
+        || (name.starts_with("save")
+            && [".rvdata2", ".rvdata", ".rxdata"]
+                .iter()
+                .any(|s| name.ends_with(s)))
+}
+
+/// The 16-digit Switch ID written in brackets in a file name.
+fn switch_id(name: &str) -> Option<u64> {
+    name.split('[').skip(1).find_map(|part| {
+        let id = part.split(']').next()?;
+        (id.len() == 16)
+            .then(|| u64::from_str_radix(id, 16).ok())
+            .flatten()
+    })
+}
+
+/// A game, its update and its add-ons share all but the low 13 bits of the ID.
+fn same_switch_title(a: u64, b: u64) -> bool {
+    a >> 13 == b >> 13
+}
+
+/// The files a cue sheet lists, which must sit beside it.
+fn cue_files(cue: &Path) -> Result<Vec<String>> {
+    if fs::metadata(cue)?.len() > 1024 * 1024 {
+        return Err(invalid("the cue sheet is too large"));
+    }
+    let text = String::from_utf8_lossy(&fs::read(cue)?).into_owned();
+    let mut names = Vec::new();
+    for line in text.lines() {
+        let Some(rest) = line.trim().strip_prefix("FILE ") else {
+            continue;
+        };
+        let name = match rest.strip_prefix('"') {
+            Some(quoted) => quoted.split('"').next(),
+            None => rest.split_whitespace().next(),
+        }
+        .unwrap_or("");
+        if name.is_empty() || name.contains(['/', '\\']) || name == ".." {
+            return Err(invalid("the cue sheet names a file outside its folder"));
+        }
+        if !names.iter().any(|n| n == name) {
+            names.push(name.to_owned());
+        }
+    }
+    if names.is_empty() {
+        return Err(invalid("the cue sheet lists no files"));
+    }
+    Ok(names)
+}
+
+fn file_name(path: &Path) -> Result<String> {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .map(str::to_owned)
+        .ok_or_else(|| invalid("a file name is not valid UTF-8"))
+}
+
+fn plain_source(path: &Path) -> Result<()> {
+    if !fs::symlink_metadata(path)?.is_file() {
+        return Err(invalid(format!(
+            "{} is a link or not a file; package the real file",
+            path.display()
+        )));
+    }
+    Ok(())
+}
+
 fn plan_export(db: &Db, paths: &Paths, edition_id: &str) -> Result<Plan> {
     let edition = db
         .edition_by_id(edition_id)?
@@ -120,25 +327,35 @@ fn plan_export(db: &Db, paths: &Paths, edition_id: &str) -> Result<Plan> {
         .filter(|m| m.available)
         .ok_or_else(|| invalid("the game's files are not available"))?;
     let system = edition.system.clone();
-    let file_name = |path: &Path| -> Result<String> {
-        path.file_name()
-            .and_then(|n| n.to_str())
-            .map(str::to_owned)
-            .ok_or_else(|| invalid("a file name is not valid UTF-8"))
-    };
-    let title_id = media.serial.clone().unwrap_or_default();
-    let entry = file_name(&media.path)?;
+    let title = edition.display_title.unwrap_or(edition.scan_title);
+    // The title ID can name a folder; PlayStation serials carry a dot.
+    let mut title_id: String = media
+        .serial
+        .iter()
+        .flat_map(|s| s.chars())
+        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+        .collect();
+    let mut entry = file_name(&media.path)?;
     let parent = media
         .path
         .parent()
-        .ok_or_else(|| invalid("the game file has no folder"))?;
+        .ok_or_else(|| invalid("the game file has no folder"))?
+        .to_path_buf();
+    let extension = media
+        .path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let runtime = runtime_id(&system)?;
+    let mut version = installed_version(db, &runtime)?;
     let mut sources = Vec::new();
     let folder = if system == "ps4" {
         if !entry.eq_ignore_ascii_case("eboot.bin") {
             return Err(invalid("expected a prepared PS4 game folder"));
         }
-        collect(parent, "game", &mut sources)?;
-        let name = file_name(parent)?;
+        collect(&parent, "game", &mut sources)?;
+        let name = file_name(&parent)?;
         for suffix in ["-UPDATE", "-patch"] {
             let overlay = parent.with_file_name(format!("{name}{suffix}"));
             if overlay.is_dir() {
@@ -151,40 +368,117 @@ fn plan_export(db: &Db, paths: &Paths, edition_id: &str) -> Result<Plan> {
             collect(&addons, "addcont", &mut sources)?;
         }
         Some(name)
+    } else if system == "ps3" && entry.eq_ignore_ascii_case("EBOOT.BIN") {
+        let game = parent
+            .parent()
+            .ok_or_else(|| invalid("expected an installed PS3 game folder"))?;
+        entry = PS3_INSTALLED_ENTRY.into();
+        title_id = file_name(game)?;
+        collect(game, "game", &mut sources)?;
+        Some(title_id.clone())
+    } else if system == "wiiu" && extension == "rpx" {
+        let game = parent
+            .parent()
+            .filter(|_| parent.file_name().is_some_and(|n| n == "code"))
+            .ok_or_else(|| invalid("expected a Wii U game folder with code/"))?;
+        entry = format!("code/{entry}");
+        collect(game, "game", &mut sources)?;
+        Some(file_name(game)?)
+    } else if system == "renpy" {
+        collect_without(&parent, "game", &in_folder_save, &mut sources)?;
+        Some(file_name(&parent)?)
+    } else if system == "windows" {
+        let game = crate::windows::read(&media.path)?;
+        if game.exe.components().any(|c| c.as_os_str() == "drive_c") {
+            return Err(invalid(
+                "installed inside a Wine prefix, which also holds accounts and saves; not packaged",
+            ));
+        }
+        let folder = game
+            .exe
+            .parent()
+            .ok_or_else(|| invalid("the program has no folder"))?;
+        // A program dropped straight into a download folder would pull in all of it.
+        if folder.parent().is_none() || std::env::var_os("HOME").is_some_and(|h| folder == h) {
+            return Err(invalid("the program has no folder of its own"));
+        }
+        entry = file_name(&game.exe)?;
+        version = Some(game.proton);
+        collect_without(folder, "game", &in_folder_save, &mut sources)?;
+        Some(file_name(folder)?)
+    } else if extension == "cue" {
+        plain_source(&media.path)?;
+        sources.push((format!("game/{entry}"), media.path.clone()));
+        for name in cue_files(&media.path)? {
+            let track = parent.join(&name);
+            plain_source(&track)?;
+            sources.push((format!("game/{name}"), track));
+        }
+        Some(
+            media
+                .path
+                .file_stem()
+                .and_then(|n| n.to_str())
+                .ok_or_else(|| invalid("a file name is not valid UTF-8"))?
+                .trim()
+                .to_owned(),
+        )
     } else {
         // Games spread over several files need rules of their own; refusing them
         // is better than exporting half a game.
-        let extension = media
-            .path
-            .extension()
-            .and_then(|e| e.to_str())
-            .unwrap_or("")
-            .to_ascii_lowercase();
-        let companions = matches!(extension.as_str(), "cue" | "gdi" | "m3u" | "ccd" | "mds");
-        let installed_ps3 = system == "ps3" && entry.eq_ignore_ascii_case("EBOOT.BIN");
-        let wiiu_folder = system == "wiiu" && extension == "rpx";
-        if companions || installed_ps3 || wiiu_folder {
+        if matches!(extension.as_str(), "gdi" | "m3u" | "ccd" | "mds") {
             return Err(invalid(
                 "this game is made of several files; packaging it is not supported yet",
             ));
         }
-        if !fs::symlink_metadata(&media.path)?.is_file() {
-            return Err(invalid("the game file is a link; package the real file"));
-        }
+        plain_source(&media.path)?;
         sources.push((format!("game/{entry}"), media.path.clone()));
         None
     };
-    let runtime = runtime_id(&system)?;
+    // An update installed into RPCS3 for a disc game.
+    if system == "ps3" && entry != PS3_INSTALLED_ENTRY && !title_id.is_empty() {
+        let id = title_id.replace('-', "");
+        let installed = ps3_hdd(paths).join(&id);
+        let is_update = fs::read(installed.join("PARAM.SFO"))
+            .ok()
+            .and_then(|raw| crate::ps3::parse_sfo(&raw).ok())
+            .is_some_and(|sfo| sfo.category == "GD");
+        if is_update {
+            title_id = id;
+            collect(&installed, "update", &mut sources)?;
+        }
+    }
+    if system == "switch" {
+        if let Some(game) = switch_id(&entry) {
+            let mut extras: Vec<_> = fs::read_dir(switch_content(paths))
+                .into_iter()
+                .flatten()
+                .flatten()
+                .map(|e| e.path())
+                .filter(|p| p.is_file())
+                .filter(|p| {
+                    file_name(p)
+                        .ok()
+                        .and_then(|n| switch_id(&n))
+                        .is_some_and(|id| id != game && same_switch_title(id, game))
+                })
+                .collect();
+            extras.sort();
+            for path in extras {
+                sources.push((format!("extra/{}", file_name(&path)?), path));
+            }
+        }
+    }
     let manifest = Manifest {
         schema: portable::SCHEMA,
         platform: system,
         title_id,
-        title: edition.display_title.unwrap_or(edition.scan_title),
+        title,
         folder,
         entry,
         files: Vec::new(),
         runtime: RuntimeRef {
-            version: installed_version(db, &runtime)?,
+            version,
             id: runtime,
             os: std::env::consts::OS.into(),
             cpu: std::env::consts::ARCH.into(),
@@ -219,7 +513,8 @@ fn zip_error(error: zip::result::ZipError) -> AppError {
 
 fn write_package(mut plan: Plan, out_dir: &Path) -> Result<Exported> {
     for (name, source) in &plan.sources {
-        let size = fs::metadata(source)?.len();
+        let meta = fs::metadata(source)?;
+        let size = meta.len();
         let (read, sha256) = copy_hashed(&mut File::open(source)?, &mut io::sink(), u64::MAX)?;
         if read != size {
             return Err(invalid(format!(
@@ -231,6 +526,7 @@ fn write_package(mut plan: Plan, out_dir: &Path) -> Result<Exported> {
             path: name.clone(),
             size,
             sha256,
+            executable: meta.permissions().mode() & 0o111 != 0,
         });
     }
     portable::check(&plan.manifest)?;
@@ -249,7 +545,10 @@ fn write_package(mut plan: Plan, out_dir: &Path) -> Result<Exported> {
     zip.start_file(MANIFEST_NAME, stored).map_err(zip_error)?;
     zip.write_all(serde_json::to_string_pretty(&plan.manifest)?.as_bytes())?;
     for ((name, source), listed) in plan.sources.iter().zip(&plan.manifest.files) {
-        let options = stored.large_file(listed.size >= u32::MAX as u64);
+        let mut options = stored.large_file(listed.size >= u32::MAX as u64);
+        if listed.size >= ALIGN_FROM {
+            options = options.with_alignment(BLOCK as u16);
+        }
         zip.start_file(name.as_str(), options).map_err(zip_error)?;
         let (written, sha256) = copy_hashed(&mut File::open(source)?, &mut zip, u64::MAX)?;
         if written != listed.size || sha256 != listed.sha256 {
@@ -263,10 +562,105 @@ fn write_package(mut plan: Plan, out_dir: &Path) -> Result<Exported> {
     // Never replace a package that appeared meanwhile.
     part.persist_noclobber(&target)
         .map_err(|e| AppError::from(e.error))?;
+    let shared_bytes = share_extents(&target, &plan.sources)?;
     Ok(Exported {
+        shared_bytes,
         files: plan.manifest.files.len(),
         bytes: plan.manifest.total_bytes(),
         package: target,
+    })
+}
+
+/// Ask the filesystem to store each large member and its source file only once.
+/// The kernel compares the bytes and shares them only when they are identical,
+/// and a later write to either file gets its own copy. Filesystems without this
+/// (ext4) keep two copies; that is reported as zero shared bytes, not an error.
+fn share_extents(package: &Path, sources: &[(String, PathBuf)]) -> Result<u64> {
+    #[repr(C)]
+    struct Range {
+        src_offset: u64,
+        src_length: u64,
+        dest_count: u16,
+        reserved1: u16,
+        reserved2: u32,
+        // One destination.
+        dest_fd: i64,
+        dest_offset: u64,
+        bytes_deduped: u64,
+        status: i32,
+        reserved: u32,
+    }
+    // _IOWR(0x94, 54, struct file_dedupe_range), sized without the destinations.
+    const FIDEDUPERANGE: libc::c_ulong = 0xC018_9436;
+    const STEP: u64 = 16 * 1024 * 1024;
+    let mut zip = ZipArchive::new(File::open(package)?).map_err(zip_error)?;
+    let destination = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(package)?;
+    let mut shared = 0;
+    for (name, source) in sources {
+        let (start, size) = {
+            let member = zip.by_name(name).map_err(zip_error)?;
+            (member.data_start(), member.size())
+        };
+        if size < ALIGN_FROM || start % BLOCK != 0 {
+            continue;
+        }
+        let source = File::open(source)?;
+        let whole_blocks = size - size % BLOCK;
+        let mut done = 0;
+        while done < whole_blocks {
+            let mut range = Range {
+                src_offset: done,
+                src_length: STEP.min(whole_blocks - done),
+                dest_count: 1,
+                reserved1: 0,
+                reserved2: 0,
+                dest_fd: i64::from(destination.as_raw_fd()),
+                dest_offset: start + done,
+                bytes_deduped: 0,
+                status: 0,
+                reserved: 0,
+            };
+            // SAFETY: both descriptors are open and `range` matches the kernel's
+            // layout with the single destination that `dest_count` announces.
+            let failed = unsafe {
+                libc::ioctl(
+                    source.as_raw_fd(),
+                    FIDEDUPERANGE as _,
+                    &mut range as *mut Range,
+                )
+            } != 0;
+            if failed || range.status != 0 || range.bytes_deduped == 0 {
+                break;
+            }
+            done += range.bytes_deduped;
+            shared += range.bytes_deduped;
+        }
+    }
+    Ok(shared)
+}
+
+/// Read every member back and check it against the manifest.
+pub fn verify_package(path: &Path) -> Result<Verified> {
+    let (mut zip, manifest) = open_package(path)?;
+    for file in &manifest.files {
+        let mut entry = zip.by_name(&file.path).map_err(zip_error)?;
+        let (read, sha256) = copy_hashed(&mut entry, &mut io::sink(), file.size.saturating_add(1))
+            .map_err(|e| invalid(format!("{} is damaged: {}", file.path, e.message)))?;
+        if read != file.size || !sha256.eq_ignore_ascii_case(&file.sha256) {
+            return Err(invalid(format!(
+                "{} does not match the manifest",
+                file.path
+            )));
+        }
+    }
+    Ok(Verified {
+        files: manifest.files.len(),
+        bytes: manifest.total_bytes(),
+        title: manifest.title,
+        platform: manifest.platform,
     })
 }
 
@@ -306,76 +700,97 @@ fn free_bytes(dir: &Path) -> Result<u64> {
     Ok((stats.f_bavail as u64).saturating_mul(stats.f_frsize as u64))
 }
 
-/// Where each part of a package goes, and the add-on folders it brings.
-struct Layout {
-    game: PathBuf,
-    update: Option<PathBuf>,
-    addons: Vec<(String, PathBuf)>,
+/// One thing an import puts in place: a staged path and where it goes.
+struct Move {
+    /// Path inside the package, e.g. `game` or `addcont/<label>`.
+    from: String,
+    to: PathBuf,
 }
 
-fn layout(paths: &Paths, manifest: &Manifest, root: &Path) -> Layout {
+fn is_ps3_installed(manifest: &Manifest) -> bool {
+    manifest.platform == "ps3" && manifest.folder.is_some() && manifest.entry == PS3_INSTALLED_ENTRY
+}
+
+/// Where each part of a package goes. The first move is always the game.
+fn layout(paths: &Paths, manifest: &Manifest, root: &Path) -> Vec<Move> {
     let game = match &manifest.folder {
-        Some(folder) => root.join(folder),
-        None => root.join(&manifest.entry),
+        Some(folder) => Move {
+            from: "game".into(),
+            to: root.join(folder),
+        },
+        None => Move {
+            from: format!("game/{}", manifest.entry),
+            to: root.join(&manifest.entry),
+        },
     };
-    let update = manifest
-        .folder
-        .as_ref()
-        .filter(|_| manifest.files.iter().any(|f| f.path.starts_with("update/")))
-        .map(|folder| root.join(format!("{folder}-UPDATE")));
-    let mut labels: Vec<String> = manifest
+    let mut moves = vec![game];
+    if manifest.files.iter().any(|f| f.path.starts_with("update/")) {
+        let to = if manifest.platform == "ps3" {
+            ps3_hdd(paths).join(&manifest.title_id)
+        } else {
+            let folder = manifest.folder.as_deref().unwrap_or_default();
+            root.join(format!("{folder}-UPDATE"))
+        };
+        moves.push(Move {
+            from: "update".into(),
+            to,
+        });
+    }
+    let mut labels: Vec<&str> = manifest
         .files
         .iter()
         .filter_map(|f| f.path.strip_prefix("addcont/")?.split('/').next())
-        .map(str::to_owned)
         .collect();
     labels.sort();
     labels.dedup();
     let base = addcont_dir(paths, &manifest.title_id);
-    let addons = labels
-        .into_iter()
-        .map(|label| (label.clone(), base.join(label)))
-        .collect();
-    Layout {
-        game,
-        update,
-        addons,
-    }
+    moves.extend(labels.into_iter().map(|label| Move {
+        from: format!("addcont/{label}"),
+        to: base.join(label),
+    }));
+    let extras = switch_content(paths);
+    moves.extend(manifest.files.iter().filter_map(|f| {
+        Some(Move {
+            from: f.path.clone(),
+            to: extras.join(f.path.strip_prefix("extra/")?),
+        })
+    }));
+    moves
 }
 
 /// Extract into hidden staging folders, check every hash, then move into place
 /// without replacing anything. A failure leaves the library as it was.
-fn extract(
-    zip: &mut ZipArchive<File>,
-    manifest: &Manifest,
-    plan: &Layout,
-    root: &Path,
-) -> Result<()> {
-    // Beside the library root, so a scan never sees a half-written game.
-    let staging_parent = root.parent().unwrap_or(root);
-    let staging = tempfile::Builder::new()
-        .prefix(".marquee-import-")
-        .tempdir_in(staging_parent)?;
-    let addon_staging = match plan.addons.first() {
-        Some((_, first)) => {
-            let parent = first
-                .parent()
-                .and_then(Path::parent)
-                .ok_or_else(|| invalid("bad add-on location"))?;
-            fs::create_dir_all(parent)?;
-            Some(
-                tempfile::Builder::new()
-                    .prefix(".marquee-import-")
-                    .tempdir_in(parent)?,
-            )
+fn extract(zip: &mut ZipArchive<File>, manifest: &Manifest, moves: &[Move]) -> Result<()> {
+    // One staging folder two levels above each destination: the same disk, and
+    // beside the library folder, so a scan never sees a half-written game.
+    let mut staging: Vec<(PathBuf, tempfile::TempDir)> = Vec::new();
+    let mut staged = Vec::new();
+    for (index, item) in moves.iter().enumerate() {
+        let parent = item
+            .to
+            .parent()
+            .and_then(Path::parent)
+            .ok_or_else(|| invalid("bad destination"))?
+            .to_path_buf();
+        if !staging.iter().any(|(p, _)| p == &parent) {
+            fs::create_dir_all(&parent)?;
+            let dir = tempfile::Builder::new()
+                .prefix(".marquee-import-")
+                .tempdir_in(&parent)?;
+            staging.push((parent.clone(), dir));
         }
-        None => None,
-    };
+        let (_, dir) = staging.iter().find(|(p, _)| p == &parent).expect("added");
+        staged.push(dir.path().join(index.to_string()));
+    }
     for file in &manifest.files {
-        let target = match (file.path.strip_prefix("addcont/"), &addon_staging) {
-            (Some(rest), Some(dir)) => dir.path().join(rest),
-            _ => staging.path().join(&file.path),
-        };
+        let target = moves
+            .iter()
+            .zip(&staged)
+            .find_map(|(item, at)| match file.path.strip_prefix(&item.from)? {
+                "" => Some(at.clone()),
+                rest => Some(at.join(rest.strip_prefix('/')?)),
+            })
+            .ok_or_else(|| invalid(format!("{} has no destination", file.path)))?;
         if let Some(parent) = target.parent() {
             fs::create_dir_all(parent)?;
         }
@@ -383,6 +798,7 @@ fn extract(
         let mut out = fs::OpenOptions::new()
             .write(true)
             .create_new(true)
+            .mode(if file.executable { 0o755 } else { 0o644 })
             .open(&target)?;
         let (written, sha256) = copy_hashed(&mut entry, &mut out, file.size.saturating_add(1))
             .map_err(|e| invalid(format!("{} is damaged: {}", file.path, e.message)))?;
@@ -393,24 +809,9 @@ fn extract(
             )));
         }
     }
-    let mut moves: Vec<(PathBuf, PathBuf)> = Vec::new();
-    match &manifest.folder {
-        Some(_) => moves.push((staging.path().join("game"), plan.game.clone())),
-        None => moves.push((
-            staging.path().join("game").join(&manifest.entry),
-            plan.game.clone(),
-        )),
-    }
-    if let Some(update) = &plan.update {
-        moves.push((staging.path().join("update"), update.clone()));
-    }
-    if let Some(dir) = &addon_staging {
-        for (label, target) in &plan.addons {
-            moves.push((dir.path().join(label), target.clone()));
-        }
-    }
     let mut done: Vec<(&PathBuf, &PathBuf)> = Vec::new();
-    for (from, to) in &moves {
+    for (item, from) in moves.iter().zip(&staged) {
+        let to = &item.to;
         let moved = (|| -> io::Result<()> {
             if let Some(parent) = to.parent() {
                 fs::create_dir_all(parent)?;
@@ -443,17 +844,19 @@ fn import_into(
 ) -> Result<ImportReport> {
     let (mut zip, manifest) = open_package(package)?;
     let runtime = runtime_id(&manifest.platform)?;
-    let plan = layout(paths, &manifest, root);
-    let mut creates = vec![plan.game.clone()];
-    creates.extend(plan.update.clone());
-    creates.extend(plan.addons.iter().map(|(_, path)| path.clone()));
+    let moves = layout(paths, &manifest, root);
+    let creates: Vec<PathBuf> = moves.iter().map(|m| m.to.clone()).collect();
     if let Some(taken) = creates.iter().find(|p| p.symlink_metadata().is_ok()) {
         return Err(invalid(format!(
             "{} already exists; nothing was changed",
             taken.display()
         )));
     }
-    let free = free_bytes(root)?;
+    let existing = root
+        .ancestors()
+        .find(|p| p.is_dir())
+        .ok_or_else(|| invalid("the destination folder does not exist"))?;
+    let free = free_bytes(existing)?;
     if free < manifest.total_bytes().saturating_add(SPARE) {
         return Err(invalid(format!(
             "not enough space: {} bytes needed, {free} free",
@@ -461,15 +864,23 @@ fn import_into(
         )));
     }
     let mut warnings = Vec::new();
-    match (installed_version(db, &runtime)?, &manifest.runtime.version) {
-        (None, _) => warnings.push(format!("{runtime} is not installed here")),
-        (Some(here), Some(there)) if &here != there => warnings.push(format!(
-            "exported with {runtime} {there}; this library has {here}"
-        )),
-        _ => {}
+    // A Windows package names its Proton build, which is not an installed emulator.
+    if manifest.platform != "windows" {
+        match (installed_version(db, &runtime)?, &manifest.runtime.version) {
+            (None, _) => warnings.push(format!("{runtime} is not installed here")),
+            (Some(here), Some(there)) if &here != there => warnings.push(format!(
+                "exported with {runtime} {there}; this library has {here}"
+            )),
+            _ => {}
+        }
+    }
+    if manifest.platform == "ps3" {
+        warnings.push(
+            "keys and licences are not packaged: an encrypted disc image needs its .dkey beside it, and a Store game its .rap".into(),
+        );
     }
     if !dry_run {
-        extract(&mut zip, &manifest, &plan, root)?;
+        extract(&mut zip, &manifest, &moves)?;
     }
     Ok(ImportReport {
         title: manifest.title.clone(),
@@ -490,6 +901,55 @@ impl Core {
         write_package(plan, out_dir)
     }
 
+    /// Write every library game that can be packaged to `out_dir/<system>/`.
+    /// Games already packaged there are left alone; `progress` hears each result.
+    pub fn export_all_packages(
+        &self,
+        out_dir: &Path,
+        systems: &[String],
+        progress: &mut dyn FnMut(&Outcome),
+    ) -> Result<Vec<Outcome>> {
+        let mut editions = self.snapshot()?.editions;
+        editions.retain(|e| systems.is_empty() || systems.contains(&e.system));
+        editions.sort_by(|a, b| (&a.system, &a.title).cmp(&(&b.system, &b.title)));
+        let mut outcomes = Vec::new();
+        for edition in editions {
+            let mut outcome = Outcome {
+                edition_id: edition.id.clone(),
+                system: edition.system.clone(),
+                title: edition.title.clone(),
+                status: "skipped",
+                package: None,
+                reason: None,
+                bytes: 0,
+                shared_bytes: 0,
+            };
+            let dir = out_dir.join(&edition.system);
+            let result = self
+                .with_db(|db| plan_export(db, &self.paths, &edition.id))
+                .and_then(|plan| {
+                    let target = dir.join(package_name(&plan.manifest));
+                    if target.exists() {
+                        outcome.status = "exists";
+                        outcome.package = Some(target);
+                        return Ok(());
+                    }
+                    let exported = write_package(plan, &dir)?;
+                    outcome.status = "written";
+                    outcome.bytes = exported.bytes;
+                    outcome.shared_bytes = exported.shared_bytes;
+                    outcome.package = Some(exported.package);
+                    Ok(())
+                });
+            if let Err(error) = result {
+                outcome.reason = Some(error.message);
+            }
+            progress(&outcome);
+            outcomes.push(outcome);
+        }
+        Ok(outcomes)
+    }
+
     /// Add a package's game to the library folder for its system, or to `into`
     /// (which must be one of that system's library folders). With `dry_run`,
     /// report what would happen and change nothing.
@@ -502,6 +962,41 @@ impl Core {
         let (_, manifest) = open_package(package)?;
         let system = manifest.platform.clone();
         let into = into.map(fs::canonicalize).transpose()?;
+        if is_ps3_installed(&manifest) {
+            let hdd = ps3_hdd(&self.paths);
+            let report = self.with_db(|db| import_into(db, &self.paths, package, &hdd, dry_run))?;
+            if report.imported {
+                self.scan(None, None)?;
+            }
+            return Ok(report);
+        }
+        if system == "windows" {
+            let slug = crate::windows::slug(&manifest.title)?;
+            let entry = self.windows_dir().join(format!("games/{slug}.mqwin"));
+            if entry.symlink_metadata().is_ok() {
+                return Err(invalid(format!(
+                    "{} is already in this library",
+                    manifest.title
+                )));
+            }
+            // The windows library folder holds game entries, not games.
+            let folder = into.ok_or_else(|| {
+                invalid("choose the folder to put this Windows game in with --into")
+            })?;
+            let mut report =
+                self.with_db(|db| import_into(db, &self.paths, package, &folder, dry_run))?;
+            if report.imported {
+                let exe = report.creates[0].join(&manifest.entry);
+                let proton = manifest
+                    .runtime
+                    .version
+                    .as_deref()
+                    .ok_or_else(|| invalid("the package names no Proton build"))?;
+                let entry = self.add_windows_game(&exe, &manifest.title, None, proton)?;
+                report.creates.push(entry);
+            }
+            return Ok(report);
+        }
         let roots: Vec<_> = self
             .with_db(|db| db.list_roots())?
             .into_iter()
@@ -649,6 +1144,165 @@ mod tests {
             })
             .count();
         assert_eq!(leftovers, 0);
+    }
+
+    /// Package `sources` and import the result into a second library.
+    fn moved(
+        a: &Library,
+        b: &Library,
+        platform: &str,
+        title_id: &str,
+        folder: Option<&str>,
+        entry: &str,
+        sources: Vec<(String, PathBuf)>,
+    ) -> (Exported, Vec<Move>) {
+        let manifest = Manifest {
+            schema: portable::SCHEMA,
+            platform: platform.into(),
+            title_id: title_id.into(),
+            title: "Test".into(),
+            folder: folder.map(str::to_owned),
+            entry: entry.into(),
+            files: Vec::new(),
+            runtime: RuntimeRef {
+                id: "x".into(),
+                version: None,
+                os: "linux".into(),
+                cpu: "x86_64".into(),
+            },
+        };
+        let exported = write_package(Plan { manifest, sources }, a.dir.path()).unwrap();
+        let root = b.dir.path().join("roms");
+        verify_package(&exported.package).unwrap();
+        import_into(&b.db, &b.paths, &exported.package, &root, false).unwrap();
+        let (_, manifest) = open_package(&exported.package).unwrap();
+        let moves = layout(&b.paths, &manifest, &root);
+        (exported, moves)
+    }
+
+    #[test]
+    fn programs_stay_executable_large_files_are_aligned_and_saves_stay_home() {
+        let (a, b) = (library(), library());
+        let game = a.dir.path().join("Novel-1.0-pc");
+        let big: Vec<u8> = (0..300_000u32).map(|i| (i % 251) as u8).collect();
+        put(&game.join("Novel.sh"), b"#!/bin/sh\n");
+        fs::set_permissions(game.join("Novel.sh"), fs::Permissions::from_mode(0o755)).unwrap();
+        put(&game.join("game/archive.rpa"), &big);
+        put(&game.join("game/saves/1-1-LT1.save"), b"mine");
+        put(&game.join("log.txt"), b"mine too");
+        let mut sources = Vec::new();
+        collect_without(&game, "game", &in_folder_save, &mut sources).unwrap();
+        let (exported, moves) = moved(
+            &a,
+            &b,
+            "renpy",
+            "",
+            Some("Novel-1.0-pc"),
+            "Novel.sh",
+            sources,
+        );
+        let (mut zip, manifest) = open_package(&exported.package).unwrap();
+        assert_eq!(manifest.files.len(), 2);
+        let start = zip.by_name("game/game/archive.rpa").unwrap().data_start();
+        assert_eq!(start % BLOCK, 0);
+        // Sharing depends on the filesystem; it must never change the contents.
+        assert!(exported.shared_bytes <= big.len() as u64);
+        let there = &moves[0].to;
+        assert_eq!(fs::read(there.join("game/archive.rpa")).unwrap(), big);
+        let mode = |name: &str| fs::metadata(there.join(name)).unwrap().permissions().mode();
+        assert_ne!(mode("Novel.sh") & 0o111, 0);
+        assert_eq!(mode("game/archive.rpa") & 0o111, 0);
+        assert!(!there.join("game/saves").exists());
+    }
+
+    #[test]
+    fn installed_ps3_games_updates_and_switch_add_ons_go_to_their_emulator() {
+        let (a, b) = (library(), library());
+        let source = a.dir.path().join("files");
+        put(&source.join("one"), b"one");
+        let at = |name: &str| (name.to_owned(), source.join("one"));
+        let (_, moves) = moved(
+            &a,
+            &b,
+            "ps3",
+            "BCES00129",
+            None,
+            "Disc.iso",
+            vec![at("game/Disc.iso"), at("update/USRDIR/EBOOT.BIN")],
+        );
+        assert_eq!(moves[1].to, ps3_hdd(&b.paths).join("BCES00129"));
+        assert!(moves[1].to.join("USRDIR/EBOOT.BIN").is_file());
+        let dlc = "Game [DLC] [01007EF00011F001][v0].nsp";
+        let (_, moves) = moved(
+            &a,
+            &b,
+            "switch",
+            "",
+            None,
+            "Game [01007EF00011E800].xci",
+            vec![
+                at("game/Game [01007EF00011E800].xci"),
+                at(&format!("extra/{dlc}")),
+            ],
+        );
+        assert!(switch_content(&b.paths).join(dlc).is_file());
+        assert_eq!(moves.len(), 2);
+        assert!(same_switch_title(
+            switch_id("x [01007EF00011E800]").unwrap(),
+            switch_id(dlc).unwrap()
+        ));
+        assert!(!same_switch_title(
+            0x0100_7EF0_0011_E000,
+            0x0100_4230_0C4F_6000
+        ));
+    }
+
+    #[test]
+    fn an_archive_is_covered_only_when_every_game_file_is_packaged() {
+        let (a, b) = (library(), library());
+        let source = a.dir.path().join("files");
+        put(&source.join("disc.iso"), b"disc contents");
+        moved(
+            &a,
+            &b,
+            "ps2",
+            "",
+            None,
+            "disc.iso",
+            vec![("game/disc.iso".into(), source.join("disc.iso"))],
+        );
+        let archive = |name: &str, extra: &[(&str, &[u8])]| {
+            let path = a.dir.path().join(name);
+            let mut zip = ZipWriter::new(File::create(&path).unwrap());
+            let all: &[(&str, &[u8])] = &[("renamed.iso", b"disc contents")];
+            for (member, contents) in all.iter().chain(extra) {
+                zip.start_file(*member, SimpleFileOptions::default())
+                    .unwrap();
+                zip.write_all(contents).unwrap();
+            }
+            zip.finish().unwrap();
+            path
+        };
+        let whole = archive("whole.zip", &[("Vimm's Lair.txt", b"note")]);
+        let more = archive("more.zip", &[("update.pkg", b"not packaged")]);
+        let report = package_coverage(&[whole, more], a.dir.path()).unwrap();
+        assert!(report[0].covered);
+        assert!(!report[1].covered);
+        assert_eq!(report[1].missing, ["update.pkg"]);
+    }
+
+    #[test]
+    fn cue_sheets_list_only_files_beside_them() {
+        let dir = tempfile::tempdir().unwrap();
+        let cue = dir.path().join("a.cue");
+        fs::write(
+            &cue,
+            "FILE \"a (Track 1).bin\" BINARY\n  TRACK 01 MODE2/2352\n",
+        )
+        .unwrap();
+        assert_eq!(cue_files(&cue).unwrap(), ["a (Track 1).bin"]);
+        fs::write(&cue, "FILE \"../secret\" BINARY\n").unwrap();
+        assert!(cue_files(&cue).is_err());
     }
 
     #[test]

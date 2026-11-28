@@ -8,6 +8,7 @@ pub mod console;
 pub mod cue;
 pub mod db;
 pub mod desktop_rendering;
+pub mod downloads;
 pub mod emulators;
 pub mod error;
 mod game_images;
@@ -216,6 +217,13 @@ impl Core {
         sink: Option<Arc<dyn EventSink>>,
     ) -> Result<ScanReport> {
         self.storage_move_ready()?;
+        // A full rescan first gives new downloads their library entries. A
+        // problem there must not stop the rest of the library being scanned.
+        if root_id.is_none() {
+            if let Err(error) = self.discover_downloads(false) {
+                eprintln!("download discovery: {error}");
+            }
+        }
         let _storage_gate = self.headless_gate.lock().unwrap_or_else(|e| e.into_inner());
         self.storage_move_ready()?;
         if let Some(id) = root_id {
