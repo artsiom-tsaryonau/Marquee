@@ -74,4 +74,6 @@ if [[ -n $rom ]]; then
 else
     forward+=(-menu)
 fi
-exec podman "${args[@]}" "$image" fbneo -joy -integerscale "${forward[@]}"
+# No -joy: it maps every control to a gamepad, which leaves the keyboard dead,
+# and this container is not given the host's input devices.
+exec podman "${args[@]}" "$image" fbneo -integerscale "${forward[@]}"

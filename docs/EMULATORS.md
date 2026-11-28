@@ -704,6 +704,8 @@ repository.
 | Xbox 360, Dreamcast Collection disc | Its menu ignores input, so its four games could not be started | `marquee xbox360-arcade` copies the Arcade packages off the disc into the library | `crates/core/src/xbox360_arcade.rs` |
 | N64 (RMG) | An "update available" window blocked every launch | Update check turned off before each launch | `catalog/emulators/rmg.json` |
 | PS4, Bloodborne | Reports exploding geometry without it | Relaxed readbacks, per title | `catalog/emulators/shadps4.json` |
+| Neo Geo (FinalBurn Neo) | No key did anything: the launcher passed `-joy`, which maps every control to a gamepad the container cannot see | Option removed. Delete a game's `fbneo/xdg-data/work/config/games/<set>.ini` if it was written before this | `catalog/source-builds/fbneo/AppRun` |
+| PS4, Stray | Quit at startup in Sony's `libSceLibcInternal` calls | The owner's dumped modules: that one in `shadps4/xdg-data/shadPS4/sys_modules/`, the rest in `sys_modules/CUSA24899/` so other games keep shadPS4's own | local files, not in the repository |
 | Stop game | A child ignoring SIGTERM (xemu under a wrapper) survived Stop | Stop waits for, then kills, the whole process group | `crates/core/src/sessions.rs` |
 | RPCS3 | Closing asked "Exit Game?" | Prompt turned off | RPCS3 recipe |
 | N64 (RMG) | No keyboard controller | Seeded layout | `catalog/emulators/rmg.json` |
@@ -729,7 +731,8 @@ repository:
 
 - Prepared game folders and shadPS4 add-ons (add-ons live in the shadPS4 profile,
   `xdg-data/shadPS4/addcont/<title ID>/`, not beside the game).
-- BIOS, firmware, keys and saves.
+- BIOS, firmware, keys and saves. For Stray that includes the PS4 modules in
+  shadPS4's `sys_modules` folders. `neogeo.zip` sits beside the Neo Geo sets.
 - Locally built things: the patched LibOrbisPkg and the BlastEm and melonDS
   container images. Their recipes are in `catalog/source-builds/`.
 - Exact emulator versions where a recipe follows the latest release: Azahar,

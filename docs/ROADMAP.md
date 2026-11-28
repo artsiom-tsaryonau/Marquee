@@ -339,8 +339,7 @@ judged by play checks.
 
 **Open, in order:**
 
-1. **Broken:** samsh5nd (the set has no program or sound-sample files, and
-   `neogeo.zip` is not on this PC); Stray (needs Sony's `libSceLibcInternal`).
+1. **Broken or silent:**
    **The Last Guardian** reaches gameplay silently on released shadPS4. The
    [audio-patched build](../catalog/source-builds/shadps4/README.md) now produces
    sound but has not passed the wake-up prompt through Marquee, so the owner's
@@ -361,7 +360,9 @@ judged by play checks.
    Collection menu ignore input. A patched Xenia showed Start and A reaching Bass
    Fishing through `XamInputGetState`, so the cause is not input delivery; it is
    unknown. Packages with separate data files are not supported. **PS5** is
-   not wired.
+   not wired. AnyPS5 (a relinker, not an emulator) was read, not run: its
+   Demon's Souls thread reports a title screen on its main branch, and a tutorial
+   at 0.30 fps with unmerged changes.
 6. **Packaging:** emulator games export, verify and import
    ([packages](PORTABLE_PACKAGES.md)); MP2 (launch an imported game in a second
    library) and the desktop UI are open. Windows and Ren'Py games are not packaged

@@ -230,13 +230,6 @@
       "note": "Main menu. Start is F."
     },
     {
-      "system": "neogeo",
-      "key": "samsh5nd",
-      "status": "broken",
-      "checked": "2026-11-28",
-      "note": "A required file is missing."
-    },
-    {
       "system": "ps3",
       "key": "NPEA80017",
       "status": "gameplay",
@@ -291,9 +284,9 @@
     {
       "system": "ps4",
       "key": "CUSA24899",
-      "status": "broken",
-      "checked": "2026-11-28",
-      "note": "Quits after 15 s calling Sony's libSceLibcInternal functions, which shadPS4 does not provide; its testers use firmware modules dumped from their own PS4.",
+      "status": "gameplay",
+      "checked": "2026-11-29",
+      "note": "Walking the cat. Needs Sony's libSceLibcInternal.sprx in shadPS4's sys_modules folder, and the other dumped modules in sys_modules/CUSA24899. Sound present.",
       "runner": "shadps4"
     },
     {
@@ -309,6 +302,34 @@
       "status": "gameplay",
       "checked": "2026-11-28",
       "note": "Training level; camera control (I J K L). Walking (E S D F) hardly moved Sam in the test. Sound present."
+    },
+    {
+      "system": "neogeo",
+      "key": "mslug5",
+      "status": "gameplay",
+      "checked": "2026-11-29",
+      "note": "First mission. Keyboard: 5 coin, 1 Start, arrows, Z X C V for A to D."
+    },
+    {
+      "system": "neogeo",
+      "key": "samsho5h",
+      "status": "gameplay",
+      "checked": "2026-11-29",
+      "note": "A fight. Keyboard: 5 coin, 1 Start, arrows, Z X C V for A to D."
+    },
+    {
+      "system": "neogeo",
+      "key": "kof94",
+      "status": "gameplay",
+      "checked": "2026-11-29",
+      "note": "A fight in the Team Edit fan version; six files differ from the original set. Keyboard: 5 coin, 1 Start, arrows, Z X C V for A to D."
+    },
+    {
+      "system": "xbox360",
+      "key": "4B5607DA",
+      "status": "gameplay",
+      "checked": "2026-11-29",
+      "note": "Versus fight. Dismiss the first save notice with Left then Enter. The disc's separate costume packs are not installed."
     }
   ]
 }
