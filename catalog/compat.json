@@ -221,9 +221,9 @@
     {
       "system": "psp",
       "key": "Persona 3 Portable [ULES01523]",
-      "status": "menus",
-      "checked": "2026-11-28",
-      "note": "Story dialogue."
+      "status": "gameplay",
+      "checked": "2026-11-29",
+      "note": "Moved the cursor in the dorm room and used it. No fix; the earlier check stopped in the story. Cross (confirm) is Z, Circle is X, Start is Space."
     },
     {
       "system": "3ds",
