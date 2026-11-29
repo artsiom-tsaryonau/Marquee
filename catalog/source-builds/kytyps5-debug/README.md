@@ -32,3 +32,9 @@ without it did not crash before it was closed.
 
 Every reproduced hang resets the graphics channel (`NVRM: Xid 109` in the kernel
 log). Do not repeat runs while other graphics work matters.
+
+`swap-runner.sh on [extra emulator arguments]` and `swap-runner.sh off` do that
+swap with the build in `~/.cache/marquee-builds/kytyps5-official` (set
+`DEBUG_ENV` for switches). `off` also removes `options.env`. What has been learned
+about the PRAGMATA hang, and what to try next, is in
+[console preparation](../../../docs/CONSOLE_PREPARATION.md#pragmata-loading-hang-open-investigation-2026-11-30).

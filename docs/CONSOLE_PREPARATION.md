@@ -420,41 +420,8 @@ passed. The next live gate is gameplay, followed by native save and relaunch.
 - **PRAGMATA** (PPSA02530 1.200, required system software 12.70): unpacked from
   RAR (29 files, 89,928,438,571 bytes). Setup screens work; loading hangs, 4 of
   4 tries ([result](../catalog/compat.json)).
-- **PRAGMATA hang, diagnosed** (gdb on a copy of the official source at 61db2f8
-  built with line tables, strip step removed): a guest thread reads memory the
-  graphics card wrote; the fault handler (`RenderContext::HandleFault` ->
-  `BufferCache::ReadMemory` -> `GuestGpu::SendCommandSync`) waits for the
-  command thread, which waits in `MasterSemaphore::Wait` (tick 116042 in one
-  run) after submitting the download. The kernel logs `Xid 109 CTX SWITCH
-  TIMEOUT` for each hung run: the card itself stopped, so the semaphore is never
-  signalled. The game's audio thread then spins in its own code. The last log
-  line before each hang is the first use of buffer-device-address shader memory
-  access.
-- **PRAGMATA, narrowed** ([debug patch](../catalog/source-builds/kytyps5-debug/README.md)):
-  Vulkan validation reports no error; exactly one submission never finishes.
-  Submitting each task alone names compute shader `0x8556beb2a0abb67a` (576
-  groups of 64 threads), confirmed with an empty cache. Skipping it moves the hang
-  to `0xc9216bf2a1a89c28`, the same shape; loading does not get further. Both pass
-  `spirv-val`. Each is one large outer loop (over 700 blocks) holding 18 atomic
-  compare-and-swaps and atomic counters, which looks like a shared work queue
-  (inference). The PS5 runs them as 64-lane waves; this card has 32 lanes, and
-  the emulator emulates them. **Ruled out as the sole cause:** missing
-  `Coherent`/`Volatile` on buffer access (forced; 48 volatile loads in the
-  rebuilt shader) and zeros from unbacked pages (forced to all ones). **Next:**
-  (1) a loop guard in the translator that leaves a loop after a large count and
-  records which loop and its exit values; (2) check the 64-lane emulation in
-  these loops against the guest code; (3) check the queue's starting counters,
-  written by earlier tasks.
-- **PRAGMATA, loop guard** ([debug patch](../catalog/source-builds/kytyps5-debug/README.md),
-  `KYTY_LOOP_GUARD=65536`): a compute invocation returns once one loop passes the
-  limit. With validation and shader printf, no hang; loops were cut in
-  `0x8556beb2a0abb67a`, `0xc9216bf2a1a89c28`, `0x8d78120c96c415f5` and a fourth
-  shader. Without validation: title at 47 fps, intro, level load, then the first
-  corridor with camera and walking at about 10 fps, no `Xid`. Walls show black
-  patches (cause not established). So these loops not ending is what stops the
-  card; why they do not end is still unknown. The guard drops work and is not a
-  fix. Normal Play uses the official build and still hangs. Not checked: saves,
-  sound, play past the first corridor.
+- The hang, its evidence and the next steps are in
+  [PRAGMATA loading hang](#pragmata-loading-hang-open-investigation-2026-11-30).
 - **Check a dump before unpacking.** An owner's TEKKEN 8 zip (326 GB unpacked)
   had program files and data indexes behind long runs of zeros, with matching
   zip checksums on the files read in full, so it was made that way. Reading the
@@ -462,6 +429,106 @@ passed. The next live gate is gameplay, followed by native save and relaunch.
 - **TMNT: Shredder's Revenge** (PPSA06732): gameplay in the first level, 60 fps by
   the window title ([result](../catalog/compat.json)). Its title screen drops back
   to the intro if nothing is pressed.
+
+### PRAGMATA loading hang: open investigation (2026-11-30)
+
+State: **the cause is not known.** A guard that cuts long loops gets past the
+hang. All runs: official KytyPS5 source `61db2f8` (still the head of its `main`
+on 2026-11-30), RTX 5090, 32-lane subgroups.
+
+**Symptom.** Loading never finishes. The kernel logs `Xid 109 CTX SWITCH
+TIMEOUT`: the card stops on submitted work. A guest thread then waits for memory
+the card should have written (fault handler -> `BufferCache::ReadMemory` ->
+`GuestGpu::SendCommandSync` -> command thread in `MasterSemaphore::Wait`), and
+the audio thread spins.
+
+**Established**
+
+- Vulkan validation reports no error before the hang, and both stuck shaders
+  pass `spirv-val`. Neither proves the translation right.
+- One submission never finishes. With each task submitted alone it is compute
+  shader `0x8556beb2a0abb67a` (576 x 1 x 1 groups of 64 guest threads; also with
+  an empty cache). With that one skipped, `0xc9216bf2a1a89c28` hangs instead.
+- Both are wave64, run here as 32 invocations with two guest lanes each. Each has
+  one large outer loop (733 and 818 blocks) with 18 atomic
+  compare-and-swaps, a nested loop of 323 and 408 blocks, 54 atomic adds, one
+  control barrier and many subgroup `any`, ballot and shuffle operations. It
+  looks like a work queue shared between groups (inference).
+- With `KYTY_LOOP_GUARD=65536` there is no hang. Loops cut in the logged run,
+  numbered as the guard prints them: `0x8556beb2a0abb67a` 0, 1;
+  `0xc9216bf2a1a89c28` 1, 2; `0x8d78120c96c415f5` 1, 2; `0x44cfed09af6cedc2`
+  9, 10. These loops run past the limit; whether they would end much later is not
+  shown, and one invocation over the limit is enough to print a line.
+- The guarded run without validation reached the first corridor; walking and the
+  camera worked at about 10 fps. Walls had black patches. Neither the patches nor
+  the frame rate has a known cause.
+- A guard is not neutral: a queue worker that leaves early can leave other
+  groups waiting for work it owned.
+
+**Ruled out as the sole cause:** missing `Coherent` / `Volatile` on buffer access
+(forced on; 48 volatile loads in the rebuilt shader), and zeros read from
+unbacked pages (forced to all ones).
+
+**Related work upstream** (read 2026-11-30, none tried here)
+
+| Reference | What it says | Relation to this hang |
+| --- | --- | --- |
+| [PR 1495, RE Engine bringup](https://github.com/KytyPS5/KytyPS5/pull/1495) | Open, conflicts with `main`; 138 commits ahead of its base and 609 behind `main`; head `989c5dcf2e`. Names PRAGMATA as a target; its games not called fully playable are said to "get in game and run stably". PRAGMATA is not in its re-test list after rebasing. Windows build verified; Linux not mentioned | The first thing to try |
+| [`9abcd7d8d6`](https://github.com/shadowbeat070/KytyPS5/commit/9abcd7d8d6) in it | A `glc` DWORDX2 store must be one 64-bit write: split writes tore a published {flag, value} pair and RE3 hung the card at boot | `61db2f8` has the one-piece load but not the store. Neither stuck shader uses the one-piece load (no `OpAtomicLoad`), so check their guest code for such stores before expecting much. Does not apply without rework |
+| [`5f1bf28551`](https://github.com/shadowbeat070/KytyPS5/commit/5f1bf28551) | Leaves compute loops after an unbacked-page read, except possible work queues; leaving a queue early strands idle groups | Explains why a guard can cause new trouble. Does not apply without rework |
+| [`cf6e2e45c6`](https://github.com/shadowbeat070/KytyPS5/commit/cf6e2e45c6), [`d20d3cfb45`](https://github.com/shadowbeat070/KytyPS5/commit/d20d3cfb45) | An optional per-loop budget; whole guest mappings faulted in behind a missed pointer read | The first is the same workaround as ours; the second is untested here |
+| [Issue 1072, Wukong](https://github.com/KytyPS5/KytyPS5/issues/1072) | Persistent-culling shaders never leave their loops. Suspects: queue counters or empty-slot markers not reset in order, how an atomic's returned value reaches the other lanes, progress between groups | Similar shape (shared queue, atomic claims). Same cause not shown |
+| [PR 1918](https://github.com/KytyPS5/KytyPS5/pull/1918) | `EXEC` keeps bits for lanes the host never runs, so a loop waiting for `EXEC` to empty spins (Gran Turismo 7 vertex shaders) | Applies cleanly to `61db2f8`. Our groups are full 64-lane waves, so less likely |
+| [PR 2567](https://github.com/KytyPS5/KytyPS5/pull/2567), [PR 1503](https://github.com/KytyPS5/KytyPS5/pull/1503), [PR 1570](https://github.com/KytyPS5/KytyPS5/pull/1570), [issue 1944](https://github.com/KytyPS5/KytyPS5/issues/1944) | Other wave64 on 32-lane faults | Shows this area is still incomplete |
+
+**Could it affect other games?** Possibly: upstream has reports of loops or card
+hangs in other titles (RE Engine, Wukong, Gran Turismo 7). None is shown to
+share this cause. Guilty Gear and TMNT reached gameplay on the same build.
+
+**Next steps, cheapest first.** Each hang resets the graphics channel, so run
+them when the PC is free.
+
+1. Build PR 1495's head on Linux (symbols, same container) and run PRAGMATA with
+   no guard. It is unreviewed third-party code: build in the container, run only
+   in Marquee's sandbox, and use a copy of the PRAGMATA cache and saves. If it
+   gets past loading, bisect toward the commits above.
+2. Disassemble the guest code of both shaders (saved locally) and look for `glc`
+   `buffer_store_dwordx2`, then the exit conditions of the cut loops: which
+   counter or slot each one waits on.
+3. Dump the queue's state buffer and slots before and after the stuck dispatch
+   (flush, then `BufferCache::ReadMemory` per bound buffer, as issue 1072
+   describes). Find which packet or shader resets the empty-slot markers and
+   counters, and whether it runs first.
+4. Make the guard record each cut loop's exit values in a buffer, so it reports
+   without the validation layer.
+5. Check the two-lane wave64 emulation on the cut loops: ballots, atomic return
+   values shared between lanes, and the barrier.
+6. Try PR 1918.
+
+**Reproduce.** Build as in the
+[debug patch notes](../catalog/source-builds/kytyps5-debug/README.md), then
+`DEBUG_ENV=KYTY_LOOP_GUARD=65536 catalog/source-builds/kytyps5-debug/swap-runner.sh on`,
+run `scripts/play-check.sh <PRAGMATA edition> --drive`, and
+`swap-runner.sh off` afterwards. Before a run that must compile shaders again,
+move `PPSA02530*` out of `<data>/kytyps5/user/_PipelineCache`; delete what the
+experiment wrote and put them back.
+
+**Evidence kept on the owner's PC** in `<data>/research/pragmata/`: both stuck
+shaders (guest code `a.gcn` = `0x8556...`, `c.gcn` = `0xc921...`, with SPIR-V and
+disassembly), `loops.py`, game and check logs, thread stacks, two gameplay
+screenshots, the run scripts (they contain old temporary paths) and the upstream
+patches. The shaders are game data: do not commit or attach them.
+
+**Reporting upstream.** Worth doing, preferably after step 1 so the report says
+whether PR 1495 helps. KytyPS5's README requires that issue and pull request text
+come **from a person, not an AI agent**, with AI help in submitted code
+disclosed: the owner writes it. It asks to search first (issue 292 is
+PRAGMATA's, an older Windows result) and to use the Game Emulation Status Report
+template with the complete log. Take the log from the official build, and read it
+for personal paths first (the hang log checked here had none). Facts for the
+report: the build, GPU, `Xid 109`, the two shader hashes, the ruled-out causes
+and what the loop guard showed. For PR 1495's author, a comment there is the
+shortest route.
 
 ## Demon's Souls (PS5): KytyPS5 fork (2026-11-29)
 

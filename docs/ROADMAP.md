@@ -42,6 +42,18 @@ for a while, not completed, and play checks do not judge sound by themselves.
   controller, a save and reload past the first save point,
   the remaining drops (owner: much better with the precompiled shaders) ([performance](CONSOLE_PREPARATION.md#performance-measured-2026-11-29-rtx-5090-9950x3d-unpatched-fork);
   parallel mode untried), its package and source archive.
+- **Gran Turismo (owner, 2026-11-30).** The PS1 download is the PAL release
+  (`SCES_009.84`), not yet imported or checked; Gran Turismo Sport (PS4) was
+  still downloading; no Gran Turismo 4 image was found. Owner's links, read from
+  their READMEs, none tried:
+  [GTStaticRecomp](https://github.com/LorenzoAlfaro/GTStaticRecomp) (PS1, MIT,
+  Windows, built from the **USA** `SCUS-94194` disc, so not this dump);
+  [GT4Recomp](https://github.com/moesuito/gt4-staticrecomp) (PS2, MIT, Windows
+  releases, needs USA v2.00 `SCUS-97328` or Spec II 1.10, 60 fps and ultrawide,
+  Linux planned after 2.0; candidate for the Wine/Proton path, third-party
+  binaries); [gt4-decomp](https://github.com/gustavocanepa/gt4-decomp)
+  (research, MIT, v1.01, not a playable game). DuckStation and PCSX2 stay the
+  default routes.
 - **TMNT: Shredder's Revenge (PS5)** reached gameplay on the general `kytyps5`
   runner in a hidden check. Open: saves across a restart, sound heard.
 - **Guilty Gear -Strive- (PS5)** reached the tutorial fight on `kytyps5` in a
@@ -49,10 +61,10 @@ for a while, not completed, and play checks do not judge sound by themselves.
 - **PRAGMATA (PS5)** hangs in loading from Play: large work-queue loops in
   compute shaders never finish (`Xid 109`). With a debug-only loop guard one
   hidden check reached the first corridor and walked (about 10 fps, black
-  patches). Open: why the loops do not end (64-lane emulation, the queue's
-  starting counters); until then, a title runner built from the guarded source
-  so that Play works
-  ([diagnosis](CONSOLE_PREPARATION.md#ps5-games-kytyps5-2026-11-29)).
+  patches). The cause is not known. Next: try upstream's RE Engine pull request,
+  then read the stuck loops' guest code and queue state. Optional meanwhile (not
+  decided): a title runner with the guard so that Play works
+  ([investigation](CONSOLE_PREPARATION.md#pragmata-loading-hang-open-investigation-2026-11-30)).
 - **Xbox 360:** the only entry still stopping before gameplay is the Dreamcast
   Collection disc menu: it receives A and Start (logging build, 2026-11-29) and
   ignores them; upstream `1650ca7` behaves the same. Its games are separate
