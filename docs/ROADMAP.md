@@ -73,6 +73,17 @@ for a while, not completed, and play checks do not judge sound by themselves.
   `license_mask = 0`; for the four from that disc the owner turned full mode on
   in per-game files ([console preparation](CONSOLE_PREPARATION.md#xbox-360-arcade-full-mode-and-pop-ups-2026-11-29)).
   Packages with separate data files are not supported.
+- **One way to add games (owner idea, 2026-11-30; not started).** Today there
+  are separate routes: immediate archive intake, reviewed preparation
+  (`prepare`), `.marquee` import, `ps3-install`, `xbox360-arcade`, `bios
+  import`, `windows add` and folder import ([intake](INTAKE.md)). Proposed: one
+  core entry, the same for CLI, app, browser, drag and drop and an inbox folder,
+  that takes any path, identifies it without writing (content over extension,
+  including the disc ID; incomplete or damaged downloads refused), picks the
+  route and runs it as one manager job with progress, cancel and history. The
+  existing routes become its handlers and the two archive paths merge. It asks
+  only when identification is ambiguous or something would run an installer.
+  Sources stay unless removal is chosen; unsupported input says why.
 - **Setup still done by hand:** PSN `.pkg` conversion (PSP1), Switch update/DLC
   filing (NSW1), PS4 preparation (PS4-2), Wii U archives (WIIU1), Vita dump or
   `.pkg` installs (VITA1).
