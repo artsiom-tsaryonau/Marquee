@@ -108,6 +108,11 @@ if [ -n "${XAUTHORITY:-}" ] && [ -f "$XAUTHORITY" ]; then
     display+=(--ro-bind "$XAUTHORITY" /tmp/Xauthority --setenv XAUTHORITY /tmp/Xauthority)
 fi
 if [ ${#sound[@]} -eq 0 ]; then sound=(--setenv SDL_AUDIODRIVER dummy); fi
+# Marquee's patched build (catalog/source-builds/kyty-demons-souls) replaces the
+# downloaded program once it has been built; delete it to go back.
+program=()
+patched=${config%/kyty-demons-souls/xdg-config}/builds/kyty-demons-souls/kyty_emulator
+if [ -x "$patched" ]; then program=(--ro-bind "$patched" /app/kyty_emulator); fi
 
 # KYTY_RENDER_CPUS and the arguments are the package's own run_ds.sh defaults.
 # Without udev in the sandbox SDL finds controllers by looking at /dev/input.
@@ -116,7 +121,7 @@ bwrap --unshare-all --die-with-parent --new-session \
     --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin \
     --dev /dev "${devices[@]}" --proc /proc --tmpfs /tmp --tmpfs /run \
     --ro-bind /tmp/.X11-unix /tmp/.X11-unix \
-    --ro-bind "$app" /app --bind "$state" /state \
+    --ro-bind "$app" /app "${program[@]}" --bind "$state" /state \
     --ro-bind "$game" /game \
     --clearenv --setenv HOME /state/home --setenv PATH /usr/bin \
     --setenv XDG_RUNTIME_DIR /tmp --setenv SDL_VIDEODRIVER x11 \

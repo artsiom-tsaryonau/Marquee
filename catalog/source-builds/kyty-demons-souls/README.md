@@ -1,0 +1,20 @@
+# KytyPS5 (Demon's Souls fork) with Marquee's patch
+
+For the `kyty-demons-souls` runner only. `build.sh` builds the commit behind the
+pinned release (v20261121) with the release's own settings (x86-64-v3, ThinLTO,
+its PGO profile) and installs it to `<data>/builds/kyty-demons-souls/`. The
+runner uses it when present and the downloaded program otherwise; delete the file
+to go back. A new program prepares its shaders again, so expect first-time
+stutter after switching. While a game runs, build with
+`BUILD_CPUS="8-15,24-31" BUILD_JOBS=8` (on 2026-11-29 the game's title stayed at
+60 fps in the readings taken during such a build).
+
+`marquee-layout.patch` (GPL-2.0, like the emulator):
+
+| Upstream | Patch |
+| --- | --- |
+| Keys are matched by the character typed, so under a Russian (or other non-Latin) layout letter bindings do nothing | A key that types a non-ASCII character is matched by its place, as a US layout names it. ASCII layouts and typed text are unchanged |
+
+**Status 2026-11-29:** builds; **not yet run**, so not installed. Check before
+installing: physical J confirms under `ru` and `us` on a hidden display
+(`BUILD_ONLY=1` builds without installing).

@@ -404,7 +404,9 @@ passed. The next live gate is gameplay, followed by native save and relaunch.
   positions (`hostInput.cpp`, `DefaultKeyboardButton`). With a Russian layout
   active only layout-independent keys (arrows, Enter) work; reproduced
   2026-11-29 (physical J: ignored under `ru`, confirms under `us`). Switch to
-  English (GNOME: Super+Space). Not patched.
+  English (GNOME: Super+Space). A patch binds such keys by their place
+  ([source build](../catalog/source-builds/kyty-demons-souls/README.md)): built,
+  not yet run or installed.
 - **Known upstream limits** (its README): occasional crashes, graphics card hangs
   on some PCs, no reverb or direction for 3D sound, stutter while new shaders
   compile (`kyty_shader_precompile` can do them ahead, hours the first time).

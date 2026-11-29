@@ -1,0 +1,9 @@
+# Build tools for the KytyPS5 Demon's Souls fork with Marquee's patch. Fedora
+# matches the host, so the program runs there as it is. See README.md.
+FROM registry.fedoraproject.org/fedora:44
+RUN dnf -y install clang lld llvm cmake ninja-build git python3 glslang which findutils \
+    util-linux mesa-libGL-devel libX11-devel libXcursor-devel libXext-devel \
+    libXfixes-devel libXi-devel libXrandr-devel libXScrnSaver-devel \
+    libxkbcommon-devel alsa-lib-devel pulseaudio-libs-devel systemd-devel \
+    dbus-devel wayland-devel wayland-protocols-devel \
+  && dnf clean all

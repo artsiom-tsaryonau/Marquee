@@ -1,0 +1,54 @@
+diff --git a/src/graphics/presentation/window/window.cpp b/src/graphics/presentation/window/window.cpp
+index cea634b6..9d648890 100644
+--- a/src/graphics/presentation/window/window.cpp
++++ b/src/graphics/presentation/window/window.cpp
+@@ -665,10 +665,49 @@ void WindowContext::ProcessDisplayEvent(const SDL_DisplayEvent& display) {
+ 	}
+ }
+ 
++// What a US layout types on this key, for the keys that type letters or punctuation (0 for others).
++static SDL_Keycode UsKeyAt(SDL_Scancode place) {
++	if (place >= SDL_SCANCODE_A && place <= SDL_SCANCODE_Z) {
++		return static_cast<SDL_Keycode>('a' + (place - SDL_SCANCODE_A));
++	}
++	switch (place) {
++		case SDL_SCANCODE_MINUS: return SDLK_MINUS;
++		case SDL_SCANCODE_EQUALS: return SDLK_EQUALS;
++		case SDL_SCANCODE_LEFTBRACKET: return SDLK_LEFTBRACKET;
++		case SDL_SCANCODE_RIGHTBRACKET: return SDLK_RIGHTBRACKET;
++		case SDL_SCANCODE_BACKSLASH: return SDLK_BACKSLASH;
++		case SDL_SCANCODE_SEMICOLON: return SDLK_SEMICOLON;
++		case SDL_SCANCODE_APOSTROPHE: return SDLK_QUOTE;
++		case SDL_SCANCODE_GRAVE: return SDLK_BACKQUOTE;
++		case SDL_SCANCODE_COMMA: return SDLK_COMMA;
++		case SDL_SCANCODE_PERIOD: return SDLK_PERIOD;
++		case SDL_SCANCODE_SLASH: return SDLK_SLASH;
++		default: return 0;
++	}
++}
++
++// Marquee: with a non-Latin layout active (Russian, Greek, ...) a key types a character that no
++// binding names, so the game ignored it. Such a key is bound by its place instead. Layouts that type
++// ASCII (US, AZERTY, QWERTZ) keep their own letters. Typed text comes by SDL_TEXTINPUT and is not
++// changed.
++static void BindNonLatinKeyByPlace(SDL_Event& event) {
++	if (event.type != SDL_KEYDOWN && event.type != SDL_KEYUP) {
++		return;
++	}
++	const SDL_Keycode typed = event.key.keysym.sym;
++	if (typed < 0x80 || (typed & SDLK_SCANCODE_MASK) != 0) {
++		return;
++	}
++	if (const SDL_Keycode us = UsKeyAt(event.key.keysym.scancode); us != 0) {
++		event.key.keysym.sym = us;
++	}
++}
++
+ void WindowContext::ProcessEvent(double time_s) {
+ 	auto& game  = loop;
+ 	auto* event = &game.event;
+ 	EXIT_IF(SDL_GetEventState(SDL_DISPLAYEVENT) != SDL_ENABLE);
++	BindNonLatinKeyByPlace(*event);
+ 	if ((event->type == SDL_KEYDOWN || event->type == SDL_KEYUP) &&
+ 	    event->key.keysym.sym == SDLK_F7) {
+ 		if (event->type == SDL_KEYDOWN && event->key.repeat == 0) {
