@@ -5,14 +5,27 @@ library with a Jellyfin-like experience alongside games. This is a roadmap;
 the implemented OST player serves local desktop/browser use, not remote accounts
 or a production LAN media service.
 
+### Unified Media navigation and styling — 2026-11-29
+
+The navigation rail has one **Media** destination, with **Music**, **Images** and
+**Videos** tabs. Music opens first for the global library; game details retain
+**Soundtrack**, **Images** and **Videos**. Existing Music routes open the Music
+tab inside Media, and the persistent player remains available across navigation.
+
+All three browsers share header and search components and common browse styles:
+the same heading/description sizes, compact search fields, count captions,
+cover grids, card titles, metadata and header action sizes. **Add album** and
+**Add collection** use the same primary-button treatment. The underlying album,
+gallery and video behaviors are preserved.
+
 ### Collection browsing — 2026-11-29
 
 Images and Videos now open a searchable grid of visual collection cards, using
 Soundtrack's browse-first layout. Collection cards use the linked game cover
 in the same square artwork slot as Soundtrack, preserving its proportions.
 A non-spoiler image is used only when no linked game cover is available.
-Collection names omit generated prefixes in
-the UI; stored names, attribution and game links remain unchanged. Search matches
+Collection names omit generated prefixes in the UI; stored names, attribution
+and game links remain unchanged. Search matches
 collection and relevant media titles. Videos excludes image-only collections;
 empty collections remain accessible for adding or restoring media.
 
@@ -26,9 +39,8 @@ the video, and browsing does not preload video streams.
 Edit/remove, disc browsing, restoring hidden media and unlinking are in options
 menus. Linking an existing collection is collapsed until requested. Empty and
 search states offer specific next actions. Grids load in batches of 36 collections
-and 48 assets, with one non-spoiler preview per visible collection. No Soundtrack
-layout or backend media storage behavior changed. Both desktop and browser use
-this same component. Automated filtering, preview safety, unavailable-media and
+and 48 assets, with one non-spoiler preview per visible collection. Backend media
+storage behavior is unchanged. Both desktop and browser use this same component. Automated filtering, preview safety, unavailable-media and
 URL-retry tests cover the data behavior; live visual acceptance remains pending.
 
 ### Gallery reliability and curation — 2026-11-27
@@ -60,7 +72,7 @@ only and copies a selected member; originals stay put. Videos retain a spoiler f
 top-right; the badge is advisory and does not block playback. Raw M2V cinematics need conversion; audio pairing is not
 implemented. This is not films/series identity or a remote media service.
 
-The **Music** navigation destination browses every saved album, including albums
+The **Media → Music** tab browses every saved album, including albums
 unlinked from games. Search matches album titles, artists and track names. Open
 an album for its existing track list, file import and details controls. **Add
 album** creates an independent album without a fabricated game link; game OST

@@ -1,12 +1,13 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import Soundtrack from './Soundtrack.svelte';
   import MediaLibrary from './MediaLibrary.svelte';
-  let {gameKey='',gameTitle='',editionId='',library=false}:{gameKey?:string;gameTitle?:string;editionId?:string;library?:boolean}=$props();
+  let {gameKey='',gameTitle='',editionId='',library=false,initialSection}:{gameKey?:string;gameTitle?:string;editionId?:string;library?:boolean;initialSection?:'soundtrack'|'images'|'videos'}=$props();
   const sections=['soundtrack','images','videos'] as const;
-  let section=$state<typeof sections[number]>('images');
+  let section=$state<typeof sections[number]>(untrack(()=>initialSection??(library?'soundtrack':'images')));
   function navigate(event:KeyboardEvent){if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const i=sections.indexOf(section);section=event.key==='Home'?sections[0]:event.key==='End'?sections[2]:sections[(i+(event.key==='ArrowRight'?1:2))%3];(event.currentTarget as HTMLElement).querySelector<HTMLButtonElement>(`[data-section="${section}"]`)?.focus();}
 </script>
-<div class="media-sections" role="tablist" tabindex="-1" aria-label="Media sections" onkeydown={navigate}>{#each sections as item}<button data-nav data-section={item} id={`media-${item}-tab`} role="tab" aria-selected={section===item} aria-controls="media-section-panel" tabindex={section===item?0:-1} onclick={()=>section=item}>{item==='soundtrack'?'Soundtrack':item==='images'?'Images':'Videos'}</button>{/each}</div>
+<div class="media-sections" role="tablist" tabindex="-1" aria-label="Media sections" onkeydown={navigate}>{#each sections as item}<button data-nav data-section={item} id={`media-${item}-tab`} role="tab" aria-selected={section===item} aria-controls="media-section-panel" tabindex={section===item?0:-1} onclick={()=>section=item}>{item==='soundtrack'?(library?'Music':'Soundtrack'):item==='images'?'Images':'Videos'}</button>{/each}</div>
 <div id="media-section-panel" role="tabpanel" aria-labelledby={`media-${section}-tab`} tabindex="0">
   {#if section==='soundtrack'}<Soundtrack {gameKey} {gameTitle} {library}/>{:else}{#key section}<MediaLibrary {gameKey} {gameTitle} {editionId} {library} view={section==='images'?'image':'video'}/>{/key}{/if}
 </div>

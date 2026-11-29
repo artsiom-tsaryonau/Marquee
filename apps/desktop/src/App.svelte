@@ -23,19 +23,19 @@
   import Streaming from './lib/screens/Streaming.svelte';
   import MusicPlayer from './lib/components/MusicPlayer.svelte';
   import GameMediaHub from './lib/components/GameMediaHub.svelte';
-  import Soundtrack from './lib/components/Soundtrack.svelte';
   import { music } from './lib/music.svelte';
   import { musicPalette } from './lib/musicAppearance';
 
   const nav: { route: Route; label: string; icon: IconName }[] = [
     { route: 'home', label: 'Home', icon: 'home' },
     { route: 'library', label: 'Games', icon: 'grid' },
-    { route: 'music', label: 'Music', icon: 'music' },
     { route: 'media', label: 'Media', icon: 'image' },
     { route: 'tools', label: 'Tools', icon: 'controller' },
     { route: 'streaming', label: 'Streaming', icon: 'monitor' },
     { route: 'settings', label: 'Settings', icon: 'settings' },
   ];
+  // Keep saved Music links working inside the consolidated Media destination.
+  const activeRoute = $derived(app.route === 'music' ? 'media' : app.route);
 
   let booting = $state(new URLSearchParams(location.search).get('splash') !== '0');
   let now = $state(new Date());
@@ -141,7 +141,7 @@
         <Icon name="sidebar" size={22} />
       </button>
       {#each nav as n (n.route)}
-        <button class="nav" class:on={app.route === n.route} aria-current={app.route === n.route ? 'page' : undefined} title={n.route === 'library' && app.downloadCount ? `${n.label}, ${app.downloadCount} downloads` : n.label} data-nav onclick={() => app.go(n.route)}>
+        <button class="nav" class:on={activeRoute === n.route} aria-current={activeRoute === n.route ? 'page' : undefined} title={n.route === 'library' && app.downloadCount ? `${n.label}, ${app.downloadCount} downloads` : n.label} data-nav onclick={() => app.go(n.route)}>
           <Icon name={n.icon} size={22} />
           <span>{n.label}{#if n.route === 'library' && app.downloadCount}<span class="nav-count">{app.downloadCount}</span>{/if}</span>
         </button>
@@ -152,7 +152,7 @@
       <div class="brand"><span class="mark">M</span></div>
       <div class="tabs" data-nav-row>
         {#each nav as n (n.route)}
-          <button class="tab" class:on={app.route === n.route} aria-current={app.route === n.route ? 'page' : undefined} data-nav onclick={() => app.go(n.route)}>{n.label}{#if n.route === 'library' && app.downloadCount} {app.downloadCount}{/if}</button>
+          <button class="tab" class:on={activeRoute === n.route} aria-current={activeRoute === n.route ? 'page' : undefined} data-nav onclick={() => app.go(n.route)}>{n.label}{#if n.route === 'library' && app.downloadCount} {app.downloadCount}{/if}</button>
         {/each}
       </div>
       <div class="status">
@@ -164,7 +164,7 @@
   {/if}
 
   <main>
-    {#if app.mode === 'desktop'}<div class="desktop-toolbar"><span>{nav.find(n => n.route === app.route)?.label ?? 'Game details'}</span><button class="screen-mode" data-nav title="Switch to Big Screen" onclick={() => app.mode = 'big'}><Icon name="tv" size={18} /><span>Big Screen</span></button></div>{/if}
+    {#if app.mode === 'desktop'}<div class="desktop-toolbar"><span>{nav.find(n => n.route === activeRoute)?.label ?? 'Game details'}</span><button class="screen-mode" data-nav title="Switch to Big Screen" onclick={() => app.mode = 'big'}><Icon name="tv" size={18} /><span>Big Screen</span></button></div>{/if}
     {#key app.route + (app.route === 'game' ? app.gameId : '')}
       <!-- Keep navigation opaque and replace the page immediately. A delayed
            whole-page fade exposes the backdrop and composites two large pages
@@ -172,7 +172,7 @@
       <div class="screen">
         {#if app.route === 'home'}<Home />
         {:else if app.route === 'library'}<Library />
-        {:else if app.route === 'music'}<Soundtrack library />
+        {:else if app.route === 'music'}<GameMediaHub library initialSection="soundtrack" />
         {:else if app.route === 'media'}<GameMediaHub library />
         {:else if app.route === 'ps2'}<Library collection="ps2" />
         {:else if app.route === 'game'}<GamePage />

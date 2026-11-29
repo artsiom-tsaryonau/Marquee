@@ -10,6 +10,8 @@
   import { MediaUrls } from '../mediaUrls.svelte';
   import { browseCollections, collectionTitle, collectionPreview, collectionSummary, mediaInView } from '../mediaBrowser';
   import MediaMenu from './MusicMenu.svelte';
+  import MediaHeader from './MediaHeader.svelte';
+  import MediaSearch from './MediaSearch.svelte';
   let { gameKey='',gameTitle='',editionId='',library=false,view='all' }:{gameKey?:string;gameTitle?:string;editionId?:string;library?:boolean;view?:'all'|'image'|'video'}=$props();
   let collections=$state<MediaCollection[]>([]);let all=$state<MediaCollection[]>([]);let collectionId=$state('');
   let title=$state('');let creating=$state(false);let existing=$state('');let busy=$state(false);let error=$state('');let note=$state('');
@@ -87,26 +89,29 @@
   function move(offset:number){if(!selected)return;const i=images.findIndex(a=>a.id===selected?.id);if(images.length)void choose(images[(i+offset+images.length)%images.length]);}
 </script>
 
-<section bind:this={root} class="media-library" aria-label={library?'Media library':'Game media library'}>
-  <header><div><span class="eyebrow">{library?'YOUR MEDIA LIBRARY':'GAME EXTRAS'}</span><h2>{view==='image'?'Images':view==='video'?'Videos':'Media'}</h2><p>{view==='image'?'Artwork and screenshots from your collection.':view==='video'?'Trailers, cinematics and bonus features.':'Artwork, bonus features and moments worth keeping.'}</p></div><div class="actions">{#if editionId && view!=='video'}<button class="btn glass small" data-nav disabled={busy || app.fetchingArt} onclick={findImages}><Icon name="search" size={16}/>Find images</button>{/if}<button class="btn primary small" data-nav disabled={busy} aria-expanded={creating} onclick={beginCreate}><Icon name="plus" size={16}/>New collection</button></div></header>
+<section bind:this={root} class="media-library media-browse" aria-label={library?'Media library':'Game media library'}>
+  <MediaHeader eyebrow={library?'YOUR MEDIA LIBRARY':'GAME EXTRAS'} title={view==='image'?'Images':view==='video'?'Videos':'Media'} description={view==='image'?'Artwork and screenshots from your collection.':view==='video'?'Trailers, cinematics and bonus features.':'Artwork, bonus features and moments worth keeping.'}>
+    {#if editionId && view!=='video'}<button class="btn glass" data-nav disabled={busy || app.fetchingArt} onclick={findImages}><Icon name="search" size={16}/>Find images</button>{/if}
+    <button class="btn primary" data-nav disabled={busy} aria-expanded={creating} onclick={beginCreate}>Add collection</button>
+  </MediaHeader>
   {#if error}<p class="error" role="alert">{error}</p>{/if}{#if note}<p class="note" role="status">{note}</p>{/if}{#if busy}<p role="status" class="note">Working… Selected videos may take a moment to copy.</p>{/if}
   {#if error}<button class="btn glass small" data-nav disabled={busy} onclick={()=>run(async()=>{})}>Retry loading collections</button>{/if}
   {#if creating}<form class="glass-panel editor" onsubmit={create}><label>Collection title<input data-nav bind:this={collectionInput} bind:value={title} maxlength="300" required placeholder="Game title — Extras"/></label><button class="btn primary small" data-nav disabled={busy||!title.trim()}>Create collection</button><button type="button" class="btn glass small" data-nav disabled={busy} onclick={()=>creating=false}>Cancel</button></form>{/if}
   {#if !library&&unlinked.length}<details class="link-existing"><summary data-nav>Link an existing collection</summary><form class="link" onsubmit={e=>{e.preventDefault();void run(async()=>{await app.api.mediaLink(existing,gameKey,true);existing='';});}}><label>Collection<select data-nav bind:value={existing}><option value="">Choose collection</option>{#each unlinked as c}<option value={c.id}>{collectionTitle(c)}</option>{/each}</select></label><button class="btn glass small" data-nav disabled={busy||!existing}>Link</button></form></details>{/if}
   {#if !current}
-    <label class="media-search"><Icon name="search" size={18}/><input data-nav type="search" bind:value={query} placeholder={view==='video'?'Search video collections or titles':'Search collections or image titles'} aria-label="Search media collections"/></label>
-    <div class="browse-summary"><span>{loaded ? `${matches.length} ${matches.length===1?'collection':'collections'}` : 'Loading collections…'}</span><span>{eligible.reduce((count,collection)=>count+mediaInView(collection.assets,view).length,0)} {view==='video'?'videos':view==='image'?'images':'files'}</span></div>
-    {#if cards.length}<div class="collection-grid">
+    <MediaSearch bind:value={query} placeholder={view==='video'?'Search collections or video titles':'Search collections or image titles'} label="Search media collections"/>
+    <p class="media-browse-count">{loaded ? `${matches.length} ${matches.length===1?'collection':'collections'}` : 'Loading collections…'} · {eligible.reduce((count,collection)=>count+mediaInView(collection.assets,view).length,0)} {view==='video'?'videos':view==='image'?'images':'files'}</p>
+    {#if cards.length}<div class="media-browse-grid">
       {#each cards as collection (collection.id)}
         {@const preview=collectionPreview(collection,app.games)}
         {@const imageUrl=preview.image?media.urls[preview.image.id]:preview.cover}
-        <button class="collection-card" data-nav data-collection-id={collection.id} onclick={()=>chooseCollection(collection.id)} aria-label={`Open ${collectionTitle(collection)} · ${collectionSummary(collection,view)}`}>
-          <span class="collection-art" aria-hidden="true">
+        <button class="media-browse-card" data-nav data-collection-id={collection.id} onclick={()=>chooseCollection(collection.id)} aria-label={`Open ${collectionTitle(collection)} · ${collectionSummary(collection,view)}`}>
+          <span class="media-browse-art" aria-hidden="true">
             {#if imageUrl}<img src={imageUrl} alt="" loading="lazy" decoding="async" onerror={()=>{if(preview.image)media.fail(preview.image.id);}}/>{:else}<Icon name={view==='video'?'play':'image'} size={38}/>{/if}
             <span class="collection-count"><Icon name={view==='video'?'play':'image'} size={13}/>{mediaInView(collection.assets,view).length}</span>
           </span>
           <strong title={collection.title}>{collectionTitle(collection)}</strong>
-          <span class="collection-meta">{collectionSummary(collection,view)}</span>
+          <span class="media-browse-meta">{collectionSummary(collection,view)}</span>
         </button>
       {/each}
     </div>{/if}
@@ -130,7 +135,7 @@
       </div>
     {/if}
     {#if view==='all'}<div class="filters"><div>{#each [['all','All'],['video','Videos'],['image','Images']] as [value,label]}<button data-nav class:active={filter===value} aria-pressed={filter===value} onclick={()=>{filter=value;selected=null;assetQuery='';}}>{label}</button>{/each}</div></div>{/if}
-    {#if allAssets.length>8||assetQuery}<label class="media-search"><Icon name="search" size={18}/><input data-nav type="search" bind:value={assetQuery} placeholder="Search this collection" aria-label="Search this collection"/></label>{/if}
+    {#if allAssets.length>8||assetQuery}<MediaSearch bind:value={assetQuery} placeholder="Search this collection" label="Search this collection"/>{/if}
     {#if editing}<form class="editor glass-panel" onsubmit={saveEdit}><label>Media title<input data-nav bind:this={editInput} required bind:value={editTitle} maxlength="300"/></label><label class="reveal"><input type="checkbox" data-nav bind:checked={editSpoiler}/>Contains spoilers</label><button class="btn primary small" data-nav disabled={busy}>Save details</button><button type="button" class="btn glass small" data-nav onclick={()=>editing=null}>Cancel</button></form>{/if}
     {#if assets.length}<div class="asset-grid">{#each shownAssets as asset (asset.id)}
       <article class="asset" class:selected={selected?.id===asset.id}>
@@ -146,29 +151,19 @@
 </section>
 
 <style>
-  .media-library { --music-text: var(--accent); padding: var(--page-spacing) var(--gutter); max-width: var(--media-width); margin: 0 auto; display: grid; gap: 22px; min-width: 0; }
-  header, .collection-head, .viewer-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-  h2 { font-size: var(--font-page-title); margin: 8px 0; } h3 { margin: 4px 0; font-size: 21px; overflow-wrap: anywhere; }
+  .collection-head, .viewer-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  h3 { margin: 6px 0 12px; overflow-wrap: anywhere; }
   p { color: var(--text-soft); font-size: var(--font-body); line-height: 1.65; margin: 8px 0; }
   .eyebrow { font-size: var(--font-caption); letter-spacing: .06em; color: var(--text-dim); }
   .actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  .media-search { display: flex; align-items: center; gap: 10px; padding: 0 12px; background: var(--field); border: 1px solid var(--line); border-radius: 10px; color: var(--text-soft); }
-  .media-search input[type=search] { flex: 1; width: 100%; min-width: 0; border: 0; background: transparent; padding: 12px 0; outline-offset: 3px; }
-  .browse-summary { display: flex; justify-content: space-between; gap: 16px; color: var(--text-dim); font-size: var(--font-caption); }
-  .collection-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(170px,100%),1fr)); gap: 24px 20px; }
-  .collection-card { display: flex; flex-direction: column; gap: 8px; padding: 10px; min-width: 0; border: 0; border-radius: 12px; text-align: left; font: inherit; color: var(--text); background: transparent; cursor: pointer; }
-  .collection-card:hover { background: var(--field); }
-  .collection-art { position: relative; width: 100%; aspect-ratio: 1; display: grid; place-items: center; overflow: hidden; border-radius: 9px; color: var(--text-dim); background: var(--field); }
-  .collection-art img { width: 100%; height: 100%; object-fit: contain; position: absolute; inset: 0; }
   .collection-count { position: absolute; bottom: 7px; right: 7px; display: flex; align-items: center; gap: 5px; padding: 3px 7px; border-radius: 5px; color: #fff; background: #101621d9; font-size: var(--font-caption); }
-  .collection-card strong { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.8em; line-height: 1.4; font-size: var(--font-body); font-weight: 650; overflow-wrap: anywhere; }
-  .collection-meta { color: var(--text-dim); font-size: var(--font-caption); }
   .more { justify-self: center; }
   .back-collections { display: flex; align-items: center; gap: 6px; justify-self: start; border: 0; padding: 8px 0; background: transparent; color: var(--text-soft); font: inherit; cursor: pointer; }
   .collection-head { padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+  .collection-head h3 { font-size: 22px; }
   .collection-head h3:focus { outline: none; }
   .editor, .link { display: flex; align-items: end; gap: 12px; flex-wrap: wrap; }
-  .editor { padding: 20px; border-radius: 12px; }
+  .editor { padding: 24px; border-radius: 18px; max-width: 680px; }
   .editor label, .link label { display: grid; gap: 8px; font-size: var(--font-small); min-width: 0; flex: 1 1 220px; }
   .editor input:not([type=checkbox]), .link select { width: 100%; min-width: 0; box-sizing: border-box; }
   input:not([type=checkbox]), select { color: var(--text); background-color: var(--field); border: 1px solid var(--line); padding: 11px; border-radius: 8px; min-width: 0; font: inherit; }
@@ -214,5 +209,5 @@
   .disc small { color: var(--text-dim); font-size: var(--font-caption); overflow-wrap: anywhere; }
   .disc li button { flex-shrink: 0; }
   button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-  @media(max-width:640px) { .collection-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px 10px; } .collection-card { padding: 6px; } .asset-grid { grid-template-columns: minmax(0,1fr); } .disc li { align-items: start; flex-direction: column; } .media-library { padding: 18px var(--gutter); } }
+  @media(max-width:640px) { .asset-grid { grid-template-columns: minmax(0,1fr); } .disc li { align-items: start; flex-direction: column; } }
 </style>

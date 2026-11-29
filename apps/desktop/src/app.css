@@ -200,6 +200,18 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; line
 input, textarea { font-size: var(--font-body); }
 h1, h2, h3, h4 { line-height: 1.25; }
 
+/* One browsing scale for Music, Images and Videos. */
+.media-browse { display: grid; gap: 22px; max-width: var(--media-width); margin: 0 auto; padding: var(--page-spacing) var(--gutter) 0; min-width: 0; }
+.media-browse .media-browse-count { margin: 8px 0; font-size: 12px; line-height: 1.65; color: var(--text-dim); }
+.media-browse-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(170px,100%),1fr)); gap: 20px; }
+.media-browse-card { display: flex; flex-direction: column; text-align: left; gap: 8px; color: var(--text); background: transparent; border: 0; padding: 10px; border-radius: 12px; cursor: pointer; min-width: 0; font: inherit; }
+.media-browse-card:hover { background: var(--field); }
+.media-browse-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.media-browse-card strong { font-size: 1rem; font-weight: 700; line-height: 1.5; overflow-wrap: anywhere; }
+.media-browse-meta { color: var(--text-dim); font-size: 12px; line-height: 1.5; }
+.media-browse-art { position: relative; overflow: hidden; flex-shrink: 0; width: 100%; aspect-ratio: 1; display: grid; place-items: center; border-radius: 10px; color: var(--music-text); background: radial-gradient(circle,color-mix(in srgb,var(--music-accent) 30%,var(--surface)),var(--bg)); }
+.media-browse-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; border-radius: inherit; }
+
 .glass-panel {
   background: var(--surface);
   border: 1px solid var(--line);
