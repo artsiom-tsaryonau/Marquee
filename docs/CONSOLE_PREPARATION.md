@@ -397,6 +397,10 @@ passed. The next live gate is gameplay, followed by native save and relaunch.
   and no console keys. The tool has no repository licence and its release bundles
   Sony publishing tools, so Marquee neither ships nor calls it. Retail-encrypted
   packages are a different thing and are not handled.
+- **Guilty Gear -Strive-** (PPSA02257 1.030): a zip holding a game folder,
+  CRC-checked while unpacking (66,972,345,782 bytes). It reached the tutorial
+  fight on the first try with the general runner ([result](../catalog/compat.json)).
+  Its program files carry the `4F153D1D` signature, which the loader accepts.
 - **TMNT: Shredder's Revenge** (PPSA06732): gameplay in the first level, 60 fps by
   the window title ([result](../catalog/compat.json)). Its title screen drops back
   to the intro if nothing is pressed.
@@ -481,7 +485,11 @@ passed. The next live gate is gameplay, followed by native save and relaunch.
   says NVIDIA compiles big compute shaders nearly one at a time per process.
   Also logged: new played pipelines are no longer kept as binaries ("the driver
   compresses binaries with its dictionary"). Whether the same places stay smooth is
-  not checked. Most other 50-80 ms drops have no logged cause. Session records
+  not checked. A second precompile, with this session's recordings, took 2.5
+  minutes and raised the store from 44,479 to 44,533 pipelines (the first copy
+  of the cache is kept beside the session records). `KYTY_HITCH_LOG_MS=40` is set
+  in the owner's `options.env` from 2026-11-29. Neither effect is measured yet.
+  Most other 50-80 ms drops have no logged cause. Session records
   are kept in `<data>/kyty-demons-souls/records/`.
 - **Saving, not yet checked:** USR-DATA files are still from 17:19 on
   2026-11-29. The owner had not reached a point where the game saves, found no

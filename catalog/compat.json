@@ -736,6 +736,15 @@
       "runner": "kytyps5",
       "note": "Official KytyPS5 2026-11-26-61db2f8, hidden check: Story, new game, character select, first level; walked, attacked, defeated enemies and scored. 60 fps by the window title. Sound recorded (not listened to). The title screen times out into the intro. Unpacked from a debug (unencrypted) package. Online features are unavailable (no network). Saving and loading across restarts not checked.",
       "upstream": "No KytyPS5 report found on 2026-11-29."
+    },
+    {
+      "system": "ps5",
+      "key": "PPSA02257",
+      "status": "gameplay",
+      "checked": "2026-11-29",
+      "runner": "kytyps5",
+      "note": "Official KytyPS5 2026-11-26-61db2f8, hidden check: title, offline notice, guide pop-ups, then the first-run tutorial fight (Sol Badguy against Ky Kiske): moved and attacked, damaged the opponent and reached the next lesson. 60 fps by the window title. Sound recorded (not listened to). Network Mode needs PlayStation Network and was not used. Not checked: a Versus or Arcade match, saving across a restart, a longer session. Stutter not measured.",
+      "upstream": "No KytyPS5 report found on 2026-11-29."
     }
   ]
 }

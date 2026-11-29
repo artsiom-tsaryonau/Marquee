@@ -44,6 +44,8 @@ for a while, not completed, and play checks do not judge sound by themselves.
   parallel mode untried), its package and source archive.
 - **TMNT: Shredder's Revenge (PS5)** reached gameplay on the general `kytyps5`
   runner in a hidden check. Open: saves across a restart, sound heard.
+- **Guilty Gear -Strive- (PS5)** reached the tutorial fight on `kytyps5` in a
+  hidden check. Open: a Versus or Arcade match, saves, stutter, sound heard.
 - **Xbox 360:** the only entry still stopping before gameplay is the Dreamcast
   Collection disc menu: it receives A and Start (logging build, 2026-11-29) and
   ignores them; upstream `1650ca7` behaves the same. Its games are separate
@@ -81,7 +83,7 @@ their result goes to the registry or the owning guide.
 2. **Untested console games:** the newly added NES, SNES, Game Boy Color and
    other entries without a result.
 3. **Keyboard under a Russian layout** on the other emulators.
-4. **Windows games past the menus**, leaving licence screens and sign-ins alone.
+4. **Windows games past the menus**, leaving sign-ins alone.
 5. **App during a command-line launch:** no library error while `marquee launch`
    runs.
 6. **Archive intake:** an entry limit that takes a game the size of Demon's Souls
@@ -91,13 +93,15 @@ their result goes to the registry or the owning guide.
 
 - **Play and judgement:** Demon's Souls played to a point where it saves, then
   reloaded; sound in
-  The Order, The Last Guardian, Demon's Souls and TMNT.
+  The Order, The Last Guardian, Demon's Souls, TMNT and Guilty Gear.
 - **Hands or hardware:** Stop on a frozen game (STOP1), a finished DriveClub
   race through Install and Play (DC1; the owner has driven in it), Shipwright's
   first launch (PATCH3), Pacific Rift add-on licences, any controller check.
+- **Licence screens:** accepted for the owner during checks (owner,
+  2026-11-29); sign-ins and purchases are not.
 - **Decisions:** the Trash (72 GB, including the owner's own files and the old
   game archives moved there); a second copy of Demon's Souls (87 GB) as a
-  package; accounts and licence agreements.
+  package; accounts and purchases.
 
 ### Parked
 
