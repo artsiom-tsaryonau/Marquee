@@ -98,6 +98,7 @@ class AppState {
   openingLaunchers = $state<string[]>([]);
   libraryStatus = $state<LibraryStatus>('loading');
   loadError = $state<string | null>(null);
+  loadErrorCode = $state<string | null>(null);
   roots = $state<LibraryRoot[]>([]);
   runners = $state<Runner[]>([]);
   selectedRunner = $state<Runner | null>(null);
@@ -199,12 +200,18 @@ class AppState {
 
   async boot() {
     this.disconnect();
-    this.unlisten = this.api.subscribe((event) => this.onEvent(event));
+    this.libraryStatus = 'loading';
+    this.loadError = null;
+    this.loadErrorCode = null;
     try {
+      // Native readiness waits for listener registration; the browser must
+      // authenticate before starting its long-polling subscription.
+      if (this.api.kind === 'desktop') this.unlisten = this.api.subscribe((event) => this.onEvent(event));
       await this.api.whenReady();
       // A view must still open when only its choices cannot be read.
       await Promise.resolve().then(() => this.loadPreferences()).catch(() => {});
       const snap = await this.api.snapshot();
+      if (this.api.kind === 'web') this.unlisten = this.api.subscribe((event) => this.onEvent(event));
       this.applySnapshot(snap);
       await Promise.all([this.loadPorts(), this.loadLaunchers(), this.loadLutris(), this.loadEmulators(), this.loadBios()]);
       this.webUrl = await this.api.webUrl().catch(() => null);
@@ -214,8 +221,10 @@ class AppState {
         this.applySnapshot(snap);
       }
     } catch (err) {
+      this.disconnect();
       this.libraryStatus = 'failed';
-      this.loadError = err instanceof Error ? err.message : String((err as { message?: string }).message ?? err);
+      this.loadError = err instanceof Error ? err.message : String((err as { message?: string } | null)?.message ?? err);
+      this.loadErrorCode = (err as { code?: string } | null)?.code ?? null;
     }
   }
 

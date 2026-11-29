@@ -59,11 +59,15 @@ export function loadArtKey(): Promise<string | null> {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const credential = token();
+  if (!credential) {
+    throw { code: 'UNAUTHORIZED', message: 'Open the full Marquee browser address ending in #token=….' } satisfies AppError;
+  }
   let res: Response;
   try {
     res = await fetch(path, {
       ...init,
-      headers: { Authorization: `Bearer ${token()}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${credential}`, 'Content-Type': 'application/json' },
     });
   } catch {
     throw {
@@ -167,5 +171,7 @@ export const httpApi: LibraryApi = {
       stopped = true;
     };
   },
-  async whenReady() {},
+  async whenReady() {
+    if (!webToken()) throw { code: 'UNAUTHORIZED', message: 'Open the full Marquee browser address ending in #token=….' } satisfies AppError;
+  },
 };

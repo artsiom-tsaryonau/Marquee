@@ -411,12 +411,42 @@ test('remounting the desktop shell replaces its subscription and cleanup release
   const api = app.api;
   let subscriptions = 0, releases = 0;
   try {
-    app.api = { ...api, snapshot: async () => discSnapshot(), subscribe: () => { subscriptions++; return () => { releases++; }; } };
+    app.api = { ...api, whenReady: async () => {}, snapshot: async () => discSnapshot(), subscribe: () => { subscriptions++; return () => { releases++; }; } };
     await app.boot(); await app.boot();
     assert.equal(subscriptions, 2);
     assert.equal(releases, 1);
     app.disconnect(); app.disconnect();
     assert.equal(releases, 2);
+  } finally { app.disconnect(); app.api = api; }
+});
+
+test('missing browser credentials show a connection failure without starting subscriptions or loading a library', async () => {
+  const api = app.api;
+  let subscriptions = 0, snapshots = 0;
+  try {
+    app.api = { ...api, kind: 'web', whenReady: async () => { throw { code: 'UNAUTHORIZED', message: 'Open the complete access link' }; },
+      subscribe: () => { subscriptions++; return () => {}; }, snapshot: async () => { snapshots++; return discSnapshot(); } };
+    await app.boot();
+    assert.equal(app.libraryStatus, 'failed');
+    assert.equal(app.loadErrorCode, 'UNAUTHORIZED');
+    assert.equal(app.loadError, 'Open the complete access link');
+    assert.equal(subscriptions, 0); assert.equal(snapshots, 0);
+    app.api = { ...app.api, whenReady: async () => {}, snapshot: async () => discSnapshot() };
+    await app.boot();
+    assert.equal(app.libraryStatus, 'loaded');
+    assert.equal(app.loadErrorCode, null); assert.equal(app.loadError, null);
+  } finally { app.disconnect(); app.api = api; }
+});
+
+test('native startup registers its event listener before awaiting readiness', async () => {
+  const api = app.api;
+  let subscribed = false;
+  try {
+    app.api = { ...api, kind: 'desktop', subscribe: () => { subscribed = true; return () => { subscribed = false; }; },
+      whenReady: async () => { assert.equal(subscribed, true); }, snapshot: async () => discSnapshot() };
+    await app.boot();
+    assert.equal(app.libraryStatus, 'loaded');
+    app.disconnect(); assert.equal(subscribed, false);
   } finally { app.disconnect(); app.api = api; }
 });
 

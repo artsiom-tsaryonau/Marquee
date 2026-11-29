@@ -2,6 +2,7 @@
   import { fade, fly, scale } from 'svelte/transition';
   import { onMount } from 'svelte';
   import SelectPopup from './lib/components/SelectPopup.svelte';
+  import WebConnection from './lib/components/WebConnection.svelte';
   import { emulatorName } from './lib/presentation';
   import { uiIsStale } from './lib/build';
   import { app, type Route } from './lib/state.svelte';
@@ -124,6 +125,9 @@
 
 <Backdrop blur={app.route !== 'game'} />
 
+{#if app.api.kind === 'web' && app.libraryStatus === 'failed'}
+  <WebConnection />
+{:else}
 <div class="shell" class:sidebar-expanded={app.sidebarExpanded} inert={!!(app.launching || app.running || app.installToolId)}>
   {#if app.mode === 'desktop'}
     <nav id="desktop-navigation" class="side glass-panel" class:expanded={app.sidebarExpanded} aria-label="Main">
@@ -182,6 +186,7 @@
     </footer>
   {/if}
 </div>
+{/if}
 
 <MusicPlayer />
 <PortDialog />
