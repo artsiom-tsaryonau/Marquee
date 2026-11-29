@@ -356,6 +356,7 @@ fn run(core: &Arc<Core>, cmd: &str, args: Value) -> Result<Value> {
             out(core.streaming_runtime_rollback()?)
         }
         "health" => out(core.health()?),
+        "build_info" => out(crate::build::info()),
         "library_snapshot" => out(core.snapshot()?),
         "import_catalogue" => {
             let data = serde_json::from_value(args.get("snapshot").cloned().unwrap_or(Value::Null))

@@ -63,25 +63,33 @@ and volumes stay per interface, in browser storage. What can still differ is the
 **program** that owns the library:
 
 - The application menu starts `target/release/marquee-desktop` as last built.
-  `run.sh desktop` and `run.sh both` rebuild it when sources changed.
-- `run.sh web` always builds the UI from disk and a debug `marquee` from the
-  current source. It has its own binary, catalogue and UI build.
-- Each binary carries its own catalogue. Runner sync writes runners and bundled
-  launcher scripts from it, so an older binary can put older ones back.
+  `run.sh desktop`, `web` and `both` first rebuild when sources changed.
 - A desktop owner serves the browser its embedded UI, so that browser matches the
-  window. With a web owner both come from the current source.
+  window. A `run.sh web` owner serves `apps/desktop/dist`.
+- Each binary carries its own catalogue, written into runner rows and bundled
+  launcher scripts.
 
-On 2026-11-29 the desktop binary predated the newest commits; all binaries were
-then rebuilt from one commit. Not yet built:
+On 2026-11-29 the desktop binary predated the newest commits. Built the same day:
 
-1. **A build identity** (commit, and whether the tree was edited) in every binary
-   and UI build, reported by `health` and shown in Settings.
-2. **A warning** when the running owner is older than the source tree's last
-   build, or the browser's UI differs from its backend's.
-3. **No downgrades:** an older build leaves newer launcher scripts alone.
-4. **One build path:** `run.sh web` uses the same release binaries as the desktop
-   app, and one command rebuilds them all. The menu entry should not compile
-   silently at launch.
+- **One build.** `run.sh build` makes the app, `marquee` and `marquee-manager`
+  from the same source; `run.sh web` runs that release `marquee`. `run.sh dev`
+  stays a debug build with hot reload.
+- **Build identity.** `crates/core/build.rs` stamps the commit (`+edited` for
+  uncommitted build inputs), the newest source time and a SHA-256 over what gets
+  built (`src/build_inputs.rs`; docs and tests are not counted). Settings → Local
+  sharing → Version shows it, from the program that owns the library.
+- **Stale warning.** When the source tree on disk no longer matches, every view
+  of that program shows "This Marquee is older than its source code". It checks
+  at start and when the window gets focus. An installed copy without the source
+  tree shows no warning. The existing reload notice still covers a window or tab
+  left open across a UI rebuild.
+- **No launcher downgrade.** The library records the newest source time that
+  wrote launcher scripts; a build from older source leaves them. Runner rows are
+  still written by whichever program runs. Builds made before this change have no
+  guard.
+
+Not covered: a bare `cargo build` does not rebuild the UI in `dist`, and the menu
+entry does not compile at launch (it shows the warning instead).
 
 ## Rendering policy
 

@@ -511,7 +511,10 @@ export interface PackageJobStatus { running:boolean; action:PackageAction|null; 
 export interface GameProton { proton:string; prefix:string; shared_with:number; builds:string[]; }
 export interface WindowsStatus { watched:string[]; protons:string[]; }
 export interface DownloadReport { windows:{name:string;program:string}[]; renpy:string[]; unclear:string[]; }
+/** The build of the program that owns the library. */
+export interface BuildInfo { commit: string; source_time: number; outdated: boolean; }
 export interface LibraryApi {
+  buildInfo(): Promise<BuildInfo>;
   uiPreferences(): Promise<Record<string, unknown> | null>;
   setUiPreferences(preferences: Record<string, unknown>): Promise<void>;
   windowsStatus(): Promise<WindowsStatus>;

@@ -18,7 +18,15 @@ function fixture(t) {
   const target = join(root, 'target output');
   const common = `import fs from 'node:fs'; import path from 'node:path'; const record = (value) => fs.appendFileSync(process.env.LAUNCH_TEST_LOG, JSON.stringify(value) + '\\n');`;
   const tool = (name, body) => writeFileSync(join(root, 'tools', name), `#!${process.execPath}\n${common}\n${body}`, { mode: 0o755 });
-  tool('cargo', `record({kind:'cargo'}); process.stdout.write(JSON.stringify({target_directory: process.env.LAUNCH_TEST_TARGET}));`);
+  tool('cargo', `record({kind:'cargo', args:process.argv.slice(2)});
+    if(process.argv[2]==='build'){
+      const cli = path.join(process.env.LAUNCH_TEST_TARGET, 'release/marquee');
+      fs.mkdirSync(path.dirname(cli), {recursive:true});
+      fs.writeFileSync(cli, ${JSON.stringify(`#!${process.execPath}
+import fs from 'node:fs';
+fs.appendFileSync(process.env.LAUNCH_TEST_LOG, JSON.stringify({kind:'web',args:process.argv.slice(2)}) + '\\n');
+`)}, {mode:0o755});
+    } else process.stdout.write(JSON.stringify({target_directory: process.env.LAUNCH_TEST_TARGET}));`);
   tool('pnpm', `record({kind:'pnpm', args:process.argv.slice(2)});
     if(process.env.LAUNCH_TEST_FAIL) process.exit(1);
     const binary = path.join(process.env.LAUNCH_TEST_TARGET, 'release/marquee-desktop');
@@ -93,5 +101,28 @@ test('manager source changes invalidate the production pair', (t) => {
   const future = new Date(Date.now() + 1000);
   utimesSync(source, future, future);
   assert.equal(f.run('desktop').status, 0);
+  assert.equal(f.calls().filter(c => c.kind === 'pnpm').length, 2);
+});
+
+test('the web UI runs from the same release build as the app, and rebuilds with it', (t) => {
+  const f = fixture(t);
+  assert.equal(f.run('desktop').status, 0);
+  const builds = () => f.calls().filter(c => c.kind === 'cargo' && c.args[0] === 'build');
+  assert.deepEqual(builds()[0].args, ['build', '--release', '--locked', '-p', 'marquee-cli', '-p', 'marquee-manager']);
+  const result = f.run('web', ['--no-open']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(builds().length, 1, 'nothing changed, so nothing is built again');
+  assert.deepEqual(f.calls().at(-1), { kind: 'web', args: ['run', 'web', '--no-open'] });
+  const future = new Date(Date.now() + 2000);
+  utimesSync(f.source, future, future);
+  assert.equal(f.run('web').status, 0);
+  assert.equal(builds().length, 2);
+});
+
+test('a missing command-line program is built again', (t) => {
+  const f = fixture(t);
+  assert.equal(f.run('desktop').status, 0);
+  unlinkSync(join(f.target, 'release/marquee'));
+  assert.equal(f.run('web').status, 0);
   assert.equal(f.calls().filter(c => c.kind === 'pnpm').length, 2);
 });

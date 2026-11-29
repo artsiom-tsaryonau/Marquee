@@ -1283,11 +1283,33 @@ fn refresh_bundled_launcher(paths: &Paths, def: &EmulatorDef) -> Result<()> {
     }
 }
 
+/// The newest source whose launcher scripts have been written to this library.
+const LAUNCHERS_FROM: &str = "launchers.source_time";
+
+/// Whether a build from source of this age may rewrite installed launchers: an
+/// older program opening the library later must not put older scripts back.
+fn may_refresh_launchers(db: &Db, source_time: u64) -> Result<bool> {
+    let newest = db
+        .get_setting(LAUNCHERS_FROM)?
+        .and_then(|value| value.parse::<u64>().ok())
+        .unwrap_or(0);
+    if source_time < newest {
+        return Ok(false);
+    }
+    if source_time > newest {
+        db.set_setting(LAUNCHERS_FROM, &source_time.to_string())?;
+    }
+    Ok(true)
+}
+
 pub fn sync_runners(db: &Db, paths: &Paths) -> Result<()> {
+    let refresh = may_refresh_launchers(db, crate::build::source_time())?;
     for def in catalogue()? {
         adopt_existing(db, paths, &def)?;
         crate::source_builds::refresh_launcher(paths, &def.id)?;
-        refresh_bundled_launcher(paths, &def)?;
+        if refresh {
+            refresh_bundled_launcher(paths, &def)?;
+        }
         let Some(kind) = def.kind.as_deref() else {
             continue;
         };
@@ -1341,6 +1363,16 @@ pub fn sync_runners(db: &Db, paths: &Paths) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_older_build_does_not_put_older_launchers_back() {
+        let db = Db::open_in_memory().unwrap();
+        assert!(may_refresh_launchers(&db, 200).unwrap());
+        assert!(may_refresh_launchers(&db, 200).unwrap());
+        assert!(!may_refresh_launchers(&db, 100).unwrap());
+        assert!(may_refresh_launchers(&db, 300).unwrap());
+        assert!(!may_refresh_launchers(&db, 200).unwrap());
+    }
+
     #[test]
     fn an_installed_launcher_follows_the_running_build() {
         let temp = tempfile::tempdir().unwrap();

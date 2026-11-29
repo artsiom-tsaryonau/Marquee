@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # One way to start Marquee:
 #   scripts/run.sh desktop   production app, rebuilt when sources change; no Vite/web server
-#   scripts/run.sh build     build the production app without opening a window
-#   scripts/run.sh web       the web UI only, no window (builds the UI first)
+#   scripts/run.sh build     build the app, `marquee` and the manager, opening nothing
+#   scripts/run.sh web       the web UI only, no window; the same build as the app
 #   scripts/run.sh dev       web API + Vite with hot reload, at http://localhost:1420
 #   scripts/run.sh both      the app window, also served to a browser
 # Extra arguments go to the underlying command.
@@ -20,13 +20,16 @@ release_binary() {
     process.stdin.on("end", () => process.stdout.write(JSON.parse(input).target_directory + "/release/marquee-desktop"));
   ')
 }
+# One build for every surface: the app, `marquee` (which serves the web UI) and
+# the manager come from the same source, with the same UI in apps/desktop/dist.
 build_release() {
   (cd "$root/apps/desktop" && pnpm tauri build --no-bundle "$@")
+  (cd "$root" && cargo build --release --locked -p marquee-cli -p marquee-manager)
 }
 ensure_release() {
   binary="$(release_binary)"
   local rebuild=0 changed
-  if [[ ! -x "$binary" || ! -x "$(dirname "$binary")/marquee-manager" || ${MARQUEE_REBUILD:-0} == 1 ]]; then rebuild=1; fi
+  if [[ ! -x "$binary" || ! -x "$(dirname "$binary")/marquee-manager" || ! -x "$(dirname "$binary")/marquee" || ${MARQUEE_REBUILD:-0} == 1 ]]; then rebuild=1; fi
   if [[ $rebuild == 0 ]]; then
     # Directory mtimes also catch removed inputs; prune build outputs so merely
     # running Vite/pnpm does not invalidate the production executable.
@@ -48,9 +51,9 @@ case "$mode" in
     build_release "$@"
     ;;
   web)
-    (cd "$root" && cargo build --locked -p marquee-manager)
-    (cd "$root/apps/desktop" && pnpm build)
-    cd "$root" && exec cargo run -q -p marquee-cli -- run web "$@"
+    ensure_release
+    # The command's default UI folder is relative to the repository.
+    cd "$root" && exec "$(dirname "$binary")/marquee" run web "$@"
     ;;
   dev)
     (cd "$root" && cargo build --locked -p marquee-manager)

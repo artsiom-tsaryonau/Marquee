@@ -5,6 +5,9 @@ edition.workspace = true
 license.workspace = true
 description = "Library, scan, runner and session core for Marquee"
 
+[build-dependencies]
+sha2.workspace = true
+
 [dependencies]
 marquee-media.workspace = true
 marquee-manager.workspace = true

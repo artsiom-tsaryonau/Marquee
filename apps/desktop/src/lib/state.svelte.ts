@@ -35,6 +35,7 @@ function save(key: string, value: unknown) {
 }
 
 class AppState {
+  build = $state<import('./api/contracts').BuildInfo | null>(null);
   systems = $state<import('./api/contracts').SystemSummary[]>([]);
   transferLinkError = $state('');
   transferLinkBusy = $state(false);

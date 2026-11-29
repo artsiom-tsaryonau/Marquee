@@ -46,6 +46,7 @@ export function asError(err: unknown): AppError {
 /** The commands are identical on every surface; only the transport (`call`) differs. */
 export function commands(call: Call): Omit<LibraryApi, 'kind' | 'pickRoot' | 'subscribe' | 'whenReady' | 'webUrl' | 'openWeb' | 'pickExecutable' | 'pickArchives' | 'pickPs3Content' | 'pickConsoleContent' | 'pickPs3Firmware' | 'pickTorrent' | 'onArchiveDrop' | 'pickMusic' | 'pickMusicCover' | 'musicUrl' | 'mediaUrl' | 'pickMedia' | 'pickMediaDisc' | 'pickPortRom' | 'pickPackage'> {
   return {
+    buildInfo: () => call('build_info'),
     uiPreferences: () => call('ui_preferences'),
     setUiPreferences: (preferences) => call('set_ui_preferences', { preferences }),
     windowsStatus: () => call('windows_status'),

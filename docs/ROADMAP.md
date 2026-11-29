@@ -79,19 +79,16 @@ Steam first, then Epic, then GOG ([store milestones](#store-milestones-retained)
 Checked with hidden play checks, tests and builds. Finished items leave this list;
 their result goes to the registry or the owning guide.
 
-1. **Desktop and web from one build:** build identity, a stale-build warning, no
-   launcher downgrades and one build path
-   ([build skew](DESKTOP_RENDERING.md#build-skew-reviewed-2026-11-29)).
-2. **TMNT:** save, restart and load (its package is exported and verified).
-3. **Untested console games:** the newly added NES, SNES, Game Boy Color and
+1. **TMNT:** save, restart and load (its package is exported and verified).
+2. **Untested console games:** the newly added NES, SNES, Game Boy Color and
    other entries without a result.
-4. **Keyboard under a Russian layout** on the other emulators.
-5. **Windows games past the menus**, leaving sign-ins alone.
-6. **App during a command-line launch:** no library error while `marquee launch`
+3. **Keyboard under a Russian layout** on the other emulators.
+4. **Windows games past the menus**, leaving sign-ins alone.
+5. **App during a command-line launch:** no library error while `marquee launch`
    runs.
-7. **Archive intake:** an entry limit that takes a game the size of Demon's Souls
+6. **Archive intake:** an entry limit that takes a game the size of Demon's Souls
    (242,951 entries).
-8. **shadPS4 pipeline cache:** two launches per PS4 title before turning it on
+7. **shadPS4 pipeline cache:** two launches per PS4 title before turning it on
    ([shader caches](CONSOLE_PREPARATION.md#shader-caches-across-emulators-reviewed-2026-11-29)).
 
 ### Waits for the owner

@@ -179,6 +179,18 @@
   </section>
   {/if}
 
+  {#if app.build}
+  <section class="glass-panel" hidden={category !== 'devices'}>
+    <h2>Version</h2>
+    <div class="item">
+      <div>
+        <strong>{app.build.commit}</strong>
+        <span>Built from source last changed {new Date(app.build.source_time * 1000).toLocaleString()}. This is the program that owns the library, so a browser opened from it shows the same version.{app.build.outdated ? ' The source code has changed since: close Marquee and run scripts/run.sh desktop.' : ''}</span>
+      </div>
+    </div>
+  </section>
+  {/if}
+
 
   <section class="glass-panel" hidden={category !== 'appearance'}>
     <h2>Look and feel</h2>

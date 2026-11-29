@@ -2,6 +2,8 @@ pub mod api;
 pub mod app_lists;
 pub mod artwork;
 pub mod bios;
+pub mod build;
+mod build_inputs;
 pub mod catalog;
 pub mod compat;
 pub mod console;

@@ -40,7 +40,12 @@
   let booting = $state(new URLSearchParams(location.search).get('splash') !== '0');
   let now = $state(new Date());
   let stale = $state(false);
-  const checkStale = () => void uiIsStale().then((v) => (stale = v));
+  // The program behind this view can itself be older than its source code.
+  let outdated = $state(false);
+  const checkStale = () => {
+    void uiIsStale().then((v) => (stale = v));
+    void app.api.buildInfo?.().then((info) => { outdated = info.outdated; app.build = info; }).catch(() => {});
+  };
 
   const dur = $derived(app.motionReduced ? 0 : 260);
   $effect(() => { if (app.torrentsOn) return app.watchTransfers(); });
@@ -220,6 +225,10 @@
   <button class="stale glass-panel" onclick={() => location.reload()}>
     Marquee was rebuilt. Reload to match it
   </button>
+{:else if outdated}
+  <div class="stale glass-panel" role="status">
+    This Marquee is older than its source code. Close it, then run scripts/run.sh desktop
+  </div>
 {/if}
 
 {#if app.toast}
