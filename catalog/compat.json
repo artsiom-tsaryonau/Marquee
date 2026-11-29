@@ -242,9 +242,9 @@
     {
       "system": "ds",
       "key": "3787 - Pokemon - Edicion Platino (Spain)",
-      "status": "menus",
-      "checked": "2026-11-28",
-      "note": "New-game story."
+      "status": "gameplay",
+      "checked": "2026-11-29",
+      "note": "Walking in the bedroom. No fix; the earlier check stopped in the new-game story. A is X, Start is Enter; the Poke Ball and yes/no prompts need the touch screen (mouse)."
     },
     {
       "system": "saturn",
