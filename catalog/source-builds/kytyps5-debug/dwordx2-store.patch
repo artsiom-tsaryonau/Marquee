@@ -1,0 +1,173 @@
+diff --git a/src/graphics/shader/recompiler/backend/spirv/spirvEmitterMemory.cpp b/src/graphics/shader/recompiler/backend/spirv/spirvEmitterMemory.cpp
+index 9f3194ab..8b103f07 100644
+--- a/src/graphics/shader/recompiler/backend/spirv/spirvEmitterMemory.cpp
++++ b/src/graphics/shader/recompiler/backend/spirv/spirvEmitterMemory.cpp
+@@ -1221,15 +1221,58 @@ void StoreBuffer(ValueEmitContext& ctx, const IR::Inst& inst, uint32_t component
+ 				StoreFormattedPrepared(ctx, inst, selected, resource, info, composite, components);
+ 				return;
+ 			}
+-			for (uint32_t component = 0; component < components; component++) {
+-				auto data = composite;
+-				if (components != 1u) {
+-					data = state.builder.AllocateId();
+-					state.builder.AddFunction(spv::OpCompositeExtract, TypeU32(state), data, composite,
+-					                          component);
++			const auto store_words = [&]() {
++				for (uint32_t component = 0; component < components; component++) {
++					auto data = composite;
++					if (components != 1u) {
++						data = state.builder.AllocateId();
++						state.builder.AddFunction(spv::OpCompositeExtract, TypeU32(state), data,
++						                          composite, component);
++					}
++					StoreWordPrepared(ctx, inst, RebaseRawComponent(selected, component), resource,
++					                  data);
+ 				}
+-				StoreWordPrepared(ctx, inst, RebaseRawComponent(selected, component), resource, data);
++			};
++			// A coherent DWORDX2 is one 64-bit access: look-back scans publish {flag, value}.
++			if (!selected.IsCoherentBufferPairStore(inst.GetOpcode()) ||
++			    state.storage_buffers[3].variable == 0 || resource.object_pointer == 0u) {
++				store_words();
++				return;
+ 			}
++			const auto u32           = TypeU32(state);
++			const auto u64           = TypeU64(state);
++			const auto byte_address  = ByteAddress(ctx, inst, selected, resource.byte_offset);
++			const auto wide_resource = PrepareStorageBufferResourceAccess(
++			    state, selected, state.storage_buffers[3],
++			    resource.non_uniform ? resource.descriptor_index : 0u);
++			const auto index =
++			    Binary(state, spv::OpShiftRightLogical, u32, byte_address, ConstantU32(state, 3u));
++			const auto whole = Binary(
++			    state, spv::OpLogicalAnd, TypeBool(state),
++			    Binary(state, spv::OpIEqual, TypeBool(state),
++			           Binary(state, spv::OpBitwiseAnd, u32, byte_address, ConstantU32(state, 7u)),
++			           ConstantU32(state, 0u)),
++			    EmitMemoryElementInBounds(state, wide_resource, index));
++			EmitIfCondition(state, whole, [&]() {
++				std::array<uint32_t, 2> words {};
++				for (uint32_t c = 0; c < 2; c++) {
++					words[c] = state.builder.AllocateId();
++					state.builder.AddFunction(spv::OpCompositeExtract, u32, words[c], composite, c);
++				}
++				const auto value = Binary(
++				    state, spv::OpBitwiseOr, u64, Unary(state, spv::OpUConvert, u64, words[0]),
++				    Binary(state, spv::OpShiftLeftLogical, u64,
++				           Unary(state, spv::OpUConvert, u64, words[1]), ConstantU32(state, 32u)));
++				const auto pointer = EmitStorageBufferElementPointer(
++				    state, wide_resource, index, TypeStorageBufferElementPointer(state, 64));
++				state.builder.AddFunction(
++				    spv::OpAtomicStore, pointer, ConstantU32(state, spv::ScopeDevice),
++				    ConstantU32(state, spv::MemorySemanticsReleaseMask |
++				                           spv::MemorySemanticsUniformMemoryMask),
++				    value);
++			});
++			EmitIfCondition(state, Unary(state, spv::OpLogicalNot, TypeBool(state), whole),
++			                store_words);
+ 		});
+ 	});
+ }
+diff --git a/src/graphics/shader/recompiler/ir/ShaderIR.h b/src/graphics/shader/recompiler/ir/ShaderIR.h
+index 9d5a1088..0de64cf8 100644
+--- a/src/graphics/shader/recompiler/ir/ShaderIR.h
++++ b/src/graphics/shader/recompiler/ir/ShaderIR.h
+@@ -84,6 +84,11 @@ struct MemoryInfo {
+ 		       !typed && !formatted && data_bits == 32u;
+ 	}
+ 
++	[[nodiscard]] bool IsCoherentBufferPairStore(ValueOpcode opcode) const {
++		return kind == ResourceKind::Buffer && opcode == ValueOpcode::StoreBufferU32x2 &&
++		       coherent && !typed && !formatted && data_bits == 32u;
++	}
++
+ 	[[nodiscard]] bool SupportsIndirectBufferLoad(ValueOpcode opcode) const {
+ 		if (data_bits == 8u) return !formatted && opcode == ValueOpcode::LoadBufferU8;
+ 		if (data_bits == 16u) return !formatted && opcode == ValueOpcode::LoadBufferU16;
+diff --git a/src/graphics/shader/recompiler/ir/passes/ShaderInfoCollection.cpp b/src/graphics/shader/recompiler/ir/passes/ShaderInfoCollection.cpp
+index 380e2dff..f59e7c2e 100644
+--- a/src/graphics/shader/recompiler/ir/passes/ShaderInfoCollection.cpp
++++ b/src/graphics/shader/recompiler/ir/passes/ShaderInfoCollection.cpp
+@@ -336,7 +336,8 @@ void Visit(Program& program, ShaderStageInputInfo input_info, InputUsage& inputs
+ 			}
+ 			if (kind == ResourceKind::Buffer) {
+ 				info.coherent_buffers |= memory.coherent;
+-				info.buffer_int64_atomics |= memory.IsCoherentBufferPairLoad(op);
++				info.buffer_int64_atomics |=
++				    memory.IsCoherentBufferPairLoad(op) || memory.IsCoherentBufferPairStore(op);
+ 				if (memory.resource >= info.buffers.size()) {
+ 					return Fail("buffer operation has invalid resource metadata");
+ 				}
+diff --git a/tests/ShaderRecompilerComputeTests.cpp b/tests/ShaderRecompilerComputeTests.cpp
+index 583a4941..31061f82 100644
+--- a/tests/ShaderRecompilerComputeTests.cpp
++++ b/tests/ShaderRecompilerComputeTests.cpp
+@@ -42621,6 +42621,50 @@ TestCase BufferAtomicAndX2GlcAndExec() {
+   return test;
+ }
+ 
++// A glc BUFFER_LOAD_DWORDX2 poll must read the {flag, value} pair as one access.
++TestCase BufferLoadDwordx2GlcReadsSwapX2Whole() {
++  using O = ShaderOpcode;
++  TestCase test;
++  test.name = "BufferLoadDwordx2GlcReadsSwapX2Whole";
++  auto &code = test.code;
++  AppendVMovU32(&code, 20, 0);
++  AppendVMovLiteral(&code, 2, 0x00000002u);
++  AppendVMovLiteral(&code, 3, 0x12345678u);
++  AppendBufferStoreOpcode(&code, 0x50, 2, 20);
++  AppendBufferLoadOpcode(&code, 0x0d, 4, 20, true);
++  AppendStoreVgpr(&code, 4, 2);
++  AppendStoreVgpr(&code, 5, 3);
++  AppendEnd(&code);
++  test.initial = {0x00000001u, 0x0000abcdu, 0, 0};
++  test.expected = {0x00000002u, 0x12345678u, 0x00000002u, 0x12345678u};
++  test.opcodes = {O::V_MOV_B32, O::BUFFER_ATOMIC_SWAP_X2, O::BUFFER_LOAD_DWORDX2,
++                  O::BUFFER_STORE_DWORD, O::S_ENDPGM};
++  test.required_spirv = {"OpAtomicLoad %ulong", "OpAtomicExchange %ulong"};
++  return test;
++}
++
++// RE3 publishes its {flag, value} pair with a glc BUFFER_STORE_DWORDX2, no 64-bit atomic.
++TestCase BufferStoreDwordx2GlcWritesPairWhole() {
++  using O = ShaderOpcode;
++  TestCase test;
++  test.name = "BufferStoreDwordx2GlcWritesPairWhole";
++  auto &code = test.code;
++  AppendVMovU32(&code, 20, 0);
++  AppendVMovLiteral(&code, 2, 0x00000002u);
++  AppendVMovLiteral(&code, 3, 0x12345678u);
++  AppendBufferStoreOpcode(&code, 0x1d, 2, 20, true);
++  AppendBufferLoadOpcode(&code, 0x0d, 4, 20, true);
++  AppendStoreVgpr(&code, 4, 2);
++  AppendStoreVgpr(&code, 5, 3);
++  AppendEnd(&code);
++  test.initial = {0x00000001u, 0x0000abcdu, 0, 0};
++  test.expected = {0x00000002u, 0x12345678u, 0x00000002u, 0x12345678u};
++  test.opcodes = {O::V_MOV_B32, O::BUFFER_STORE_DWORDX2, O::BUFFER_LOAD_DWORDX2,
++                  O::BUFFER_STORE_DWORD, O::S_ENDPGM};
++  test.required_spirv = {"OpAtomicStore", "OpAtomicLoad %ulong"};
++  return test;
++}
++
+ TestCase BufferAtomicAddX2GlcAndExec() {
+   using O = ShaderOpcode;
+   TestCase test;
+@@ -50784,6 +50828,8 @@ std::vector<TestCase> MakeCases() {
+     }
+   }
+   AddCase(BufferAtomicAndX2GlcAndExec);
++  AddCase(BufferLoadDwordx2GlcReadsSwapX2Whole);
++  AddCase(BufferStoreDwordx2GlcWritesPairWhole);
+   AddCase(BufferAtomicAddX2GlcAndExec);
+   AddCase(BufferAtomicUMinX2GlcAndExec);
+   AddCase(ImageAtomicSignedMinMax<false>);
+@@ -58249,6 +58295,8 @@ int main(int argc, char **argv) {
+     }
+     RunCase(&vulkan, DsAtomicReturn64());
+     RunCase(&vulkan, BufferAtomicAndX2GlcAndExec());
++    RunCase(&vulkan, BufferLoadDwordx2GlcReadsSwapX2Whole());
++    RunCase(&vulkan, BufferStoreDwordx2GlcWritesPairWhole());
+     RunCase(&vulkan, BufferAtomicAddX2GlcAndExec());
+     RunCase(&vulkan, BufferAtomicUMinX2GlcAndExec());
+     RunCase(&vulkan, ImageAtomicSignedMinMax<false>());

@@ -38,3 +38,16 @@ swap with the build in `~/.cache/marquee-builds/kytyps5-official` (set
 `DEBUG_ENV` for switches). `off` also removes `options.env`. What has been learned
 about the PRAGMATA hang, and what to try next, is in
 [console preparation](../../../docs/CONSOLE_PREPARATION.md#pragmata-loading-hang-open-investigation-2026-11-30).
+
+Two further patches (GPL-2.0), from the
+[RE Engine pull request audit](../../../docs/CONSOLE_PREPARATION.md#re-engine-pull-request-audit-2026-11-30);
+both builds compile and neither has been run:
+
+- `dwordx2-store.patch`: on `61db2f8`, upstream pull request commit
+  `9abcd7d8d6` ported by hand.
+- `re-engine-linux.patch`: on that pull request's head `989c5dcf2e`, so that it
+  builds on Linux.
+
+For a build with networking off, copy `_deps/*-src`, `_deps/noto-sans` and the
+unpacked FFmpeg package from an earlier build, and set
+`-DFETCHCONTENT_FULLY_DISCONNECTED=ON -DFFMPEG_PREBUILT_DIR=<package>`.

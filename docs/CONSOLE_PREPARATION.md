@@ -474,7 +474,7 @@ unbacked pages (forced to all ones).
 | Reference | What it says | Relation to this hang |
 | --- | --- | --- |
 | [PR 1495, RE Engine bringup](https://github.com/KytyPS5/KytyPS5/pull/1495) | Open, conflicts with `main`; 138 commits ahead of its base and 609 behind `main`; head `989c5dcf2e`. Names PRAGMATA as a target; its games not called fully playable are said to "get in game and run stably". PRAGMATA is not in its re-test list after rebasing. Windows build verified; Linux not mentioned | The first thing to try |
-| [`9abcd7d8d6`](https://github.com/shadowbeat070/KytyPS5/commit/9abcd7d8d6) in it | A `glc` DWORDX2 store must be one 64-bit write: split writes tore a published {flag, value} pair and RE3 hung the card at boot | `61db2f8` has the one-piece load but not the store. Neither stuck shader uses the one-piece load (no `OpAtomicLoad`), so check their guest code for such stores before expecting much. Does not apply without rework |
+| [`9abcd7d8d6`](https://github.com/shadowbeat070/KytyPS5/commit/9abcd7d8d6) in it | A `glc` DWORDX2 store must be one 64-bit write: split writes tore a published {flag, value} pair and RE3 hung the card at boot | `61db2f8` has the one-piece load but not the store. Neither stuck shader uses the one-piece load (no `OpAtomicLoad`), so check their guest code for such stores before expecting much. Ported and built ([below](#re-engine-pull-request-audit-2026-11-30)), not run |
 | [`5f1bf28551`](https://github.com/shadowbeat070/KytyPS5/commit/5f1bf28551) | Leaves compute loops after an unbacked-page read, except possible work queues; leaving a queue early strands idle groups | Explains why a guard can cause new trouble. Does not apply without rework |
 | [`cf6e2e45c6`](https://github.com/shadowbeat070/KytyPS5/commit/cf6e2e45c6), [`d20d3cfb45`](https://github.com/shadowbeat070/KytyPS5/commit/d20d3cfb45) | An optional per-loop budget; whole guest mappings faulted in behind a missed pointer read | The first is the same workaround as ours; the second is untested here |
 | [Issue 1072, Wukong](https://github.com/KytyPS5/KytyPS5/issues/1072) | Persistent-culling shaders never leave their loops. Suspects: queue counters or empty-slot markers not reset in order, how an atomic's returned value reaches the other lanes, progress between groups | Similar shape (shared queue, atomic claims). Same cause not shown |
@@ -488,10 +488,11 @@ share this cause. Guilty Gear and TMNT reached gameplay on the same build.
 **Next steps, cheapest first.** Each hang resets the graphics channel, so run
 them when the PC is free.
 
-1. Build PR 1495's head on Linux (symbols, same container) and run PRAGMATA with
-   no guard. It is unreviewed third-party code: build in the container, run only
-   in Marquee's sandbox, and use a copy of the PRAGMATA cache and saves. If it
-   gets past loading, bisect toward the commits above.
+1. Run PRAGMATA with no guard on the two local builds
+   ([audit](#re-engine-pull-request-audit-2026-11-30)): first official plus the
+   64-bit store fix, then the whole PR. The PR is unreviewed third-party code:
+   run it only in Marquee's sandbox, with a copy of the PRAGMATA cache and saves.
+   If only the whole PR gets past loading, bisect toward the commits above.
 2. Disassemble the guest code of both shaders (saved locally) and look for `glc`
    `buffer_store_dwordx2`, then the exit conditions of the cut loops: which
    counter or slot each one waits on.
@@ -529,6 +530,50 @@ for personal paths first (the hang log checked here had none). Facts for the
 report: the build, GPU, `Xid 109`, the two shader hashes, the ruled-out causes
 and what the loop guard showed. For PR 1495's author, a comment there is the
 shortest route.
+
+### RE Engine pull request audit (2026-11-30)
+
+[PR 1495](https://github.com/KytyPS5/KytyPS5/pull/1495), head `989c5dcf2e`, base
+`6aaa533296`, against official `61db2f8`. Read and built; **nothing was run**.
+
+| Measure | Result |
+| --- | --- |
+| Size | 138 commits, about 48,500 added lines in 190 files; 609 official commits since its base |
+| Merging it into `61db2f8` | Conflicts (about 100 files reported) |
+| Each commit cherry-picked alone | 13 merge without a text conflict, 125 conflict (some only because they build on earlier ones) |
+| Already official | No commit subject appears in `main`; whether `main` fixed the same things another way was not checked per change |
+| Safety | A pattern search of added non-test lines found no network or process-launch calls; the build script adds shader compilation and tests; no new libraries. Not a security review |
+| Linux build, whole PR | Builds with a [two-line fix](../catalog/source-builds/kytyps5-debug/re-engine-linux.patch): a missing `<mutex>` include and two library names |
+| Linux build, official + `9abcd7d8d6` | Git merged it without conflict but the result **did not compile** (three lines of the old loop left behind). Builds with the [ported patch](../catalog/source-builds/kytyps5-debug/dwordx2-store.patch) |
+
+So "merges cleanly" means only that the text does; of the 13, only
+`9abcd7d8d6` was compiled.
+
+**What this PC could gain** (from commit messages; none measured here)
+
+| Group | Changes | For whom | How to get it |
+| --- | --- | --- | --- |
+| The PRAGMATA hang | The whole PR names the game; `9abcd7d8`, `5f1bf285`, `d20d3cfb`, `cf6e2e45` (`KYTY_CS_LOOP_BUDGET`) | PRAGMATA, perhaps other RE Engine games | The two local builds |
+| Small, merge alone | `c05b5d3b` ATRAC9 S32 output at full scale; `267b7fc6` null buffer zeroed; `16d8d312` float stores to 10/11-bit buffers; `86805f37` mesh shader clip/cull/viewport; `b37f735e` an operand modifier check; `14f74204` `--render-width` / `--render-height` | Any title that hits that fault. The render size might raise frame rates if a game honours it (untested) | Port one when a symptom matches |
+| Stutter and speed | `5c2b4a67` pipeline libraries, `33c62a7e` simpler SPIR-V (Onimusha's worst driver stall of up to 15 s halved), `b975d26a` structurizer cache, `f22433bd` fewer barriers, `64bf0fa3` merged submits, several memo caches | Possibly every PS5 title | Conflict: in practice only with the whole PR |
+| Sound and saves | `3ec3f8ea`, `8356c7af` audio pacing (crackle in RE9 and Until Dawn); ambisonic and surround folding; `a352eeab`, `86078984` save search and picking (RE7, RE4) | Those games and others using the same calls | Conflict: whole PR |
+| Stability | Skips an unusable shader or an oversized dispatch instead of stopping; fatal errors force an exit; `umtx` | General | Conflict: whole PR |
+
+**Not covered by this:** Demon's Souls runs on another fork, so none of this
+reaches it without porting. TEKKEN 8 and the PS4 Gran Turismo Sport are not
+targets.
+
+**Recommendation.** Do not move the general runner to the PR: it lacks 609 newer
+official commits, is unmerged, and its author reports testing on Windows (build)
+with Intel and NVIDIA hardware. If it gets PRAGMATA past loading, add it as a
+runner limited to `PPSA02530` (as Demon's Souls has its own), and keep the
+official build for the rest. Watch for upstream merging it in parts.
+
+**Local builds** (symbols, built in the container with networking off, from
+copies of the official build's downloaded libraries), under
+`~/.cache/marquee-builds/kytyps5-audit/`:
+`fix2/_Build/offline/kyty_emulator` (official + ported store fix) and
+`pr/_Build/offline/kyty_emulator` (PR + Linux fix).
 
 ## Demon's Souls (PS5): KytyPS5 fork (2026-11-29)
 

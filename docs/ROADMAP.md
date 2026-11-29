@@ -62,8 +62,8 @@ for a while, not completed, and play checks do not judge sound by themselves.
 - **PRAGMATA (PS5)** hangs in loading from Play: large work-queue loops in
   compute shaders never finish (`Xid 109`). With a debug-only loop guard one
   hidden check reached the first corridor and walked (about 10 fps, black
-  patches). The cause is not known. Next: try upstream's RE Engine pull request,
-  then read the stuck loops' guest code and queue state. Optional meanwhile (not
+  patches). The cause is not known. Next: run it on the two audit builds (the RE Engine
+  pull request, and official plus one of its fixes; both compile), then read the stuck loops' guest code and queue state. Optional meanwhile (not
   decided): a title runner with the guard so that Play works
   ([investigation](CONSOLE_PREPARATION.md#pragmata-loading-hang-open-investigation-2026-11-30)).
 - **Xbox 360:** the only entry still stopping before gameplay is the Dreamcast

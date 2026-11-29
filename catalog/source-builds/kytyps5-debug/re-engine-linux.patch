@@ -1,0 +1,21 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -355,7 +355,7 @@
+ 	set_source_files_properties(${kyty_emulator_src} PROPERTIES COMPILE_FLAGS "-Wno-pragma-pack -Wno-deprecated-declarations -D_TIMESPEC_DEFINED")
+ endif()
+ 
+-set(kyty_emulator_link_libraries common Vulkan::Headers spirv-tools-opt spirv-tools SDL3::SDL3-static imgui xxhash FFmpeg::ffmpeg fmt::fmt nlohmann_json::nlohmann_json LibAtrac9 kyty_git_version Zydis::Zydis xbyak::xbyak opus OpenXR::openxr_loader)
++set(kyty_emulator_link_libraries common Vulkan::Headers SPIRV-Tools-opt SPIRV-Tools-static SDL3::SDL3-static imgui xxhash FFmpeg::ffmpeg fmt::fmt nlohmann_json::nlohmann_json LibAtrac9 kyty_git_version Zydis::Zydis xbyak::xbyak opus OpenXR::openxr_loader)
+ 
+ # Linux system libraries.
+ if(LINUX)
+--- a/src/libs/libKernel.cpp
++++ b/src/libs/libKernel.cpp
+@@ -23,6 +23,7 @@
+ #include "loader/runtimeLinker.h"
+ #include "loader/symbolDatabase.h"
+ 
++#include <mutex>
+ #include <algorithm>
+ #include <array>
+ #include <atomic>
