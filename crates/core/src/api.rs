@@ -56,6 +56,12 @@ pub fn dispatch(core: &Arc<Core>, cmd: &str, args: Value) -> Result<Value> {
             }
             out(core.delete_save_snapshot(&text(&args, "scope")?, &text(&args, "id")?)?)
         }
+        "package_job_status" => Ok(core.package_job_status()),
+        "package_job_start" => out(core.package_job_start(
+            &text(&args, "action")?,
+            &text(&args, "source")?,
+            maybe(&args, "target").as_deref(),
+        )?),
         "storage_move_status" => core.storage_move_status(),
         "storage_move_review" => out(core.storage_move_start("review", &text(&args, "parent")?)?),
         "storage_move_apply" => {

@@ -30,6 +30,7 @@ pub mod music;
 mod music_discovery;
 mod music_metadata;
 pub mod neogeo;
+mod package_jobs;
 pub mod packages;
 pub mod paths;
 pub mod port_sessions;
@@ -93,6 +94,7 @@ pub struct Core {
     pub streaming_controls: Arc<streaming::controls::Manager>,
     pub(crate) storage: Mutex<storage::ScanState>,
     pub(crate) storage_moves: Mutex<storage_moves::MoveState>,
+    pub(crate) package_job: Mutex<package_jobs::PackageJob>,
     pub(crate) transfers: transfer::Transfers,
     pub(crate) preparation: marquee_manager::Client,
 }
@@ -116,6 +118,7 @@ impl Core {
         let core = Self {
             storage: Mutex::new(storage::ScanState::default()),
             storage_moves: Mutex::new(storage_moves::MoveState::default()),
+            package_job: Mutex::new(package_jobs::PackageJob::default()),
             source_builds: source_builds::Manager::default(),
             headless: Mutex::new(streaming::headless::State::default()),
             headless_gate: Mutex::new(()),

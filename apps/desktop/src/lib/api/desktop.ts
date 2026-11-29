@@ -36,6 +36,10 @@ export const desktopApi: LibraryApi = {
     const selected = await open({ directory: false, multiple: true, title: 'Add soundtrack audio', filters: [{ name: 'Audio files', extensions: ['mp3', 'flac', 'ogg', 'wav'] }] });
     return typeof selected === 'string' ? [selected] : selected ?? [];
   },
+  async pickPackage() {
+    const selected = await open({ directory: false, multiple: false, title: 'Choose a game package', filters: [{ name: 'Marquee game package', extensions: ['marquee'] }] });
+    return typeof selected === 'string' ? selected : null;
+  },
   async pickTorrent() {
     const selected = await open({ directory:false, multiple:false, title:'Review torrent download', filters:[{name:'BitTorrent metadata',extensions:['torrent']}] });
     return typeof selected === 'string' ? selected : null;

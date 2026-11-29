@@ -33,13 +33,17 @@ for a while, not completed, and play checks do not judge sound by themselves.
   shadPS4. The [audio-patched build](../catalog/source-builds/shadps4/README.md)
   (`shadps4-ngs2`) produces sound but has not passed the wake-up prompt through
   Marquee, so the owner's library uses the released one for this game.
-- **Stops before gameplay:** every `menus` and `boots` entry in the registry,
-  and Need for Speed past its intro.
-- **Not checked:** Metal Gear Solid disc 2.
-- **Xbox 360 Arcade:** the SEGA Bass Fishing package and the Dreamcast Collection
-  disc menu ignore input. A patched Xenia showed Start and A reaching Bass Fishing
-  through `XamInputGetState`, so input is delivered; the cause is unknown.
-  Packages run as trials under Xenia's default licence setting. Packages with
+- **Not checked:** Metal Gear Solid disc 2. Marquee lists it as a separate game
+  and has no disc swap (`.m3u` sets are not supported).
+- **Xbox 360 Arcade, the only games still stopping before gameplay:** the SEGA
+  Bass Fishing package and the Dreamcast Collection disc menu ignore input. The
+  cause is not input delivery: on 2026-11-29 a logging Xenia build showed the
+  collection menu receiving A and Start from `XamInputGetState` with no Xenia
+  dialog open (an earlier test showed the same for Bass Fishing). Neither called
+  `XamInputGetKeystrokeEx`, and patching that path changed nothing, so no patch
+  was kept. Untested lead: these packages run as trials under Xenia's default
+  `license_mask = 0`; changing it unlocks full versions, so it is the owner's
+  call. The collection's four games are separate library entries. Packages with
   separate data files are not supported.
 - **Owner checks:** Stop on a frozen game (STOP1), a DriveClub race through
   Install and Play (DC1), Shipwright's first launch (PATCH3), The Order's sound,
@@ -47,9 +51,9 @@ for a while, not completed, and play checks do not judge sound by themselves.
 - **Setup still done by hand:** PSN `.pkg` conversion (PSP1), Switch update/DLC
   filing (NSW1), PS4 preparation (PS4-2), Wii U archives (WIIU1), Vita dump or
   `.pkg` installs (VITA1).
-- **Game packages:** CLI export, verify and import work
-  ([packages](PORTABLE_PACKAGES.md)). Open: desktop controls, and launching an
-  imported game in a second library (MP2).
+- **Game packages:** export and import work from the CLI and the app
+  ([packages](PORTABLE_PACKAGES.md)). Open: launching an imported game in a second
+  library (MP2), job progress and cancel.
 
 ### 2. Windows games through Wine/Proton
 
@@ -101,7 +105,7 @@ Steam first, then Epic, then GOG ([store milestones](#store-milestones-retained)
 | Windows and Ren'Py | Marquee-run through umu/Proton with automatic discovery in download folders; most imported games are untested; no general installer |
 | Native ports | Managed recipes and durable installs; Shipwright accepted live; game-data setup is incomplete for several ports |
 | Archive preparation and transfers | Durable reviewed jobs and receipts; local-network torrent transfers only; browser-job bridge with live-provider and packaged delivery open |
-| Game packages | `.marquee` export, verify and import from the CLI; no desktop controls |
+| Game packages | `.marquee` export and import from the CLI and the app; bulk export and verify are CLI only |
 | Stores | Read-only installed Steam detection; no persistent Steam library or launch; no Epic/GOG |
 | Streaming | Native Wolf host and reference viewer; Library Stream for BlastEm and Xenia |
 | Legacy bridges | Opt-in read-only Lutris cache bridge and external shortcuts; not store integration |

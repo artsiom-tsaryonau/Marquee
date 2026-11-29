@@ -122,7 +122,7 @@ If UL1 lands before ST3c, swap the numbers here in the same change set.
 | E1 | Epic through Legendary | Stores | XL | C1, FD9 | Open |
 | G1 | GOG through gogdl | Stores | XL | C1, FD9 | Open |
 | MP0 | Portable package manifest and fixture | Collection | S | — | Done 2026-11-25 |
-| MP1 | Local export and import | Collection | L | MP0 | CLI done 2026-11-28; desktop controls open |
+| MP1 | Local export and import | Collection | L | MP0 | CLI done 2026-11-28; app export and import 2026-11-29. Open: progress, cancel, restart recovery |
 | MP2 | Cross-instance acceptance | Collection | M | MP1 | Open |
 | MP3 | Private transfer | Collection | L | MP2 | Open |
 | SL1 | Reviewed source cleanup candidates | Collection | M | — | Open |

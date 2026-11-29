@@ -26,8 +26,8 @@ browser UI share one Rust core and library.
   own adapters and acceptance. Streamed saves are separate from local profiles.
 
 Steam has read-only inventory and launches through its official client. Direct
-Epic/GOG installation, desktop controls for game packages (the CLI exports and
-imports them) and library-wide streaming remain unfinished. PS4 compatibility is
+Epic/GOG installation, game package transfer between PCs (export and import work)
+and library-wide streaming remain unfinished. PS4 compatibility is
 per title ([play results](catalog/compat.json)); PS5 games do not play. See the [roadmap](docs/ROADMAP.md) and [documentation index](docs/README.md).
 
 ## What Marquee adds on top of the emulators

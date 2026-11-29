@@ -1039,7 +1039,7 @@ impl Core {
             }
             // The windows library folder holds game entries, not games.
             let folder = into.ok_or_else(|| {
-                invalid("choose the folder to put this Windows game in with --into")
+                invalid("choose a destination folder for this Windows game (--into)")
             })?;
             let mut report =
                 self.with_db(|db| import_into(db, &self.paths, package, &folder, dry_run))?;
@@ -1071,7 +1071,7 @@ impl Core {
             many => {
                 let paths: Vec<_> = many.iter().map(|r| r.path.display().to_string()).collect();
                 return Err(invalid(format!(
-                    "several {system} library folders; choose one with --into: {}",
+                    "several {system} library folders; choose one as the destination (--into): {}",
                     paths.join(", ")
                 )));
             }

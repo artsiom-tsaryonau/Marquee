@@ -44,8 +44,10 @@ export function asError(err: unknown): AppError {
 }
 
 /** The commands are identical on every surface; only the transport (`call`) differs. */
-export function commands(call: Call): Omit<LibraryApi, 'kind' | 'pickRoot' | 'subscribe' | 'whenReady' | 'webUrl' | 'pickExecutable' | 'pickArchives' | 'pickPs3Content' | 'pickConsoleContent' | 'pickPs3Firmware' | 'pickTorrent' | 'onArchiveDrop' | 'pickMusic' | 'pickMusicCover' | 'musicUrl' | 'mediaUrl' | 'pickMedia' | 'pickMediaDisc' | 'pickPortRom'> {
+export function commands(call: Call): Omit<LibraryApi, 'kind' | 'pickRoot' | 'subscribe' | 'whenReady' | 'webUrl' | 'pickExecutable' | 'pickArchives' | 'pickPs3Content' | 'pickConsoleContent' | 'pickPs3Firmware' | 'pickTorrent' | 'onArchiveDrop' | 'pickMusic' | 'pickMusicCover' | 'musicUrl' | 'mediaUrl' | 'pickMedia' | 'pickMediaDisc' | 'pickPortRom' | 'pickPackage'> {
   return {
+    packageJobStatus: () => call('package_job_status'),
+    packageJobStart: (action, source, target) => call('package_job_start', { action, source, target: target ?? null }),
     storageMoveStatus: () => call('storage_move_status'),
     storageMoveReview: (parent) => call('storage_move_review', { parent }),
     storageMoveApply: (id) => call('storage_move_apply', { id, confirmed: true }),

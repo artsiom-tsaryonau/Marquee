@@ -1,5 +1,6 @@
 <script lang="ts">
   import { fly } from 'svelte/transition';
+  import GamePackages from '../components/GamePackages.svelte';
   import { tick } from 'svelte';
   import { gameDetailTabs, nextGameDetailTab, type GameDetailTab } from '../gameDetails';
   import { libraryView } from '../libraryView.svelte';
@@ -262,6 +263,7 @@
         <button class="btn glass" data-nav onclick={() => app.openPortFolder(port)}><Icon name="folder" /> Folder</button>
       {/if}
       </div>{/if}
+      {#if offline && g.source === 'rom' && g.platform !== 'renpy'}{#key g.id}<div class="side-actions"><GamePackages editionId={g.id} /></div>{/key}{/if}
       <section class="identity"><h4>Identification</h4><dl>
         {#if g.serial}<dt>Serial</dt><dd>{g.serial}</dd>{/if}
         <dt>Metadata</dt><dd>{g.source === 'catalogue' ? 'Catalogue entry' : g.metadata ? g.metadataMatch === 'sha1' ? 'Exact SHA-1 link' : 'Manually linked' : 'No catalogue link'}</dd>

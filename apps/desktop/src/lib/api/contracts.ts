@@ -495,7 +495,15 @@ export type FactField = 'year'|'genre'|'developer'|'publisher'|'players'|'descri
 export interface MetadataCandidate {id:number;title:string;system?:string|null;facts?:Partial<GameInfo>|null;release_date?:string|null;country?:string|null;region?:string|null;country_id?:number|null;region_id?:number|null;}
 export interface MetadataReview {token:string;provider:string;candidates:MetadataCandidate[];current?:GameInfo|null;}
 export interface MetadataFactChange {id:string;}
+export interface PackageExported { package:string; files:number; bytes:number; shared_bytes:number; }
+export interface PackageImportReport { title:string; platform:string; files:number; bytes:number; creates:string[]; warnings:string[]; imported:boolean; }
+export type PackageAction = 'export'|'inspect'|'import';
+export interface PackageJobStatus { running:boolean; action:PackageAction|null; subject:string|null; error:{code:string;message:string}|null; result:PackageExported|PackageImportReport|null; }
 export interface LibraryApi {
+  packageJobStatus(): Promise<PackageJobStatus>;
+  packageJobStart(action: PackageAction, source: string, target?: string): Promise<void>;
+  /** Pick one `.marquee` game package. */
+  pickPackage(): Promise<string | null>;
   storageMoveStatus(): Promise<StorageMoveStatus>;
   storageMoveReview(parent: string): Promise<void>;
   storageMoveApply(id: string): Promise<void>;

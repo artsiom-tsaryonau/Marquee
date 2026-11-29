@@ -22,7 +22,7 @@ ready games must remain launchable without the manager.
 | [Connector priorities](MEDIA_CONNECTOR_PRIORITIES.md) | Provider scope and source-specific constraints |
 | [Expansion catalogue](EXPANSION_CATALOGUE.md) | Future platform/port/collection ideas; not implemented capability or a competing work order |
 | [Quiver integration](QUIVER_INTEGRATION.md) | Pinned schema/license review and implemented local app-list discovery; Q2 native recipes next |
-| [Portable packages](PORTABLE_PACKAGES.md) | `.marquee` game packages: CLI export, verify and import work; desktop controls and transfer are open |
+| [Portable packages](PORTABLE_PACKAGES.md) | `.marquee` game packages: CLI and app export/import; network transfer is open |
 | [Hardening plan](HARDENING_PLAN.md) | Agent-executable security, trust-boundary and maintenance items with verified baseline, decisions and tracker; does not reorder the roadmap |
 | [Feature plan](FEATURE_PLAN.md) | Agent-executable slicing of ports, consoles, streaming, stores, collection and new features, with anchors, decisions, schema allocation and tracker; links to owning guides and does not reorder the roadmap |
 

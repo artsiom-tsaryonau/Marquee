@@ -1,8 +1,8 @@
 # Portable Marquee installations
 
-Updated 2026-11-28. **Game packages work** (MP1, CLI only): export, verify and
-import of `.marquee` files. Runtime (emulator) packages, a desktop UI and network transfer
-are not built. See [Using game packages](#using-game-packages).
+Updated 2026-11-29. **Game packages work** (MP1): export, verify and import of
+`.marquee` files from the CLI, and export, check and import in the app. Runtime
+(emulator) packages and network transfer are not built. See [Using game packages](#using-game-packages).
 
 A prepared game can be reusable across Marquee instances without converting it
 into a native executable. For PS3, retain the verified disc ISO that RPCS3 already
@@ -43,6 +43,15 @@ removed. Torrent seeding still depends on the exact original torrent payload,
 not the prepared installation; package exports cannot replace that dependency.
 
 ## Using game packages
+
+In the app (desktop or browser): **Export package** on a game's page writes it to
+a folder you choose. **Settings → Storage → Game packages** reads a package,
+shows where it would go, then imports it; choose a destination folder when there
+are several for the system, and for Windows games. One package job runs at a
+time and keeps running if you leave the page (`crates/core/src/package_jobs.rs`).
+It has no progress bar or cancel. `verify`, `export-all` and `covers` are CLI only.
+An export and import between two test libraries passed in headless Chrome on
+2026-11-29 (synthetic file, byte-identical; MP2's launch is still open).
 
     marquee package export <edition-id> --out <folder>
     marquee package export-all --out <folder> [--system <id>]...
@@ -122,7 +131,7 @@ offline second PC; no emulator has been modified so far.
 1. **MP0 — Manifest/receipt contract.** *(Done; schema 2 dropped the required receipt.)* Specify a versioned JSON schema and create
    a small synthetic fixture. Keep local instance IDs out of portable identity;
    define input/output artifact references and runtime requirements.
-2. **MP1 — Reviewed local export/import.** *(Done from the CLI. Not yet: manager jobs, receipts, save conflict review, restart recovery: an interrupted import can leave a hidden `.marquee-import-*` folder to delete.)* Begin with a small already supported
+2. **MP1 — Reviewed local export/import.** *(Done in the CLI and app. Not yet: manager jobs, receipts, save conflict review, restart recovery: an interrupted import can leave a hidden `.marquee-import-*` folder to delete.)* Begin with a small already supported
    emulator game. Preview contents, space, dependencies and save conflicts. Use
    manager jobs, bounded extraction, no-replace publication, immutable receipts,
    idempotent registration and failure/restart recovery. Verify paths, hashes,

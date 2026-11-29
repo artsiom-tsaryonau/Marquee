@@ -6,6 +6,7 @@
   import { bytes } from '../format';
   import Icon from './Icon.svelte';
   import StorageMove from './StorageMove.svelte';
+  import GamePackages from './GamePackages.svelte';
 
   const groups = [
     ['library', 'Games and library'], ['sources', 'Originals and acquisition'],
@@ -119,6 +120,7 @@
           {#if snapshot.bios_inbox}<button class="btn glass small" data-nav disabled={busy || loading || snapshot.scanning} onclick={() => folder('bios_inbox', true)}>Reset</button>{/if}</div>
       </div>
     </section>
+    <GamePackages />
     <StorageMove onchange={() => void refresh()} />
     <section class="glass-panel destinations" aria-label="Save snapshots">
       <div class="destination">
