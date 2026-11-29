@@ -46,10 +46,12 @@ for a while, not completed, and play checks do not judge sound by themselves.
   runner in a hidden check. Open: saves across a restart, sound heard.
 - **Guilty Gear -Strive- (PS5)** reached the tutorial fight on `kytyps5` in a
   hidden check. Open: a Versus or Arcade match, saves, stutter, sound heard.
-- **PRAGMATA (PS5)** hangs in loading: two compute shaders with large
-  work-queue loops never finish (`Xid 109`). Coherence and unbacked-page zeros
-  are ruled out. Open: a loop guard with a report, the 64-lane emulation, the
-  queue's starting counters
+- **PRAGMATA (PS5)** hangs in loading from Play: large work-queue loops in
+  compute shaders never finish (`Xid 109`). With a debug-only loop guard one
+  hidden check reached the first corridor and walked (about 10 fps, black
+  patches). Open: why the loops do not end (64-lane emulation, the queue's
+  starting counters); until then, a title runner built from the guarded source
+  so that Play works
   ([diagnosis](CONSOLE_PREPARATION.md#ps5-games-kytyps5-2026-11-29)).
 - **Xbox 360:** the only entry still stopping before gameplay is the Dreamcast
   Collection disc menu: it receives A and Start (logging build, 2026-11-29) and

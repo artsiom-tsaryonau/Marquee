@@ -224,7 +224,7 @@ index f9528212..696641d8 100644
  
  // Vulkan offsets for a prepared draw, or nullopt when its indirect records need the CPU:
 diff --git a/src/graphics/presentation/window/vulkanWindow.cpp b/src/graphics/presentation/window/vulkanWindow.cpp
-index c3190ec1..55a2c19b 100644
+index c3190ec1..b34ba45f 100644
 --- a/src/graphics/presentation/window/vulkanWindow.cpp
 +++ b/src/graphics/presentation/window/vulkanWindow.cpp
 @@ -22,6 +22,9 @@
@@ -237,12 +237,27 @@ index c3190ec1..55a2c19b 100644
  #include <SDL3/SDL.h>
  #include <SDL3/SDL_vulkan.h>
  #include <algorithm>
-@@ -826,6 +829,23 @@ static VKAPI_ATTR vk::Bool32 VKAPI_CALL VulkanDebugMessengerCallback(
+@@ -826,6 +829,38 @@ static VKAPI_ATTR vk::Bool32 VKAPI_CALL VulkanDebugMessengerCallback(
  		default: severity_str = "?";
  	}
  
 +	// Debugging: KYTY_VALIDATION_KEEP_GOING=1 prints each distinct message once and goes on.
 +	if (std::getenv("KYTY_VALIDATION_KEEP_GOING") != nullptr) {
++		// Shader debug printf (the loop guard): every distinct line, up to 400.
++		if (callback_data->pMessageIdName != nullptr &&
++		    std::strstr(callback_data->pMessageIdName, "DEBUG-PRINTF") != nullptr) {
++			static std::mutex            printf_mutex;
++			static std::map<std::string, int> lines;
++			const char*                  text = std::strstr(callback_data->pMessage, "LOOPGUARD");
++			if (text != nullptr) {
++				std::lock_guard lock(printf_mutex);
++				if (lines.size() < 400 && lines[std::string(text).substr(0, 80)]++ == 0) {
++					std::printf("%.80s\n", text);
++					std::fflush(stdout);
++				}
++			}
++			return VK_FALSE;
++		}
 +		if (!skip) {
 +			static std::mutex                  mutex;
 +			static std::map<std::string, int>  seen;
@@ -312,3 +327,174 @@ index 1ba22cdd..d54512b5 100644
  						state.builder.AddAnnotation(spv::OpDecorate, buffer.variable, spv::DecorationCoherent);
  					}
  				}
+diff --git a/src/graphics/shader/recompiler/backend/spirv/spirvEmitterProgram.cpp b/src/graphics/shader/recompiler/backend/spirv/spirvEmitterProgram.cpp
+index 538f7f22..ad46a378 100644
+--- a/src/graphics/shader/recompiler/backend/spirv/spirvEmitterProgram.cpp
++++ b/src/graphics/shader/recompiler/backend/spirv/spirvEmitterProgram.cpp
+@@ -1,3 +1,5 @@
++#include <map>
++#include "common/emulatorConfig.h"
+ #include "graphics/shader/recompiler/backend/spirv/spirvEmitterInstructions.h"
+ 
+ #include "common/assert.h"
+@@ -47,11 +49,14 @@ struct DeferredPhiPatch {
+ 	DeferredPhi     phi;
+ 	const IR::Inst* instruction = nullptr;
+ 	uint32_t        half        = 0;
++	const IR::Block* block      = nullptr; // (the phi's own)
+ };
+ 
+ struct StructuredFunctionState {
+ 	std::unordered_map<const IR::Block*, uint32_t> block_exit_labels;
+ 	std::vector<DeferredPhiPatch>                  deferred_phis;
++	// Edges that reach their target through a block of their own (the loop guard's).
++	std::map<std::pair<const IR::Block*, const IR::Block*>, uint32_t> edge_labels;
+ };
+ 
+ struct DispatcherFunctionState {
+@@ -95,7 +100,12 @@ void EmitReturn(ValueEmitContext& ctx) {
+ 	ctx.state.builder.AddFunction(spv::OpReturn);
+ }
+ 
+-void EmitStructuredTerminator(ValueEmitContext& ctx, const IR::Block* block) {
++void EmitStructuredTerminator(ValueEmitContext& ctx, const IR::Block* block,
++                              const std::map<const IR::Block*, uint32_t>& detours = {}) {
++	const auto label_of = [&](const IR::Block* target) -> uint32_t {
++		const auto found = detours.find(target);
++		return found != detours.end() ? found->second : target->Definition();
++	};
+ 	const auto& term       = block->terminator;
+ 	const auto  emit_merge = [&]() {
+ 		if (term.loop_header) {
+@@ -120,7 +130,7 @@ void EmitStructuredTerminator(ValueEmitContext& ctx, const IR::Block* block) {
+ 				return;
+ 			}
+ 			emit_merge();
+-			ctx.state.builder.AddFunction(spv::OpBranch, target->Definition());
++			ctx.state.builder.AddFunction(spv::OpBranch, label_of(target));
+ 			return;
+ 		}
+ 		case CFG::TerminatorKind::ConditionalBranch: {
+@@ -133,7 +143,7 @@ void EmitStructuredTerminator(ValueEmitContext& ctx, const IR::Block* block) {
+ 			const auto condition = ctx.Def(block->condition);
+ 			emit_merge();
+ 			ctx.state.builder.AddFunction(spv::OpBranchConditional, condition,
+-			                              true_block->Definition(), false_block->Definition());
++			                              label_of(true_block), label_of(false_block));
+ 			return;
+ 		}
+ 		default: EmitReturn(ctx); return;
+@@ -266,7 +276,7 @@ void EmitStructuredInstruction(ValueEmitContext& ctx, StructuredFunctionState& s
+ 		}
+ 		structured.deferred_phis.push_back(
+ 		    {ctx.state.builder.AddDeferredPhi(type, ctx.Result(inst), inst.NumArgs()), &inst,
+-		     ctx.half});
++		     ctx.half, ctx.state.current_block});
+ 		return;
+ 	}
+ 	EmitDirectInstruction(ctx, inst);
+@@ -327,15 +337,75 @@ void PatchStructuredPhis(ValueEmitContext& ctx, StructuredFunctionState& structu
+ 			if (found == structured.block_exit_labels.end()) {
+ 				ctx.Fail(*deferred.instruction, "has a predecessor that was not emitted");
+ 			}
++			const auto edge = structured.edge_labels.find({predecessor, deferred.block});
+ 			ctx.state.builder.PatchDeferredPhi(
+-			    deferred.phi, index, lane.Def(deferred.instruction->Arg(index)), found->second);
++			    deferred.phi, index, lane.Def(deferred.instruction->Arg(index)),
++			    edge != structured.edge_labels.end() ? edge->second : found->second);
+ 		}
+ 	}
+ }
+ 
++// Debugging: KYTY_LOOP_GUARD=<n> ends a compute shader once one of its loops has repeated
++// more than n times (counted over the whole invocation), and says which loop through
++// shader debug printf (--spirv-debug-printf). A cut loop gives wrong results.
++uint32_t LoopGuardLimit(const EmitterState& state) {
++	const char* value = std::getenv("KYTY_LOOP_GUARD");
++	if (value == nullptr || state.program.stage != ShaderType::Compute) return 0;
++	return static_cast<uint32_t>(std::strtoul(value, nullptr, 0));
++}
++
++void EmitLoopGuard(EmitterState& state, uint32_t counter, uint32_t limit, uint32_t loop) {
++	const auto old = state.builder.AllocateId();
++	state.builder.AddFunction(spv::OpLoad, TypeU32(state), old, counter);
++	const auto count = EmitAddU32(state, old, ConstantU32(state, 1));
++	state.builder.AddFunction(spv::OpStore, counter, count);
++	const auto over = state.builder.AllocateId();
++	state.builder.AddFunction(spv::OpUGreaterThan, TypeBool(state), over, count,
++	                          ConstantU32(state, limit));
++	const auto bail  = state.builder.AllocateId();
++	const auto after = state.builder.AllocateId();
++	state.builder.AddFunction(spv::OpSelectionMerge, after, spv::SelectionControlMaskNone);
++	state.builder.AddFunction(spv::OpBranchConditional, over, bail, after);
++	state.current_block = nullptr;
++	EmitLabel(state, bail);
++	// The report needs the validation layer, so only with --spirv-debug-printf.
++	if (Config::SpirvDebugPrintfEnabled()) {
++		state.builder.RequireExtension("SPV_KHR_non_semantic_info");
++		const auto set    = state.builder.Import("NonSemantic.DebugPrintf");
++		const auto format = state.builder.AddString("LOOPGUARD shader=%u:%u loop=%u cut");
++		const auto hash   = state.program.shader_hash;
++		state.builder.AddFunction(spv::OpExtInst, state.builder.Type(spv::OpTypeVoid),
++		                          state.builder.AllocateId(), set, 1u, format,
++		                          ConstantU32(state, static_cast<uint32_t>(hash >> 32u)),
++		                          ConstantU32(state, static_cast<uint32_t>(hash)),
++		                          ConstantU32(state, loop));
++	}
++	state.builder.AddFunction(spv::OpReturn);
++	state.current_block = nullptr;
++	EmitLabel(state, after);
++}
++
+ void EmitStructuredFunction(ValueEmitContext& ctx) {
+ 	const auto& program = ctx.state.program;
+ 	StructuredFunctionState structured;
++	// One counter for each loop. The check sits in a block of its own between the loop's
++	// header and its body: an early return may not leave from the continue construct.
++	std::unordered_map<const IR::Block*, std::pair<uint32_t, uint32_t>> guards;
++	const auto limit = LoopGuardLimit(ctx.state);
++	if (limit != 0) {
++		for (const auto* header: program.blocks) {
++			if (header->terminator.loop_header && header->terminator.merge_block != nullptr) {
++				// (Private, so not an entry point interface in this SPIR-V version.)
++				const auto counter = ctx.state.builder.DefineGlobalVariable(
++				    TypePointer(ctx.state, spv::StorageClassPrivate, TypeU32(ctx.state)),
++				    spv::StorageClassPrivate);
++				const auto number  = static_cast<uint32_t>(guards.size());
++				guards.emplace(header, std::pair {counter, number});
++			}
++		}
++		for (const auto& [header, guard]: guards)
++			ctx.state.builder.AddFunction(spv::OpStore, guard.first, ConstantU32(ctx.state, 0));
++	}
+ 	ctx.state.builder.AddFunction(spv::OpBranch, program.blocks.front()->Definition());
+ 	for (size_t index = 0; index < program.blocks.size(); index++) {
+ 		const auto* block = program.blocks[index];
+@@ -343,7 +413,26 @@ void EmitStructuredFunction(ValueEmitContext& ctx) {
+ 			EmitStructuredInstruction(lane, structured, inst);
+ 		});
+ 		structured.block_exit_labels.emplace(block, ctx.state.current_label);
+-		EmitStructuredTerminator(ctx, block);
++		std::map<const IR::Block*, uint32_t> detours;
++		const auto guard = guards.find(block);
++		if (guard != guards.end()) {
++			const auto& term = block->terminator;
++			for (const auto* next: {static_cast<const IR::Block*>(term.true_block),
++			                        static_cast<const IR::Block*>(
++			                            term.kind == CFG::TerminatorKind::ConditionalBranch ? term.false_block
++			                                                                                : nullptr)}) {
++				if (next != nullptr && next != block && next != term.merge_block && !detours.contains(next))
++					detours.emplace(next, ctx.state.builder.AllocateId());
++			}
++		}
++		EmitStructuredTerminator(ctx, block, detours);
++		for (const auto& [next, label]: detours) {
++			ctx.state.current_block = nullptr;
++			EmitLabel(ctx.state, label);
++			EmitLoopGuard(ctx.state, guard->second.first, limit, guard->second.second);
++			ctx.state.builder.AddFunction(spv::OpBranch, next->Definition());
++			structured.edge_labels[{block, next}] = ctx.state.current_label;
++		}
+ 	}
+ 	PatchStructuredPhis(ctx, structured);
+ }

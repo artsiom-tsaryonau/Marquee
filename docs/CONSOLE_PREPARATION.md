@@ -445,6 +445,16 @@ passed. The next live gate is gameplay, followed by native save and relaunch.
   records which loop and its exit values; (2) check the 64-lane emulation in
   these loops against the guest code; (3) check the queue's starting counters,
   written by earlier tasks.
+- **PRAGMATA, loop guard** ([debug patch](../catalog/source-builds/kytyps5-debug/README.md),
+  `KYTY_LOOP_GUARD=65536`): a compute invocation returns once one loop passes the
+  limit. With validation and shader printf, no hang; loops were cut in
+  `0x8556beb2a0abb67a`, `0xc9216bf2a1a89c28`, `0x8d78120c96c415f5` and a fourth
+  shader. Without validation: title at 47 fps, intro, level load, then the first
+  corridor with camera and walking at about 10 fps, no `Xid`. Walls show black
+  patches (cause not established). So these loops not ending is what stops the
+  card; why they do not end is still unknown. The guard drops work and is not a
+  fix. Normal Play uses the official build and still hangs. Not checked: saves,
+  sound, play past the first corridor.
 - **Check a dump before unpacking.** An owner's TEKKEN 8 zip (326 GB unpacked)
   had program files and data indexes behind long runs of zeros, with matching
   zip checksums on the files read in full, so it was made that way. Reading the
