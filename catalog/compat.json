@@ -263,9 +263,9 @@
     {
       "system": "saturn",
       "key": "UEFA Euro 96 - England   (axekin.com)",
-      "status": "menus",
-      "checked": "2026-11-28",
-      "note": "Main menu. Start is F."
+      "status": "gameplay",
+      "checked": "2026-11-29",
+      "note": "Friendly match, England v Scotland. No fix; the earlier check stopped at the menu. Confirm the language with J (A), Start is F, move with WASD."
     },
     {
       "system": "ps3",
