@@ -8,7 +8,8 @@
       "checked": "2026-11-28",
       "note": "60 FPS. Seeded 2-second assert patch, precise readbacks, pipeline cache.",
       "runner": "shadps4",
-      "upstream": "shadPS4's Linux report says nothing runs (updated 2026-09-02)."
+      "upstream": "shadPS4's Linux report says nothing runs (updated 2026-09-02).",
+      "title": "The Last of Us Remastered"
     },
     {
       "system": "ps4",
@@ -17,7 +18,8 @@
       "checked": "2026-11-28",
       "note": "Prologue walking. shadPS4 crashes; uses the title runner. Sound reaches a silent test output, not yet heard.",
       "runner": "order1886",
-      "upstream": "shadPS4's Linux report: boots."
+      "upstream": "shadPS4's Linux report: boots.",
+      "title": "The Order: 1886"
     },
     {
       "system": "ps4",
@@ -26,7 +28,8 @@
       "checked": "2026-11-29",
       "note": "Sound and play on the audio-patched build (runner shadps4-ngs2, upstream 06bff4f), which Play now picks: past the wake-up prompt, Enter then Yes (Skip) on the still scene, walking in the first cave. Sound recorded in 400 of 452 s (measured, not listened to). Released shadPS4 stays silent.",
       "runner": "shadps4-ngs2",
-      "upstream": "shadPS4's Linux report: in-game. Its reports require the console's own firmware libraries."
+      "upstream": "shadPS4's Linux report: in-game. Its reports require the console's own firmware libraries.",
+      "title": "The Last Guardian"
     },
     {
       "system": "ps4",
@@ -35,7 +38,8 @@
       "checked": "2026-11-28",
       "note": "A Versus match at 60 FPS. Accept the agreement with short taps: held directions repeat and wrap.",
       "runner": "shadps4",
-      "upstream": "No shadPS4 report for this ID."
+      "upstream": "No shadPS4 report for this ID.",
+      "title": "THE KING OF FIGHTERS XV"
     },
     {
       "system": "ps4",
@@ -44,7 +48,8 @@
       "checked": "2026-11-28",
       "note": "Walking at Armadillo, 28-30 FPS. Three Rockstar agreements first (accepted with the owner's approval).",
       "runner": "shadps4",
-      "upstream": "No shadPS4 report for this ID."
+      "upstream": "No shadPS4 report for this ID.",
+      "title": "Red Dead Redemption"
     },
     {
       "system": "ps3",
@@ -53,7 +58,8 @@
       "checked": "2026-11-28",
       "note": "Tutorial walking. Write Color Buffers. Installed package with its .rap.",
       "runner": "rpcs3",
-      "upstream": "RPCS3: Playable."
+      "upstream": "RPCS3: Playable.",
+      "title": "Demon's Souls"
     },
     {
       "system": "ps3",
@@ -62,7 +68,8 @@
       "checked": "2026-11-28",
       "note": "First fight. No fix; the first shader build takes minutes.",
       "runner": "rpcs3",
-      "upstream": "RPCS3: Ingame."
+      "upstream": "RPCS3: Ingame.",
+      "title": "God of War® III"
     },
     {
       "system": "ps3",
@@ -71,7 +78,8 @@
       "checked": "2026-11-28",
       "note": "A race. Write Color Buffers. T accelerates, X boosts.",
       "runner": "rpcs3",
-      "upstream": "RPCS3: Playable."
+      "upstream": "RPCS3: Playable.",
+      "title": "MotorStorm™"
     },
     {
       "system": "ps3",
@@ -79,7 +87,8 @@
       "status": "gameplay",
       "checked": "2026-11-29",
       "note": "Walked the first corridor and looked around; sound. Dumped disc folder. Write Color Buffers (the 3D view is striped without it).",
-      "runner": "rpcs3"
+      "runner": "rpcs3",
+      "title": "Killzone 2"
     },
     {
       "system": "ps3",
@@ -87,7 +96,8 @@
       "status": "gameplay",
       "checked": "2026-11-29",
       "note": "Opening mission: look input moves the view; the opening is partly scripted, so walking is untested. Sound. Dumped disc folder, Write Color Buffers. Square skips cutscenes.",
-      "runner": "rpcs3"
+      "runner": "rpcs3",
+      "title": "Killzone 3"
     },
     {
       "system": "ps3",
@@ -95,7 +105,8 @@
       "status": "gameplay",
       "checked": "2026-11-29",
       "note": "First level: looked, walked and fired; sound. Killzone HD package from the Trilogy disc, no licence needed. Needs colour and depth buffer read and write (3D view black without; Write Color Buffers alone is not enough).",
-      "runner": "rpcs3"
+      "runner": "rpcs3",
+      "title": "KILLZONE"
     },
     {
       "system": "ps3",
@@ -104,168 +115,192 @@
       "checked": "2026-11-28",
       "note": "Driving. Needs its disc key; Write Color Buffers. Update 1.03 installed; add-ons need licences.",
       "runner": "rpcs3",
-      "upstream": "RPCS3: Playable."
+      "upstream": "RPCS3: Playable.",
+      "title": "MOTORSTORM®: PACIFIC RIFT"
     },
     {
       "system": "gamecube",
       "key": "Metroid Prime (USA) (Rev 2)",
       "status": "gameplay",
       "checked": "2026-11-28",
-      "note": "Movement and shooting."
+      "note": "Movement and shooting.",
+      "title": "Metroid Prime"
     },
     {
       "system": "switch",
       "key": "The Legend of Zelda Breath of the Wild [01007EF00011E800]",
       "status": "gameplay",
       "checked": "2026-11-28",
-      "note": "30 FPS, walking."
+      "note": "30 FPS, walking.",
+      "title": "The Legend of Zelda Breath of the Wild"
     },
     {
       "system": "switch",
       "key": "Nightshade [010042300C4F6000]",
       "status": "gameplay",
       "checked": "2026-11-29",
-      "note": "Story scenes at 60 FPS (visual novel). No fix; the earlier check stopped at name entry. A is C. Confirm the name by clicking OK on the on-screen keyboard."
+      "note": "Story scenes at 60 FPS (visual novel). No fix; the earlier check stopped at name entry. A is C. Confirm the name by clicking OK on the on-screen keyboard.",
+      "title": "Nightshade"
     },
     {
       "system": "wiiu",
       "key": "0005000010145000",
       "status": "gameplay",
       "checked": "2026-11-28",
-      "note": "A match, keyboard GamePad."
+      "note": "A match, keyboard GamePad.",
+      "title": "Super Smash Bros. for Wii U"
     },
     {
       "system": "xbox",
       "key": "Forza Motorsport",
       "status": "gameplay",
       "checked": "2026-11-28",
-      "note": "A race, after assigning the keyboard to port 1."
+      "note": "A race, after assigning the keyboard to port 1.",
+      "title": "Forza Motorsport"
     },
     {
       "system": "ps2",
       "key": "SLUS_205.52",
       "status": "gameplay",
       "checked": "2026-11-28",
-      "note": "Walking, after the old runner ID fix."
+      "note": "Walking, after the old runner ID fix.",
+      "title": "Grand Theft Auto - Vice City"
     },
     {
       "system": "ps2",
       "key": "SLUS_208.11",
       "status": "gameplay",
       "checked": "2026-11-29",
-      "note": "Quick race: accelerated and steered. No fix; the earlier check stopped at the intro. Decline the driver profile. Cross is K."
+      "note": "Quick race: accelerated and steered. No fix; the earlier check stopped at the intro. Decline the driver profile. Cross is K.",
+      "title": "Need for Speed - Underground"
     },
     {
       "system": "ps1",
       "key": "SLUS_007.07",
       "status": "gameplay",
       "checked": "2026-11-28",
-      "note": "Reaches the town."
+      "note": "Reaches the town.",
+      "title": "Silent Hill"
     },
     {
       "system": "ps1",
       "key": "SLUS_005.94",
       "status": "gameplay",
       "checked": "2026-11-29",
-      "note": "Walking at the dock. No fix; the earlier check stopped at difficulty selection. Circle (L) confirms, Cross (K) cancels."
+      "note": "Walking at the dock. No fix; the earlier check stopped at difficulty selection. Circle (L) confirms, Cross (K) cancels.",
+      "title": "Metal Gear Solid"
     },
     {
       "system": "ps1",
       "key": "SLES_040.95",
       "status": "gameplay",
       "checked": "2026-11-29",
-      "note": "Practice session: pulled away to 38 mph. No fix; the earlier check stopped at the loading screen. J shifts up from neutral, the right stick (T) is the throttle."
+      "note": "Practice session: pulled away to 38 mph. No fix; the earlier check stopped at the loading screen. J shifts up from neutral, the right stick (T) is the throttle.",
+      "title": "XS Moto"
     },
     {
       "system": "xbox360",
       "key": "53450841",
       "status": "gameplay",
       "checked": "2026-11-28",
-      "note": "Tutorial camera control, rechecked on Xenia e6c8c7f. In the 'No active profile' popup press Left, then Enter. The washed-out title screen was the same on 451f915."
+      "note": "Tutorial camera control, rechecked on Xenia e6c8c7f. In the 'No active profile' popup press Left, then Enter. The washed-out title screen was the same on 451f915.",
+      "title": "Vanquish"
     },
     {
       "system": "xbox360",
       "key": "4D530910",
       "status": "gameplay",
       "checked": "2026-11-28",
-      "note": "Opening drive past the intro, on Xenia e6c8c7f."
+      "note": "Opening drive past the intro, on Xenia e6c8c7f.",
+      "title": "Forza Motorsport 4 - Essentials Edition"
     },
     {
       "system": "xbox360",
       "key": "4D5307EA",
       "status": "gameplay",
       "checked": "2026-11-28",
-      "note": "Exhibition race on Nissan Speedway. Black screen (GPU hang) on Xenia 451f915; fixed by e6c8c7f."
+      "note": "Exhibition race on Nissan Speedway. Black screen (GPU hang) on Xenia 451f915; fixed by e6c8c7f.",
+      "title": "Forza Motorsport 2"
     },
     {
       "system": "xbox360",
       "key": "5345085A",
       "status": "menus",
       "checked": "2026-11-29",
-      "note": "The disc's menu ignores input although it receives A and Start (logging Xenia build, 2026-11-29). Its four games are separate library entries (marquee xbox360-arcade)."
+      "note": "The disc's menu ignores input although it receives A and Start (logging Xenia build, 2026-11-29). Its four games are separate library entries (marquee xbox360-arcade).",
+      "title": "Dreamcast Collection"
     },
     {
       "system": "genesis",
       "key": "Sonic The Hedgehog 2 (World) (Rev B) (Sonic Compilation ~ Sonic Classics)",
       "status": "gameplay",
       "checked": "2026-11-28",
-      "note": "Level 1. The earlier 'closes on Enter' was the test harness."
+      "note": "Level 1. The earlier 'closes on Enter' was the test harness.",
+      "title": "Sonic The Hedgehog 2"
     },
     {
       "system": "genesis",
       "key": "Streets of Rage 2 (USA)",
       "status": "gameplay",
       "checked": "2026-11-28",
-      "note": "First stage."
+      "note": "First stage.",
+      "title": "Streets of Rage 2"
     },
     {
       "system": "psp",
       "key": "Persona 3 Portable [ULES01523]",
       "status": "gameplay",
       "checked": "2026-11-29",
-      "note": "Moved the cursor in the dorm room and used it. No fix; the earlier check stopped in the story. Cross (confirm) is Z, Circle is X, Start is Space."
+      "note": "Moved the cursor in the dorm room and used it. No fix; the earlier check stopped in the story. Cross (confirm) is Z, Circle is X, Start is Space.",
+      "title": "Persona 3 Portable"
     },
     {
       "system": "3ds",
       "key": "Pokemon Moon (axekin.com)",
       "status": "gameplay",
       "checked": "2026-11-29",
-      "note": "Walking in the bedroom. No fix; the earlier check stopped in the story dialogue. A is the A key, circle pad is the arrows."
+      "note": "Walking in the bedroom. No fix; the earlier check stopped in the story dialogue. A is the A key, circle pad is the arrows.",
+      "title": "Pokemon Moon"
     },
     {
       "system": "3ds",
       "key": "Driver - Renegade (axekin.com)",
       "status": "gameplay",
       "checked": "2026-11-29",
-      "note": "Mission 1: drove and steered. No fix; the earlier check stopped in the cinematic. Start (M) at the title, A skips scenes and accelerates."
+      "note": "Mission 1: drove and steered. No fix; the earlier check stopped in the cinematic. Start (M) at the title, A skips scenes and accelerates.",
+      "title": "Driver - Renegade"
     },
     {
       "system": "ds",
       "key": "3787 - Pokemon - Edicion Platino (Spain)",
       "status": "gameplay",
       "checked": "2026-11-29",
-      "note": "Walking in the bedroom. No fix; the earlier check stopped in the new-game story. A is X, Start is Enter; the Poke Ball and yes/no prompts need the touch screen (mouse)."
+      "note": "Walking in the bedroom. No fix; the earlier check stopped in the new-game story. A is X, Start is Enter; the Poke Ball and yes/no prompts need the touch screen (mouse).",
+      "title": "Pokemon - Edicion Platino"
     },
     {
       "system": "saturn",
       "key": "Daytona USA - Championship Circuit Edition (Europe) (Rev A)",
       "status": "gameplay",
       "checked": "2026-11-29",
-      "note": "Arcade race: accelerated with traffic around; sound. No fix. Start is F, accelerate K."
+      "note": "Arcade race: accelerated with traffic around; sound. No fix. Start is F, accelerate K.",
+      "title": "Daytona USA - Championship Circuit Edition"
     },
     {
       "system": "saturn",
       "key": "Highway 2000 (Europe)",
       "status": "gameplay",
       "checked": "2026-11-29",
-      "note": "Tournament race: drove through a bend and steered; sound. No fix. Start is F, accelerate L."
+      "note": "Tournament race: drove through a bend and steered; sound. No fix. Start is F, accelerate L.",
+      "title": "Highway 2000"
     },
     {
       "system": "saturn",
       "key": "UEFA Euro 96 - England   (axekin.com)",
       "status": "gameplay",
       "checked": "2026-11-29",
-      "note": "Friendly match, England v Scotland. No fix; the earlier check stopped at the menu. Confirm the language with J (A), Start is F, move with WASD."
+      "note": "Friendly match, England v Scotland. No fix; the earlier check stopped at the menu. Confirm the language with J (A), Start is F, move with WASD.",
+      "title": "UEFA Euro 96 - England"
     },
     {
       "system": "ps3",
@@ -274,42 +309,48 @@
       "checked": "2026-11-28",
       "note": "A race. The MotorStorm Demo (installs to folder NPEA90006). Write Color Buffers. E/T drive.",
       "runner": "rpcs3",
-      "upstream": "RPCS3: Playable (listed as MotorStorm Demo)."
+      "upstream": "RPCS3: Playable (listed as MotorStorm Demo).",
+      "title": "MotorStorm"
     },
     {
       "system": "vita",
       "key": "PCSA00027",
       "status": "gameplay",
       "checked": "2026-11-28",
-      "note": "Tutorial driving with the right stick. On Sony's Online Terms press Circle (C) to decline; nothing needs accepting. Installed with Vita3K from the owner's dump."
+      "note": "Tutorial driving with the right stick. On Sony's Online Terms press Circle (C) to decline; nothing needs accepting. Installed with Vita3K from the owner's dump.",
+      "title": "MOTORSTORM RC"
     },
     {
       "system": "xbox360",
       "key": "58410A34",
       "status": "gameplay",
       "checked": "2026-11-29",
-      "note": "Full mode (owner's per-game config): all modes and four drivers; into an Arcade run by keyboard. Pop-ups answered by per-game headless=true."
+      "note": "Full mode (owner's per-game config): all modes and four drivers; into an Arcade run by keyboard. Pop-ups answered by per-game headless=true.",
+      "title": "Crazy Taxi"
     },
     {
       "system": "xbox360",
       "key": "58410A25",
       "status": "gameplay",
       "checked": "2026-11-29",
-      "note": "Full mode (owner's per-game config): Adventure into Station Square; Trial is greyed out."
+      "note": "Full mode (owner's per-game config): Adventure into Station Square; Trial is greyed out.",
+      "title": "Sonic Adventure"
     },
     {
       "system": "xbox360",
       "key": "58410A39",
       "status": "gameplay",
       "checked": "2026-11-28",
-      "note": "First stage's dance sequence; trial."
+      "note": "First stage's dance sequence; trial.",
+      "title": "Space Channel 5 Part 2"
     },
     {
       "system": "xbox360",
       "key": "58410A83",
       "status": "gameplay",
       "checked": "2026-11-29",
-      "note": "Picked a lure and cast. Hold Start (Enter) about half a second at the title. The owner enabled full mode for it; a save-data pop-up then needs Left, Enter, or per-game headless=true. Holding A did not reel in."
+      "note": "Picked a lure and cast. Hold Start (Enter) about half a second at the title. The owner enabled full mode for it; a save-data pop-up then needs Left, Enter, or per-game headless=true. Holding A did not reel in.",
+      "title": "SEGA Bass Fishing"
     },
     {
       "system": "ps4",
@@ -317,7 +358,8 @@
       "status": "gameplay",
       "checked": "2026-11-29",
       "note": "Rechecked 2026-11-29: new game through character creation, walking in the clinic; no exploding geometry seen. Seeded relaxed readbacks. Choose Play Offline; confirm with N (Cross), walk with WASD; click Done on the on-screen keyboard.",
-      "runner": "shadps4"
+      "runner": "shadps4",
+      "title": "Bloodborne"
     },
     {
       "system": "ps4",
@@ -325,49 +367,56 @@
       "status": "gameplay",
       "checked": "2026-11-29",
       "note": "Walking the cat. Needs Sony's libSceLibcInternal.sprx in shadPS4's sys_modules folder, and the other dumped modules in sys_modules/CUSA24899. Sound present.",
-      "runner": "shadps4"
+      "runner": "shadps4",
+      "title": "Stray"
     },
     {
       "system": "n64",
       "key": "Legend of Zelda, The - Ocarina of Time (axekin.com)",
       "status": "gameplay",
       "checked": "2026-11-28",
-      "note": "Walking in Link's house. Sound present. RMG's update popup is turned off."
+      "note": "Walking in Link's house. Sound present. RMG's update popup is turned off.",
+      "title": "Legend of Zelda, The - Ocarina of Time"
     },
     {
       "system": "xbox",
       "key": "Tom Clancy's Splinter Cell (axekin.com)",
       "status": "gameplay",
       "checked": "2026-11-28",
-      "note": "Training level; camera control (I J K L). Walking (E S D F) hardly moved Sam in the test. Sound present."
+      "note": "Training level; camera control (I J K L). Walking (E S D F) hardly moved Sam in the test. Sound present.",
+      "title": "Tom Clancy's Splinter Cell"
     },
     {
       "system": "neogeo",
       "key": "mslug5",
       "status": "gameplay",
       "checked": "2026-11-29",
-      "note": "First mission. Keyboard: 5 coin, 1 Start, arrows, Z X C V for A to D."
+      "note": "First mission. Keyboard: 5 coin, 1 Start, arrows, Z X C V for A to D.",
+      "title": "Metal Slug 5"
     },
     {
       "system": "neogeo",
       "key": "samsho5h",
       "status": "gameplay",
       "checked": "2026-11-29",
-      "note": "A fight. Keyboard: 5 coin, 1 Start, arrows, Z X C V for A to D."
+      "note": "A fight. Keyboard: 5 coin, 1 Start, arrows, Z X C V for A to D.",
+      "title": "Samurai Shodown V"
     },
     {
       "system": "neogeo",
       "key": "kof94",
       "status": "gameplay",
       "checked": "2026-11-29",
-      "note": "A fight in the Team Edit fan version; six files differ from the original set. Keyboard: 5 coin, 1 Start, arrows, Z X C V for A to D."
+      "note": "A fight in the Team Edit fan version; six files differ from the original set. Keyboard: 5 coin, 1 Start, arrows, Z X C V for A to D.",
+      "title": "The King of Fighters '94"
     },
     {
       "system": "xbox360",
       "key": "4B5607DA",
       "status": "gameplay",
       "checked": "2026-11-29",
-      "note": "Versus fight. Dismiss the first save notice with Left then Enter. The disc's separate costume packs are not installed."
+      "note": "Versus fight. Dismiss the first save notice with Left then Enter. The disc's separate costume packs are not installed.",
+      "title": "Dead or Alive 5"
     },
     {
       "system": "windows",
@@ -726,7 +775,8 @@
       "checked": "2026-11-29",
       "runner": "kyty-demons-souls",
       "note": "Hidden check from the owner's save: Continue, offline, walked and turned the camera in the Outpost Passage with the HUD up. With Marquee's patched build and the shader precompile loaded, in the 50 s frame-time windows covering the walk 99% of frames took 17.1 ms or less, 3-6 frames over 50 ms, worst about 100 ms; one short route, not the owner's stuttering spots. Before the precompile the owner saw drops to 29 fps. Sound recorded (not listened to). The owner has also played through Marquee. J opens and L closes Settings under the Russian layout. Owner, 2026-11-29, after the precompile: stutter much better ('100% better'), some drops remain.",
-      "upstream": "The fork names PPSA01341; one KytyPS5 Linux report on PPSA01342 with this fork is positive (AMD)."
+      "upstream": "The fork names PPSA01341; one KytyPS5 Linux report on PPSA01342 with this fork is positive (AMD).",
+      "title": "Demon's Souls"
     },
     {
       "system": "ps5",
@@ -735,7 +785,8 @@
       "checked": "2026-11-29",
       "runner": "kytyps5",
       "note": "Official KytyPS5 2026-11-26-61db2f8, hidden check: Story, new game, character select, first level; walked, attacked, defeated enemies and scored. 60 fps by the window title. Sound recorded (not listened to). The title screen times out into the intro. Unpacked from a debug (unencrypted) package. Online features are unavailable (no network). Saving and loading across restarts not checked.",
-      "upstream": "No KytyPS5 report found on 2026-11-29."
+      "upstream": "No KytyPS5 report found on 2026-11-29.",
+      "title": "Teenage Mutant Ninja Turtles: Shredder's Revenge"
     },
     {
       "system": "ps5",
@@ -744,7 +795,8 @@
       "checked": "2026-11-29",
       "runner": "kytyps5",
       "note": "Official KytyPS5 2026-11-26-61db2f8, hidden check: title, offline notice, guide pop-ups, then the first-run tutorial fight (Sol Badguy against Ky Kiske): moved and attacked, damaged the opponent and reached the next lesson. 60 fps by the window title. Sound recorded (not listened to). Network Mode needs PlayStation Network and was not used. Not checked: a Versus or Arcade match, saving across a restart, a longer session. Stutter not measured.",
-      "upstream": "No KytyPS5 report found on 2026-11-29."
+      "upstream": "No KytyPS5 report found on 2026-11-29.",
+      "title": "Guilty Gear -Strive-"
     }
   ]
 }

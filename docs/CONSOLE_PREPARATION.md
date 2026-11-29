@@ -381,6 +381,22 @@ passed. The next live gate is gameplay, followed by native save and relaunch.
   presses). Whether trial mode would also pass with the longer press was not
   tested.
 
+## Shader caches across emulators (reviewed 2026-11-29)
+
+- **Already on:** RPCS3 (async recompiler with shader interpreter, PPU
+  precompilation; all eight PS3 games have caches), Xenia (stored shaders, async
+  compile), Eden (disk shader cache). NVIDIA's per-emulator disk caches were at
+  most 171 MB, so no size limit was raised.
+- **Dolphin, changed:** Marquee now sets `ShaderCompilationMode = 2` (hybrid
+  ubershaders) and `WaitForShadersBeforeStarting = True` in `GFX.ini`. Checked
+  with Metroid Prime: an uber-shader pipeline cache of 10 MB appeared and the
+  title and intro drew correctly. Stutter was not measured.
+- **KytyPS5 official:** `--shader-cache` is reloaded on a second launch (Guilty
+  Gear 39 pipelines, TMNT 12). Its download has no precompile program.
+- **Candidate, not changed:** shadPS4's `Vulkan.pipeline_cache_enabled` is off
+  by default and on for The Last of Us only. Each title needs a two-launch check
+  before it is turned on.
+
 ## PS5 games: KytyPS5 (2026-11-29)
 
 - **Runner.** `kytyps5`, the PS5 default, pins the official `KytyPS5/KytyPS5`

@@ -27,6 +27,8 @@
     "Dolphin.Display.Fullscreen=False"
   ],
   "settings": [
+    {"path": "dolphin-emu/GFX.ini", "section": "Settings", "key": "ShaderCompilationMode", "value": "2"},
+    {"path": "dolphin-emu/GFX.ini", "section": "Settings", "key": "WaitForShadersBeforeStarting", "value": "True"},
     {
       "path": "dolphin-emu/Dolphin.ini",
       "section": "Analytics",
