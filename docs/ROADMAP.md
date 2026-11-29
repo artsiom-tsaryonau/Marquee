@@ -44,14 +44,15 @@ for a while, not completed, and play checks do not judge sound by themselves.
   parallel mode untried), its package and source archive.
 - **Gran Turismo (owner, 2026-11-30).** The PS1 download is the PAL release
   (`SCES_009.84`), not yet imported or checked; Gran Turismo Sport (PS4) was
-  still downloading; no Gran Turismo 4 image was found. Owner's links, read from
-  their READMEs, none tried:
+  still downloading. Gran Turismo 4 is imported from the owner's RAR: PAL
+  `SCES_517.19` 1.00, not yet play-checked. Neither GT4 project below takes that
+  disc. Owner's links, read from their READMEs, none tried:
   [GTStaticRecomp](https://github.com/LorenzoAlfaro/GTStaticRecomp) (PS1, MIT,
   Windows, built from the **USA** `SCUS-94194` disc, so not this dump);
   [GT4Recomp](https://github.com/moesuito/gt4-staticrecomp) (PS2, MIT, Windows
   releases, needs USA v2.00 `SCUS-97328` or Spec II 1.10, 60 fps and ultrawide,
-  Linux planned after 2.0; candidate for the Wine/Proton path, third-party
-  binaries); [gt4-decomp](https://github.com/gustavocanepa/gt4-decomp)
+  Linux planned after 2.0; would go through the Wine/Proton path with a USA disc,
+  third-party binaries); [gt4-decomp](https://github.com/gustavocanepa/gt4-decomp)
   (research, MIT, v1.01, not a playable game). DuckStation and PCSX2 stay the
   default routes.
 - **TMNT: Shredder's Revenge (PS5)** reached gameplay on the general `kytyps5`
