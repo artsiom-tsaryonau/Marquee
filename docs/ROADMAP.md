@@ -360,9 +360,17 @@ judged by play checks.
    Collection menu ignore input. A patched Xenia showed Start and A reaching Bass
    Fishing through `XamInputGetState`, so the cause is not input delivery; it is
    unknown. Packages with separate data files are not supported. **PS5** is
-   not wired. AnyPS5 (a relinker, not an emulator) was read, not run: its
-   Demon's Souls thread reports a title screen on its main branch, and a tutorial
-   at 0.30 fps with unmerged changes.
+   not wired. AnyPS5 (a relinker, not an emulator: it turns a decrypted PS5
+   program into a Linux program) was read, not run (2026-11-29, commit `06f1bef`).
+   The owner's Demon's Souls (PPSA01342 1.005) has a decrypted program and
+   modules, and this PC meets the stated requirements. The project's own thread
+   (discussion 1283) does not report it playable: for that exact version, a
+   Windows RTX 3080 user needed `ANYPS5_PRESENT_MODE=immediate` to get past two
+   frames, then saw 9-14 fps in menus and under 1 fps in character creation;
+   other versions and unmerged builds report about 1 fps in play. A converted
+   game runs unsandboxed with the user's permissions (their documentation), so
+   any runner here would need a sandbox like `order1886.sh` with no network.
+   Revisit when the thread reports play on a release.
 6. **Packaging:** emulator games export, verify and import
    ([packages](PORTABLE_PACKAGES.md)); MP2 (launch an imported game in a second
    library) and the desktop UI are open. Windows and Ren'Py games are not packaged

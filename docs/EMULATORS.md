@@ -714,6 +714,9 @@ repository.
 | PS3 packages | Installing a game, update or add-on was a manual RPCS3 step | `marquee ps3-install <pkg>... [--rap <file>]`: checks the licence first, then that files arrived | `crates/core/src/ps3_packages.rs` |
 | PS3 encrypted discs | Refused | Accepted with `<image name>.dkey` or `.key` beside it; RPCS3 decrypts while reading | `crates/core/src/ps3.rs` |
 | PS3 installed games | Only disc images could be listed or launched | Installed RPCS3 games are scanned and launched | `crates/core/src/library.rs`, `ps3.rs` |
+| PS3 dumped disc folders | Only ISOs and installed games were listed | A folder with `PS3_DISC.SFB` and `PS3_GAME` is scanned, launched and packaged | `crates/core/src/library.rs`, `ps3.rs`, `packages.rs` |
+| PS3, Killzone 2 | Striped, unreadable 3D view (Killzone 3 gets the same setting; not tried without it) | Write Color Buffers, per title | `catalog/emulators/rpcs3.json` |
+| PS3, Killzone HD | HUD drawn over a black 3D view; Write Color Buffers alone did not help | Read and write of both colour and depth buffers, per title (not narrowed further) | same |
 | PS3, Demon's Souls and both MotorStorms | Black world, or white-out in Pacific Rift | Write Color Buffers, per title | `catalog/emulators/rpcs3.json` |
 | Wii U | Needs a keyboard GamePad and no first-run prompts | Seeded settings and controller profile | `catalog/emulators/cemu.json` |
 | Switch | Updates, DLC and firmware installation | Managed external-content folder; firmware zips through BIOS import | Eden recipe |

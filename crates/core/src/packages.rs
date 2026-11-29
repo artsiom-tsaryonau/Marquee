@@ -32,6 +32,8 @@ const ALIGN_FROM: u64 = 64 * 1024;
 const BLOCK: u64 = 4096;
 /// PS3 games installed in RPCS3 start from this file, relative to their folder.
 const PS3_INSTALLED_ENTRY: &str = "USRDIR/EBOOT.BIN";
+/// The same file in a dumped disc folder.
+const PS3_DISC_ENTRY: &str = "PS3_GAME/USRDIR/EBOOT.BIN";
 
 #[derive(Debug, Serialize)]
 pub struct Exported {
@@ -243,6 +245,14 @@ fn vita_apps(paths: &Paths) -> PathBuf {
     paths.data_dir.join("vita3k/xdg-data/Vita3K/Vita3K/ux0/app")
 }
 
+/// `<disc>/PS3_GAME/USRDIR/EBOOT.BIN`.
+fn is_ps3_disc_eboot(path: &Path) -> bool {
+    path.ancestors()
+        .nth(2)
+        .and_then(Path::file_name)
+        .is_some_and(|n| n == "PS3_GAME")
+}
+
 fn switch_content(paths: &Paths) -> PathBuf {
     paths.data_dir.join("eden/xdg-data/eden/external-content")
 }
@@ -372,6 +382,24 @@ fn plan_export(db: &Db, paths: &Paths, edition_id: &str) -> Result<Plan> {
             collect(&addons, "addcont", &mut sources)?;
         }
         Some(name)
+    } else if system == "ps3"
+        && entry.eq_ignore_ascii_case("EBOOT.BIN")
+        && is_ps3_disc_eboot(&media.path)
+    {
+        let disc = media
+            .path
+            .ancestors()
+            .nth(3)
+            .ok_or_else(|| invalid("expected a PS3 disc folder"))?;
+        entry = PS3_DISC_ENTRY.into();
+        // The disc's firmware update and licence ticket stay behind.
+        collect_without(
+            disc,
+            "game",
+            &|path| matches!(path, "game/PS3_UPDATE" | "game/PS3_GAME/LICDIR"),
+            &mut sources,
+        )?;
+        Some(file_name(disc)?)
     } else if system == "ps3" && entry.eq_ignore_ascii_case("EBOOT.BIN") {
         let game = parent
             .parent()
@@ -1333,6 +1361,32 @@ mod tests {
         assert_eq!(cue_files(&cue).unwrap(), ["a (Track 1).bin"]);
         fs::write(&cue, "FILE \"../secret\" BINARY\n").unwrap();
         assert!(cue_files(&cue).is_err());
+    }
+
+    #[test]
+    fn a_ps3_disc_folder_moves_to_a_library_folder() {
+        let (a, b) = (library(), library());
+        let source = a.dir.path().join("files");
+        put(&source.join("one"), b"one");
+        let at = |name: &str| (name.to_owned(), source.join("one"));
+        let (_, moves) = moved(
+            &a,
+            &b,
+            "ps3",
+            "BCUS00000",
+            Some("Game [BCUS00000]"),
+            PS3_DISC_ENTRY,
+            vec![
+                at("game/PS3_DISC.SFB"),
+                at("game/PS3_GAME/USRDIR/EBOOT.BIN"),
+            ],
+        );
+        // Not RPCS3's own folder, which is only for installed games.
+        assert_eq!(moves[0].to, b.dir.path().join("roms/Game [BCUS00000]"));
+        assert!(is_ps3_disc_eboot(&moves[0].to.join(PS3_DISC_ENTRY)));
+        assert!(!is_ps3_disc_eboot(Path::new(
+            "/hdd/NPUB00000/USRDIR/EBOOT.BIN"
+        )));
     }
 
     #[test]

@@ -505,7 +505,7 @@ impl crate::Core {
         let metadata = if media.kind == crate::model::MediaKind::Ps3Iso {
             inspect_disc_metadata(&media.path)?
         } else {
-            crate::library::ps3_installed_param(&media.path)
+            crate::library::ps3_folder_param(&media.path)
                 .ok_or_else(|| invalid("Installed game files changed; rescan before playing"))?
         };
         if media.serial.as_deref() != Some(metadata.title_id.as_str()) {
@@ -595,6 +595,23 @@ mod tests {
         let snap = crate::library::snapshot(&db).unwrap();
         assert_eq!(snap.editions[0].title, "Example PS3 title");
         assert!(snap.media[0].path.ends_with("NPEB00001/USRDIR/EBOOT.BIN"));
+    }
+
+    #[test]
+    fn a_dumped_disc_folder_is_one_game_when_its_disc_file_is_there() {
+        let dir = tempfile::tempdir().unwrap();
+        let disc = dir.path().join("Example [BCUS98111]");
+        tree(&disc, "DG");
+        let db = crate::db::Db::open_in_memory().unwrap();
+        db.upsert_root("root", dir.path(), "folder", "ps3", None)
+            .unwrap();
+        assert_eq!(crate::library::scan_root(&db, None).unwrap().added, 1);
+        let snap = crate::library::snapshot(&db).unwrap();
+        assert!(snap.media[0].path.ends_with("PS3_GAME/USRDIR/EBOOT.BIN"));
+        let eboot = disc.join("PS3_GAME/USRDIR/EBOOT.BIN");
+        assert!(crate::library::ps3_folder_param(&eboot).is_some());
+        fs::remove_file(disc.join("PS3_DISC.SFB")).unwrap();
+        assert!(crate::library::ps3_folder_param(&eboot).is_none());
     }
 
     fn metadata(category: &str) -> Vec<u8> {

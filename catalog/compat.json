@@ -75,6 +75,30 @@
     },
     {
       "system": "ps3",
+      "key": "BCUS98116",
+      "status": "gameplay",
+      "checked": "2026-11-29",
+      "note": "Walked the first corridor and looked around; sound. Dumped disc folder. Write Color Buffers (the 3D view is striped without it).",
+      "runner": "rpcs3"
+    },
+    {
+      "system": "ps3",
+      "key": "BCUS98234",
+      "status": "gameplay",
+      "checked": "2026-11-29",
+      "note": "Opening mission: look input moves the view; the opening is partly scripted, so walking is untested. Sound. Dumped disc folder, Write Color Buffers. Square skips cutscenes.",
+      "runner": "rpcs3"
+    },
+    {
+      "system": "ps3",
+      "key": "NPUA80856",
+      "status": "gameplay",
+      "checked": "2026-11-29",
+      "note": "First level: looked, walked and fired; sound. Killzone HD package from the Trilogy disc, no licence needed. Needs colour and depth buffer read and write (3D view black without; Write Color Buffers alone is not enough).",
+      "runner": "rpcs3"
+    },
+    {
+      "system": "ps3",
       "key": "BCES00129",
       "status": "gameplay",
       "checked": "2026-11-28",

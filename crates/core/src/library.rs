@@ -159,13 +159,13 @@ fn walk_dir(
         if descriptor.id == "ps4" && ps4_param(&path).is_none() {
             continue;
         }
-        // Likewise a PS3 game installed in RPCS3: only its EBOOT.BIN, and only
-        // for installed games (not disc folders, updates or DLC).
+        // Likewise a PS3 game in a folder (installed or a dumped disc): only
+        // its EBOOT.BIN, and not for updates or DLC.
         if descriptor.id == "ps3"
             && path
                 .extension()
                 .is_some_and(|e| e.eq_ignore_ascii_case("bin"))
-            && ps3_installed_param(&path).is_none()
+            && ps3_folder_param(&path).is_none()
         {
             continue;
         }
@@ -246,7 +246,7 @@ fn ingest_disc(
         _ => None,
     };
     let installed = (descriptor.id == "ps3" && kind == MediaKind::Rom)
-        .then(|| ps3_installed_param(path))
+        .then(|| ps3_folder_param(path))
         .flatten();
     // Wii U folder games are named by meta/meta.xml, not by the .rpx file name.
     let wiiu = (descriptor.id == "wiiu")
@@ -323,7 +323,7 @@ fn ingest_disc(
     let title = ps3
         .as_ref()
         .map(|m| m.title.clone())
-        .or_else(|| installed.as_ref().map(|m| m.title.replace(['™', '®'], "")))
+        .or_else(|| installed.as_ref().map(|m| plain_title(&m.title)))
         .or_else(|| wiiu.as_ref().map(|m| m.title.clone()))
         .or_else(|| ps4.as_ref().map(|m| m.title.replace(['™', '®'], "")))
         .or_else(|| xbox360.as_ref().and_then(|m| m.name.clone()))
@@ -390,11 +390,16 @@ pub(crate) fn is_renpy_start_script(path: &Path) -> bool {
         })
 }
 
-/// PARAM.SFO of a PS3 game installed in RPCS3 (`<ID>/USRDIR/EBOOT.BIN`). Category
-/// `HG` is an installed game and `DG` a disc game installed from a package; `GD`
-/// is update or install data. A dumped disc folder (`PS3_GAME`) is not an
-/// installation, and the digital manuals some games add are not games.
-pub(crate) fn ps3_installed_param(path: &Path) -> Option<crate::ps3::Metadata> {
+/// PARAM.SFO of a PS3 game that boots from a folder:
+///
+/// - installed in RPCS3, `<ID>/USRDIR/EBOOT.BIN`: category `HG` is an installed
+///   game and `DG` a disc game installed from a package;
+/// - a dumped disc, `<disc>/PS3_GAME/USRDIR/EBOOT.BIN` beside
+///   `<disc>/PS3_DISC.SFB`, category `DG`.
+///
+/// `GD` is update or install data, and the digital manuals some games add are
+/// not games.
+pub(crate) fn ps3_folder_param(path: &Path) -> Option<crate::ps3::Metadata> {
     let usrdir = path.parent()?;
     if !path.file_name()?.eq_ignore_ascii_case("EBOOT.BIN")
         || !usrdir.file_name()?.eq_ignore_ascii_case("USRDIR")
@@ -402,7 +407,8 @@ pub(crate) fn ps3_installed_param(path: &Path) -> Option<crate::ps3::Metadata> {
         return None;
     }
     let game = usrdir.parent()?;
-    if game.file_name()?.eq_ignore_ascii_case("PS3_GAME") {
+    let disc = game.file_name()?.eq_ignore_ascii_case("PS3_GAME");
+    if disc && !game.parent()?.join("PS3_DISC.SFB").is_file() {
         return None;
     }
     let sfo = game.join("PARAM.SFO");
@@ -410,8 +416,18 @@ pub(crate) fn ps3_installed_param(path: &Path) -> Option<crate::ps3::Metadata> {
         return None;
     }
     let meta = crate::ps3::parse_sfo(&fs::read(sfo).ok()?).ok()?;
-    (matches!(meta.category.as_str(), "HG" | "DG") && !meta.title.ends_with("Digital Manual"))
-        .then_some(meta)
+    let wanted: &[&str] = if disc { &["DG"] } else { &["HG", "DG"] };
+    let manual = ["Digital Manual", "Manual (Digital)"]
+        .iter()
+        .any(|end| meta.title.ends_with(end));
+    (wanted.contains(&meta.category.as_str()) && !manual).then_some(meta)
+}
+
+/// A title without trademark signs, which sometimes stand where a space belongs
+/// ("Killzone™2").
+fn plain_title(title: &str) -> String {
+    let spaced = title.replace(['™', '®'], " ");
+    spaced.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// PARAM.SFO of a game installed in Vita3K. The folder is named after the title

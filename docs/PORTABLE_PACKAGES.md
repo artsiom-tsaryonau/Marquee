@@ -67,6 +67,7 @@ A package is a ZIP64 with stored (uncompressed) members: `marquee.json`
 | PS4 | Game folder, its `-UPDATE` or `-patch` folder, shadPS4 add-ons |
 | PS3 disc image | The image, plus an update installed in RPCS3 (`update/`) |
 | PS3 installed game | Its `dev_hdd0/game/<ID>` folder; imports back into RPCS3 |
+| PS3 dumped disc folder (`PS3_DISC.SFB` and `PS3_GAME/`) | The disc folder without `PS3_UPDATE` (firmware) and `PS3_GAME/LICDIR` (licence), plus an update installed in RPCS3 (`update/`) |
 | Vita game installed in Vita3K | Its `ux0/app/<ID>` folder without `sce_sys/package` (the licence); imports back into Vita3K. Not yet checked: whether an imported copy starts elsewhere |
 | Wii U folder | `code/`, `content/`, `meta/` |
 | Switch | The game file, plus Eden add-on files with a matching title ID (`extra/`) |

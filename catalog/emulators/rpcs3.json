@@ -43,6 +43,18 @@
   ],
   "seed": [
     {
+      "path": "rpcs3/custom_configs/config_BCUS98116.yml",
+      "contents": "Video:\n  Write Color Buffers: true\n"
+    },
+    {
+      "path": "rpcs3/custom_configs/config_BCUS98234.yml",
+      "contents": "Video:\n  Write Color Buffers: true\n"
+    },
+    {
+      "path": "rpcs3/custom_configs/config_NPUA80856.yml",
+      "contents": "Video:\n  Write Color Buffers: true\n  Read Color Buffers: true\n  Write Depth Buffer: true\n  Read Depth Buffer: true\n"
+    },
+    {
       "path": "rpcs3/custom_configs/config_BLES00932.yml",
       "contents": "Video:\n  Write Color Buffers: true\n"
     },
