@@ -475,9 +475,11 @@ passed. The next live gate is gameplay, followed by native save and relaunch.
   (saved during this session). Whether the same places stay smooth next time is
   not checked. Most other 50-80 ms drops have no logged cause. Session records
   are kept in `<data>/kyty-demons-souls/records/`.
-- **Saving, open:** USR-DATA files are still from 17:19 on 2026-11-29, though
-  the owner played a 24-minute session across that time and this later one. No
-  save error is logged. Not known whether the game had a reason to save.
+- **Saving, not yet checked:** USR-DATA files are still from 17:19 on
+  2026-11-29. The owner had not reached a point where the game saves, found no
+  way to quit from inside the game, and closed the window (Super/Alt+F4). No save
+  error is logged, so this is not evidence of a fault; a later save and reload
+  is still unchecked.
 - **Not yet tried:** `KYTY_SPECULATE=4` (parallel command translation, the fork's
   experimental option); `KYTY_UFFD_WP=1`.
 - **Tools:** `<state>/options.env` takes `KYTY_NAME=value` lines. While
