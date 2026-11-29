@@ -468,11 +468,19 @@ passed. The next live gate is gameplay, followed by native save and relaunch.
 - **Owner session after it** (about 3 minutes, 11,345 frames): "100% better",
   some drops left. Median 16.7 ms, 99% within 17.1 ms, 24 frames over 50 ms, 8
   over 100 ms (several in the first 10 s). The two long freezes later on, 2.1 s
-  and 1.0 s, are logged as `compile=2082` and `compile=1002` of the frame: new
-  compute pipelines (`CreateComputePipeline` 225-547 ms each, `table` ones
-  beside them) built while the frame waited. The fork's source says the static
-  precompile holds no table-mode pipelines; they are saved in `.table.bin`
-  (saved during this session). Whether the same places stay smooth next time is
+  and 1.0 s, are logged as `compile=2082` and `compile=1002` of the frame. The
+  waited-for `CreateComputePipeline` lines before them add up to 2011 and 979 ms:
+  compute pipelines missing from the store, built while the frame waited. (The
+  run also logs 367 pipelines not in the store beside 3,308 taken from it.) The
+  precompile covers specializations from the release's hints, recorded play on
+  this PC and the game's files; this session's recordings are newer than the
+  run, so running it again should cover what was met (not tried). An earlier
+  note here blamed table-mode pipelines as never precompiled, from one source
+  comment; the code does precompile them for recorded specializations. Open
+  hypothesis: the background `table` compiles slow the waited ones, as the fork
+  says NVIDIA compiles big compute shaders nearly one at a time per process.
+  Also logged: new played pipelines are no longer kept as binaries ("the driver
+  compresses binaries with its dictionary"). Whether the same places stay smooth is
   not checked. Most other 50-80 ms drops have no logged cause. Session records
   are kept in `<data>/kyty-demons-souls/records/`.
 - **Saving, not yet checked:** USR-DATA files are still from 17:19 on
