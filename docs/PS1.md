@@ -204,10 +204,16 @@ folder names, with disc 1 present and no number twice. Titles alone never join.
 
 - The app shows one entry (the first disc, without the disc tag, with the disc
   count). `marquee list` still shows every disc.
-- With DuckStation, Play writes `<data>/discsets/ps1/<game>.m3u`, launches that
-  and turns on DuckStation's `CDROM/AutoDiscChange`: it inserts the next disc when
-  the game stops the CD drive. DuckStation says this does not work for every
-  game. By hand: Esc → **Change Disc**.
+- With DuckStation, Play writes `<data>/discsets/ps1/<game>.m3u` and launches
+  that. **To change discs, press F8** at the game's prompt, pick the disc and
+  press Enter. F8 is DuckStation's `ChangeDisc` hotkey (a key you chose yourself
+  is kept); Esc → **Change Disc** opens the same list.
+- **No automatic change.** Tested 2026-11-29 on build 0.1-12083: the
+  next/previous-disc hotkeys fail with "No disc found for serial", because they
+  look in DuckStation's game list, which stays empty under `-nogui`. Its
+  `AutoDiscChange` calls the same code. It would also only trigger when a game
+  stops the CD motor, and no game says which disc it wants. The latest release
+  (0.1-12870) did not start here ("Process Startup Failed", cause unknown).
 - Memory cards: DuckStation's per-game card is named by its own disc-set database
   where it knows the game (Metal Gear Solid uses one card for both discs), else by
   the playlist name, which stays the same.
@@ -215,6 +221,5 @@ folder names, with disc 1 present and no number twice. Titles alone never join.
 
 Checked with Metal Gear Solid (USA, Rev 1): boot from the playlist, manual change
 to disc 2 in the same session, and a package export and import that kept the two
-discs together. The automatic change was not observed (it is hours into the
-game). PS2, Saturn and other disc systems are not grouped.
+discs together. The game's own disc prompt, hours in, has not been reached. PS2, Saturn and other disc systems are not grouped.
 

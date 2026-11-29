@@ -500,10 +500,35 @@ pub fn seed_duckstation(xdg_config: &Path) -> Result<()> {
     )
 }
 
-/// DuckStation then inserts the next disc when a game stops the CD drive. It
-/// does not work for every game; the pause menu's Change Disc always does.
-pub fn duckstation_auto_disc_change(xdg_config: &Path) -> Result<()> {
-    set_duckstation_keys(xdg_config, &[("CDROM", "AutoDiscChange", "true")])
+/// One key that changes discs in every multi-disc game: F8 opens DuckStation's
+/// disc list, filled from Marquee's playlist. A key the owner chose is kept.
+///
+/// DuckStation's automatic change and its next/previous-disc hotkeys are not
+/// used: build 0.1-12083 looks the other disc up in its game list, which stays
+/// empty when it is started with `-nogui`, so they fail.
+pub fn duckstation_disc_controls(xdg_config: &Path) -> Result<()> {
+    let ini = xdg_config.join("duckstation").join("settings.ini");
+    let text = if ini.is_file() {
+        fs::read_to_string(&ini)?
+    } else {
+        String::new()
+    };
+    if has_ini_key(&text, "Hotkeys", "ChangeDisc") {
+        return Ok(());
+    }
+    set_duckstation_keys(xdg_config, &[("Hotkeys", "ChangeDisc", "Keyboard/F8")])
+}
+
+fn has_ini_key(text: &str, section: &str, key: &str) -> bool {
+    let header = format!("[{section}]");
+    text.lines()
+        .skip_while(|l| !l.trim().eq_ignore_ascii_case(&header))
+        .skip(1)
+        .take_while(|l| !l.trim_start().starts_with('['))
+        .any(|l| {
+            l.split_once('=')
+                .is_some_and(|(k, _)| k.trim().eq_ignore_ascii_case(key))
+        })
 }
 
 fn set_duckstation_keys(xdg_config: &Path, keys: &[(&str, &str, &str)]) -> Result<()> {
@@ -620,6 +645,34 @@ pub(crate) fn set_ini_value(text: &str, section: &str, key: &str, value: &str) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_disc_key_is_added_once_and_the_owners_choice_stays() {
+        let home = tempfile::tempdir().unwrap();
+        let ini = home.path().join("duckstation/settings.ini");
+        fs::create_dir_all(ini.parent().unwrap()).unwrap();
+        fs::write(
+            &ini,
+            "[Hotkeys]\nPause = Keyboard/Space\n[Pad1]\nUp = Keyboard/Up\n",
+        )
+        .unwrap();
+        duckstation_disc_controls(home.path()).unwrap();
+        duckstation_disc_controls(home.path()).unwrap();
+        let text = fs::read_to_string(&ini).unwrap();
+        assert_eq!(
+            text.matches("ChangeDisc = Keyboard/F8").count(),
+            1,
+            "{text}"
+        );
+        assert!(has_ini_key(&text, "Pad1", "Up") && !has_ini_key(&text, "Hotkeys", "Up"));
+
+        fs::write(&ini, "[Hotkeys]\nChangeDisc = Keyboard/F9\n").unwrap();
+        duckstation_disc_controls(home.path()).unwrap();
+        assert_eq!(
+            fs::read_to_string(ini).unwrap(),
+            "[Hotkeys]\nChangeDisc = Keyboard/F9\n"
+        );
+    }
 
     fn ps1(region: u8) -> Vec<u8> {
         let mut image = vec![0u8; PS1_SIZE as usize];

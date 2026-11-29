@@ -171,8 +171,7 @@ pub fn launch(
             {
                 let _ = crate::profiles::prepare(Path::new(home));
                 if disc_set {
-                    // Change disc by itself when the game stops the drive.
-                    let _ = crate::bios::duckstation_auto_disc_change(Path::new(home));
+                    let _ = crate::bios::duckstation_disc_controls(Path::new(home));
                 }
             }
         }

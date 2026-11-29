@@ -33,9 +33,9 @@ for a while, not completed, and play checks do not judge sound by themselves.
   shadPS4. The [audio-patched build](../catalog/source-builds/shadps4/README.md)
   (`shadps4-ngs2`) produces sound but has not passed the wake-up prompt through
   Marquee, so the owner's library uses the released one for this game.
-- **Multi-disc PS1** games are one entry and can change discs
-  ([PS1](PS1.md#multi-disc-games)). Open: the automatic change observed at a
-  game's own disc prompt; other disc systems.
+- **Multi-disc PS1** games are one entry; F8 changes discs, and there is no
+  automatic change ([PS1](PS1.md#multi-disc-games)). Open: a game's own disc
+  prompt reached; other disc systems.
 - **Xbox 360 Arcade, the only games still stopping before gameplay:** the SEGA
   Bass Fishing package and the Dreamcast Collection disc menu ignore input. The
   cause is not input delivery: on 2026-11-29 a logging Xenia build showed the

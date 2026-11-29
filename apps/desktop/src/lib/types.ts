@@ -55,6 +55,8 @@ export interface GameEntry {
   canonicalId?: string;
   editionKey?: string;
   editionLabel?: string;
+  /** More than one for a multi-disc game shown as one entry. */
+  discCount?: number;
   launchMethod?: import('./unified').LaunchMethod;
   heroUrl?: string;
   screenshots?: { url: string; caption: string }[];

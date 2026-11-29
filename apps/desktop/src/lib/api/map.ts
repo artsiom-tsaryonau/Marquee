@@ -53,6 +53,7 @@ export function editionToGame(edition: Edition, snap: LibrarySnapshot): GameEntr
     tagline: [edition.serial, edition.region, (edition.disc_count ?? 0) > 1 ? `${edition.disc_count} discs` : null]
       .filter(Boolean).join(' · '),
     platform,
+    discCount: edition.disc_count,
     source: 'rom',
     launchMethod: edition.system === 'renpy' ? 'native' : edition.system === 'windows' ? 'compatibility' : 'emulation',
     installed: !edition.missing,
