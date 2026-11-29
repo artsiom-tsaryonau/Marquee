@@ -201,8 +201,8 @@
       "system": "xbox360",
       "key": "5345085A",
       "status": "menus",
-      "checked": "2026-11-28",
-      "note": "The disc's menu ignores keyboard and gamepad. Its four games are separate library entries (marquee xbox360-arcade)."
+      "checked": "2026-11-29",
+      "note": "The disc's menu ignores input although it receives A and Start (logging Xenia build, 2026-11-29). Its four games are separate library entries (marquee xbox360-arcade)."
     },
     {
       "system": "genesis",
@@ -308,8 +308,8 @@
       "system": "xbox360",
       "key": "58410A83",
       "status": "boots",
-      "checked": "2026-11-28",
-      "note": "Stays on the lure demo. A patched Xenia showed Start and A reaching the game through XamInputGetState, so input is delivered; the cause is unknown."
+      "checked": "2026-11-29",
+      "note": "Stays on the lure demo. Input is delivered; Xenia patches to the keystroke path changed nothing (it is not called). Cause unknown."
     },
     {
       "system": "ps4",
