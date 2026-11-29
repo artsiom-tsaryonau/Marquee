@@ -451,11 +451,12 @@ passed. The next live gate is gameplay, followed by native save and relaunch.
   and fixed 2026-11-29: runner sync now rewrites an installed launcher that
   differs from the running build's. A hidden run then showed 13 job threads at
   nice 5 and recorded frame times.
-- **Not yet tried:** the full shader precompile (upstream: shader stutter is
-  "essentially gone" afterwards; under an hour on 22 threads, about 2 GB; tied to
-  the program, driver and card, so install the patched build first; the sandbox
-  cannot run `precompile-linux.sh` yet); `KYTY_SPECULATE=4` (parallel command
-  translation, the fork's experimental option); `KYTY_UFFD_WP=1`.
+- **Shader precompile.** The owner still saw drops from 60 to 29 fps with the
+  "compiling shaders" message. The full precompile now runs in a sandbox
+  ([precompile.sh](../catalog/source-builds/kyty-demons-souls/README.md#shader-precompile));
+  first run started 2026-11-29. Its effect on stutter is not measured yet.
+- **Not yet tried:** `KYTY_SPECULATE=4` (parallel command translation, the fork's
+  experimental option); `KYTY_UFFD_WP=1`.
 - **Tools:** `<state>/options.env` takes `KYTY_NAME=value` lines. While
   `<state>/record-frames` exists, frame times go to `<state>/flips/` (on for the
   owner from 2026-11-29). PS5 launch output is kept in `<data>/logs/launch/`.

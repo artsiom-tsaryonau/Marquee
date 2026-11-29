@@ -19,3 +19,12 @@ stutter after switching. While a game runs, build with
 opens and L closes the game's Settings under `ru`, and J opens it under `us`.
 After changing the patch or the commit, build with `BUILD_ONLY=1` and repeat that
 check before installing.
+
+## Shader precompile
+
+`precompile.sh <game folder>` runs the fork's `precompile-linux.sh` in a sandbox
+that can write only `<data>/kyty-demons-souls/user/`, with the
+`kyty_shader_precompile` that `build.sh` installs beside the patched emulator.
+Close the game first; running it again resumes. `--cpus 2-15,18-31` leaves two
+cores for the desktop. Run it again after changing the program or the graphics
+driver.

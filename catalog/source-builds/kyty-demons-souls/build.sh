@@ -28,10 +28,13 @@ podman build -q -t marquee-kyty-build "$recipe" > "$work/image.log"
 podman run --rm -v "$work:/work:Z" -w /work/src \
     -e KYTY_MARCH=x86-64-v3 -e CMAKE_BUILD_PARALLEL_LEVEL="$jobs" \
     -e KYTY_CMAKE_ARGS="-DKYTY_PGO_USE=/work/src/tools/pgo/kyty-linux.profdata -DKYTY_BUILD_LINUX_LAUNCHER=OFF -DCMAKE_LINKER_TYPE=LLD" \
-    marquee-kyty-build nice -n 19 taskset -c "$cpus" ./build-linux.sh kyty_emulator \
+    marquee-kyty-build nice -n 19 taskset -c "$cpus" sh -c \
+    './build-linux.sh kyty_emulator && ./build-linux.sh kyty_shader_precompile' \
     > "$work/build.log" 2>&1
 [ "${BUILD_ONLY:-0}" = 0 ] || { echo "built $work/src/_Build/linux/kyty_emulator"; exit 0; }
-install -D -m 755 "$work/src/_Build/linux/kyty_emulator" "$data/builds/kyty-demons-souls/kyty_emulator"
+for program in kyty_emulator kyty_shader_precompile; do
+    install -D -m 755 "$work/src/_Build/linux/$program" "$data/builds/kyty-demons-souls/$program"
+done
 printf '%s %s\n' "$commit" "$(sha256sum "$recipe/marquee-layout.patch" | cut -d' ' -f1)" \
     > "$data/builds/kyty-demons-souls/source.txt"
 echo "installed $data/builds/kyty-demons-souls/kyty_emulator"
