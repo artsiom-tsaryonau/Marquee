@@ -61,7 +61,8 @@ An export and import between two test libraries passed in headless Chrome on
     marquee package covers <archive>... --in <folder>   # is everything in an old archive packaged?
 
 `marquee list` shows edition IDs. `export-all` writes `<folder>/<system>/` and
-leaves existing packages alone, so it is also how new games get packaged. It does
+leaves existing packages alone, so it is also how new games get packaged. It
+skips Windows and Ren'Py games unless `--system` names them. It does
 not refresh a package after its game changed: delete that file first. This PC's
 packages are in `~/Games/Marquee/packages/`.
 

@@ -999,7 +999,15 @@ impl Core {
         progress: &mut dyn FnMut(&Outcome),
     ) -> Result<Vec<Outcome>> {
         let mut editions = self.snapshot()?.editions;
-        editions.retain(|e| systems.is_empty() || systems.contains(&e.system));
+        // Windows and Ren'Py games are found again in their download folders, so
+        // the owner does not keep packages of them: only when asked for by name.
+        editions.retain(|e| {
+            if systems.is_empty() {
+                !matches!(e.system.as_str(), "windows" | "renpy")
+            } else {
+                systems.contains(&e.system)
+            }
+        });
         editions.sort_by(|a, b| (&a.system, &a.title).cmp(&(&b.system, &b.title)));
         let mut outcomes = Vec::new();
         for edition in editions {
