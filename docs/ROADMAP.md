@@ -92,9 +92,9 @@ their result goes to the registry or the owning guide.
 - **Play and judgement:** Demon's Souls stutter and progress (save files last
   changed 17:19 on 2026-11-29 during a longer session, cause unknown); sound in
   The Order, The Last Guardian, Demon's Souls and TMNT.
-- **Hands or hardware:** Stop on a frozen game (STOP1), a DriveClub race through
-  Install and Play (DC1), Shipwright's first launch (PATCH3), Pacific Rift add-on
-  licences, any controller check.
+- **Hands or hardware:** Stop on a frozen game (STOP1), a finished DriveClub
+  race through Install and Play (DC1; the owner has driven in it), Shipwright's
+  first launch (PATCH3), Pacific Rift add-on licences, any controller check.
 - **Decisions:** the Trash (72 GB, including the owner's own files and the old
   game archives moved there); a second copy of Demon's Souls (87 GB) as a
   package; accounts and licence agreements.
