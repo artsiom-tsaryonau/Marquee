@@ -55,7 +55,7 @@ pub fn launch(
     data_dir: Option<&Path>,
     lease: Arc<crate::instance::InstanceLock>,
 ) -> Result<Session> {
-    let (session, argv, runner_kind, isolate) = {
+    let (session, argv, runner_kind, isolate, system) = {
         let db = db.lock().unwrap_or_else(|e| e.into_inner());
         if db.running_session()?.is_some() || crate::port_sessions::has_running(&db.conn)? {
             return Err(AppError::new("LAUNCH_BUSY", "a game is already running"));
@@ -187,14 +187,23 @@ pub fn launch(
                 crate::emulators::seed_config(&def, Path::new(home));
             }
         }
-        (session, argv, runner.kind, isolate)
+        (session, argv, runner.kind, isolate, system)
     };
 
     sink.emit(crate::model::CoreEvent::SessionStarted {
         session: session.clone(),
     });
 
-    let child = spawn(&argv, if isolate { xdg_config.as_deref() } else { None });
+    // Windows and Ren'Py games have no window of their own to report a failed
+    // start in, so keep what the last launch printed.
+    let log = data_dir
+        .filter(|_| matches!(system.as_str(), "windows" | "renpy"))
+        .map(|data| data.join("logs/launch").join(format!("{edition_id}.log")));
+    let child = spawn(
+        &argv,
+        if isolate { xdg_config.as_deref() } else { None },
+        log.as_deref(),
+    );
     match child {
         Ok(mut child) => {
             let identity = ProcessIdentity::read(child.id());
@@ -240,6 +249,7 @@ pub fn launch(
                     child,
                     identity,
                     lease,
+                    log,
                 );
             });
             Ok(session)
@@ -269,16 +279,51 @@ pub fn launch(
     }
 }
 
-fn spawn(argv: &[String], xdg_config: Option<&Path>) -> std::io::Result<std::process::Child> {
+/// A failure message with the last line the game printed and where the rest is.
+fn with_log(error: &str, log: &Path) -> String {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut tail = Vec::new();
+    if let Ok(mut file) = std::fs::File::open(log) {
+        let length = file.metadata().map(|m| m.len()).unwrap_or(0);
+        let _ = file.seek(SeekFrom::Start(length.saturating_sub(4096)));
+        let _ = file.take(4096).read_to_end(&mut tail);
+    }
+    let tail = String::from_utf8_lossy(&tail);
+    match tail.lines().rev().map(str::trim).find(|l| !l.is_empty()) {
+        Some(line) => {
+            let line: String = line.chars().take(200).collect();
+            format!("{error}: {line} (full log: {})", log.display())
+        }
+        None => error.to_string(),
+    }
+}
+
+/// Where a launch's output goes; nowhere when the file cannot be made.
+fn output(log: Option<&Path>) -> (Stdio, Stdio) {
+    let opened = log.and_then(|log| {
+        std::fs::create_dir_all(log.parent()?).ok()?;
+        let out = std::fs::File::create(log).ok()?;
+        let err = out.try_clone().ok()?;
+        Some((Stdio::from(out), Stdio::from(err)))
+    });
+    opened.unwrap_or_else(|| (Stdio::null(), Stdio::null()))
+}
+
+fn spawn(
+    argv: &[String],
+    xdg_config: Option<&Path>,
+    log: Option<&Path>,
+) -> std::io::Result<std::process::Child> {
     let argv = with_launch_prefix(argv);
     let (bin, args) = argv
         .split_first()
         .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidInput, "empty argv"))?;
     let mut cmd = Command::new(bin);
+    let (stdout, stderr) = output(log);
     cmd.args(args)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
+        .stdout(stdout)
+        .stderr(stderr);
     // Its own process group, so Stop also reaches wrapper children (Wine, flatpak).
     std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
     if let Some(home) = xdg_config {
@@ -299,6 +344,7 @@ fn wait_and_finish(
     child: std::process::Child,
     identity: Option<ProcessIdentity>,
     _lease: Arc<crate::instance::InstanceLock>,
+    log: Option<std::path::PathBuf>,
 ) {
     let watched = watch_child(
         child,
@@ -314,7 +360,10 @@ fn wait_and_finish(
     let duration = watched.duration;
     let exit_code = watched.exit_code;
     let state = watched.state;
-    let error = watched.error;
+    let error = match (&log, watched.error) {
+        (Some(log), Some(error)) if state == "failed" => Some(with_log(&error, log)),
+        (_, error) => error,
+    };
 
     {
         let guard = db.lock().unwrap_or_else(|e| e.into_inner());
@@ -828,5 +877,35 @@ mod prefix_tests {
             ]
         );
         assert_eq!(ignored, argv);
+    }
+}
+
+#[cfg(test)]
+mod launch_log_tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_start_says_what_the_game_printed_last() {
+        let temp = tempfile::tempdir().unwrap();
+        let log = temp.path().join("logs/launch/game.log");
+        let argv = [
+            "/bin/sh",
+            "-c",
+            "echo starting; echo 'missing d3d12.dll' >&2; exit 3",
+        ];
+        let argv: Vec<String> = argv.iter().map(|a| a.to_string()).collect();
+        assert!(
+            spawn(&argv, None, Some(&log))
+                .unwrap()
+                .wait()
+                .unwrap()
+                .code()
+                == Some(3)
+        );
+        let message = with_log("process exited with Some(3)", &log);
+        assert!(message.starts_with("process exited with Some(3): missing d3d12.dll"));
+        assert!(message.contains("game.log"));
+        // Nothing printed, or no log at all, leaves the message as it was.
+        assert_eq!(with_log("failed", &temp.path().join("none.log")), "failed");
     }
 }

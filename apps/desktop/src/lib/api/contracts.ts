@@ -279,6 +279,7 @@ export type CoreEvent =
   | { type: 'session_started'; session: Session }
   | { type: 'session_ended'; session: Session }
   | { type: 'session_failed'; session: Session }
+  | { type: 'preferences_changed' }
   | { type: 'library_changed' }
   | { type: 'launchers_changed' }
   | { type: 'lutris_changed' }
@@ -503,7 +504,15 @@ export interface PackageExported { package:string; files:number; bytes:number; s
 export interface PackageImportReport { title:string; platform:string; files:number; bytes:number; creates:string[]; warnings:string[]; imported:boolean; }
 export type PackageAction = 'export'|'inspect'|'import';
 export interface PackageJobStatus { running:boolean; action:PackageAction|null; subject:string|null; error:{code:string;message:string}|null; result:PackageExported|PackageImportReport|null; }
+export interface WindowsStatus { watched:string[]; protons:string[]; }
+export interface DownloadReport { windows:{name:string;program:string}[]; renpy:string[]; unclear:string[]; }
 export interface LibraryApi {
+  uiPreferences(): Promise<Record<string, unknown> | null>;
+  setUiPreferences(preferences: Record<string, unknown>): Promise<void>;
+  windowsStatus(): Promise<WindowsStatus>;
+  windowsWatch(folder: string, on: boolean): Promise<string[]>;
+  windowsCheckDownloads(): Promise<DownloadReport>;
+  windowsAdd(exe: string, name: string, proton: string): Promise<string>;
   packageJobStatus(): Promise<PackageJobStatus>;
   packageJobStart(action: PackageAction, source: string, target?: string): Promise<void>;
   /** Pick one `.marquee` game package. */

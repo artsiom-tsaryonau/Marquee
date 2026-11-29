@@ -41,6 +41,13 @@ fn absolute(value: &str) -> Result<PathBuf> {
 }
 
 impl Core {
+    pub(crate) fn package_job_running(&self) -> bool {
+        self.package_job
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .running
+    }
+
     pub fn package_job_status(&self) -> Value {
         let job = self.package_job.lock().unwrap_or_else(|e| e.into_inner());
         json!({"running":job.running,"action":job.action,"subject":job.subject,"error":job.error,"result":job.result})

@@ -572,6 +572,45 @@ enum ArtworkCmd {
     },
 }
 
+/// Answer other starts while this window-less web server holds the library.
+fn own_headless(core: &Arc<Core>, url: String, port: u16) -> marquee_core::error::Result<()> {
+    use marquee_core::owner::{self, Answer, Reply, Request};
+    let held = Arc::downgrade(core);
+    owner::listen(&core.paths.data_dir, move |request| match request {
+        Request::Web => Reply {
+            url: Some(url.clone()),
+            ..Reply::default()
+        }
+        .into(),
+        // The desktop app is taking over: leave when nothing would be lost.
+        Request::Yield => {
+            let busy = held.upgrade().map(|core| core.busy_reason());
+            match busy {
+                Some(Ok(None)) => Answer {
+                    reply: Reply {
+                        yielded_port: Some(port),
+                        ..Reply::default()
+                    },
+                    then: Some(Box::new(|| {
+                        println!("The desktop app took over this library and web address.");
+                        std::process::exit(0);
+                    })),
+                },
+                Some(Ok(Some(reason))) => Reply {
+                    refused: Some(reason.into()),
+                    ..Reply::default()
+                }
+                .into(),
+                _ => Reply {
+                    refused: Some("the web server could not tell whether it is busy".into()),
+                    ..Reply::default()
+                }
+                .into(),
+            }
+        }
+    })
+}
+
 fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
@@ -821,7 +860,24 @@ fn run() -> marquee_core::error::Result<()> {
         }
         _ => {}
     }
-    let core = Arc::new(Core::open(args.data_dir, args.allow_fake)?);
+    let web = matches!(args.command, Command::Run(RunCmd::Web { .. }));
+    let core = match Core::open(args.data_dir.clone(), args.allow_fake) {
+        Ok(core) => Arc::new(core),
+        // The library is open elsewhere: show that same backend instead.
+        Err(error) if web && error.code == "INSTANCE_BUSY" => {
+            let data = marquee_core::owner::data_dir(args.data_dir)?;
+            let reply = marquee_core::owner::ask(&data, marquee_core::owner::Request::Web);
+            return match reply.and_then(|r| r.url) {
+                Some(url) => {
+                    println!("Marquee web UI: {url}");
+                    println!("Marquee is already running; this is the same live library.");
+                    Ok(())
+                }
+                None => Err(error),
+            };
+        }
+        Err(error) => return Err(error),
+    };
     match args.command {
         Command::Streaming { .. } => unreachable!("handled without Core"),
         Command::Browser(_) => unreachable!("handled without Core"),
@@ -1325,6 +1381,7 @@ fn run() -> marquee_core::error::Result<()> {
             let assets = marquee_core::server::dir_assets(web_dir);
             core.start_receipt_publisher();
             let handle = marquee_core::server::start(Arc::clone(&core), Some(assets), port)?;
+            own_headless(&core, handle.url(), handle.addr.port())?;
             println!("Marquee web UI: {}", handle.url());
             println!("Press Ctrl+C to stop.");
             loop {

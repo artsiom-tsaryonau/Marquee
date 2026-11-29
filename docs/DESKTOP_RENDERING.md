@@ -26,10 +26,29 @@ proxies follow the actual backend port, including a port selected after a
 collision. `MARQUEE_DATA_DIR` and `--data-dir PATH` select the same database
 as desktop; `MARQUEE_DEV_PORT` changes the Vite port.
 
+## One backend for the desktop app and the web
+
+Since 2026-11-29 both are views of one backend and one library
+(`~/.local/share/marquee` unless `--data-dir` or `MARQUEE_DATA_DIR` says
+otherwise). Only one process may hold a library, so a second start reaches the
+first over a private socket (`crates/core/src/owner.rs`; mode 0600 in
+`$XDG_RUNTIME_DIR`):
+
+| Running | Then started | Result |
+| --- | --- | --- |
+| Desktop app | `run web` | Prints the address of the app's own backend and exits. The app starts its full web server only when asked this way (or with `MARQUEE_WEB=1`) |
+| `run web` | Desktop app | The web server exits and the app takes the library over on the same port, so open tabs reconnect and reload. Refused while a game, stream, package job or move is running |
+| A command-line `launch` or other command | Desktop app | The app shows why it cannot open the library |
+
+Library changes and look-and-feel choices (theme, style, layout, motion, sounds,
+preferred editions) reach every view as they happen; window layout, Big Screen
+mode and volume stay per view. Music, media and tool panels reload when reopened.
+When the owning process exits, other views lose their backend until one is
+started again.
+
 An already running web-enabled desktop is reused only after authenticating
 and checking its library path. For a desktop outside the default backend port
-range, set `MARQUEE_API_URL=http://127.0.0.1:PORT`. A desktop started without
-web access holds the library lock: close it or relaunch with `scripts/run.sh both` before dev. Failed backend startup stops the command instead of leaving
+range, set `MARQUEE_API_URL=http://127.0.0.1:PORT`. A desktop started without web access starts it when dev asks. Failed backend startup stops the command instead of leaving
 an empty Vite surface. Stopping dev terminates its own process groups and
 leaves a reused desktop/backend running. Direct `pnpm dev` remains the raw
 frontend command and requires a manually supplied backend token/address.

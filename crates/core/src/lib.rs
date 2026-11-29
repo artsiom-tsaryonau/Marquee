@@ -31,6 +31,7 @@ pub mod music;
 mod music_discovery;
 mod music_metadata;
 pub mod neogeo;
+pub mod owner;
 mod package_jobs;
 pub mod packages;
 pub mod paths;
@@ -368,6 +369,54 @@ impl Core {
             Some(&self.paths.data_dir),
             self._lock.clone(),
         )
+    }
+
+    /// Look-and-feel choices every view shares, as the UI wrote them.
+    pub fn ui_preferences(&self) -> Result<Option<serde_json::Value>> {
+        Ok(self
+            .with_db(|db| db.get_setting("ui_preferences"))?
+            .and_then(|raw| serde_json::from_str(&raw).ok()))
+    }
+
+    pub fn set_ui_preferences(&self, preferences: &serde_json::Value) -> Result<()> {
+        let raw = preferences.to_string();
+        if !preferences.is_object() || raw.len() > 64 * 1024 {
+            return Err(AppError::new("BAD_REQUEST", "Invalid view preferences"));
+        }
+        if self
+            .with_db(|db| db.get_setting("ui_preferences"))?
+            .as_deref()
+            != Some(&raw)
+        {
+            self.set_setting("ui_preferences", &raw)?;
+            self.events
+                .emit(crate::model::CoreEvent::PreferencesChanged);
+        }
+        Ok(())
+    }
+
+    /// What would be lost if this process exited now; `None` when nothing would.
+    pub fn busy_reason(&self) -> Result<Option<&'static str>> {
+        if self.with_db(|db| {
+            Ok(db.running_session()?.is_some() || crate::port_sessions::has_running(&db.conn)?)
+        })? {
+            return Ok(Some("a game is running"));
+        }
+        if self.package_job_running() {
+            return Ok(Some("a game package job is running"));
+        }
+        if self
+            .storage_moves
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .running
+        {
+            return Ok(Some("an installation move is running"));
+        }
+        if self.headless_active()? {
+            return Ok(Some("a game is being streamed"));
+        }
+        Ok(None)
     }
 
     pub fn set_setting(&self, key: &str, value: &str) -> Result<()> {

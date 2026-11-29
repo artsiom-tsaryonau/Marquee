@@ -32,6 +32,15 @@ pub struct Game {
     pub post_exit: Option<PathBuf>,
 }
 
+/// What the app shows about Windows and Ren'Py games.
+#[derive(Debug, Serialize)]
+pub struct Status {
+    /// Download folders searched for new games.
+    pub watched: Vec<PathBuf>,
+    /// Proton builds Marquee has its own copy of, sorted.
+    pub protons: Vec<String>,
+}
+
 #[derive(Debug, Serialize)]
 pub struct Imported {
     pub name: String,
@@ -240,6 +249,21 @@ impl Core {
             home.join(".local/share/Steam/compatibilitytools.d"),
             home.join(".local/share/lutris/runners/wine"),
         ]
+    }
+
+    pub fn windows_status(&self) -> Result<Status> {
+        let mut protons: Vec<String> = fs::read_dir(self.windows_dir().join("proton"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| e.path().join("proton").is_file())
+            .filter_map(|e| e.file_name().into_string().ok())
+            .collect();
+        protons.sort();
+        Ok(Status {
+            watched: self.watched_downloads()?,
+            protons,
+        })
     }
 
     /// Give Marquee its own copy of a Proton build (a reflink where the disk

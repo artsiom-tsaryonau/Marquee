@@ -152,7 +152,49 @@ class AppState {
       $effect(() => save('visualEffects', this.visualEffects));
       $effect(() => save('sounds', this.sounds));
       $effect(() => save('variantPreferences', this.variantPreferences));
+      $effect(() => this.publishPreferences(JSON.stringify(this.sharedChoices())));
     });
+  }
+
+  /** What the desktop app and the browser share. Window layout stays per view. */
+  private sharedChoices() {
+    return {
+      theme: this.theme, visualStyle: this.visualStyle, libraryLayout: this.libraryLayout,
+      musicAccent: musicAccent(this.musicAccent), reduceMotion: this.reduceMotion,
+      visualEffects: this.visualEffects, sounds: this.sounds,
+      showLegacyIntegrations: this.showLegacyIntegrations, variantPreferences: this.variantPreferences,
+    };
+  }
+  /** The choices the backend holds; unset until they have been read, so a view
+   * that has just opened cannot overwrite them with its own. */
+  private sharedSent: string | undefined;
+  private publishPreferences(current: string) {
+    if (this.sharedSent === undefined || current === this.sharedSent) return;
+    this.sharedSent = current;
+    void this.api.setUiPreferences(JSON.parse(current)).catch(() => { this.sharedSent = ''; });
+  }
+  async loadPreferences() {
+    const stored = await this.api.uiPreferences();
+    if (!stored) {
+      // The first view to open shares what it already had.
+      this.sharedSent = '';
+      this.publishPreferences(JSON.stringify(this.sharedChoices()));
+      return;
+    }
+    const pick = <T,>(key: string, allowed: readonly T[], current: T) =>
+      allowed.includes(stored[key] as T) ? (stored[key] as T) : current;
+    const flag = (key: string, current: boolean) => pick(key, [true, false], current);
+    this.theme = pick('theme', ['dark', 'light'] as const, this.theme);
+    this.visualStyle = pick('visualStyle', ['aircloud', 'classic'] as const, this.visualStyle);
+    this.libraryLayout = pick('libraryLayout', ['platform', 'grid'] as const, this.libraryLayout);
+    this.musicAccent = musicAccent(stored.musicAccent ?? this.musicAccent);
+    this.visualEffects = pick('visualEffects', ['balanced', 'full'] as const, this.visualEffects);
+    this.reduceMotion = flag('reduceMotion', this.reduceMotion);
+    this.sounds = flag('sounds', this.sounds);
+    this.showLegacyIntegrations = flag('showLegacyIntegrations', this.showLegacyIntegrations);
+    const variants = stored.variantPreferences;
+    if (variants && typeof variants === 'object') this.variantPreferences = variants as Record<string, string>;
+    this.sharedSent = JSON.stringify(this.sharedChoices());
   }
 
   async boot() {
@@ -160,6 +202,8 @@ class AppState {
     this.unlisten = this.api.subscribe((event) => this.onEvent(event));
     try {
       await this.api.whenReady();
+      // A view must still open when only its choices cannot be read.
+      await Promise.resolve().then(() => this.loadPreferences()).catch(() => {});
       const snap = await this.api.snapshot();
       this.applySnapshot(snap);
       await Promise.all([this.loadPorts(), this.loadLaunchers(), this.loadLutris(), this.loadEmulators(), this.loadBios()]);
@@ -215,6 +259,7 @@ class AppState {
   }
 
   onEvent(event: CoreEvent) {
+    if (event.type === 'preferences_changed') void this.loadPreferences().catch(() => {});
     if (event.type === 'lutris_changed') void this.loadLutris();
     if (event.type === 'launchers_changed') void this.loadLaunchers();
     if (event.type === 'scan_finished') this.lastScan = event.report;

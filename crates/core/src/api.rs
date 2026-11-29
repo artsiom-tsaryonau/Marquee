@@ -32,7 +32,53 @@ fn out<T: Serialize>(value: T) -> Result<Value> {
     Ok(serde_json::to_value(value)?)
 }
 
+/// Commands that change what the library snapshot shows. After one succeeds,
+/// every other view reloads, so the desktop app and the browser stay the same.
+const CHANGES_LIBRARY: &[&str] = &[
+    "add_library_root",
+    "add_wanted_game",
+    "apply_game_fact_fields",
+    "apply_game_facts",
+    "apply_metadata_match",
+    "clear_catalogue",
+    "configure_emulator",
+    "import_bios",
+    "import_catalogue",
+    "install_emulator",
+    "install_pcsx2",
+    "intake_archive",
+    "link_catalogue",
+    "match_catalogue",
+    "prune_library",
+    "remove_bios",
+    "remove_wanted_game",
+    "rollback_emulator",
+    "select_runner",
+    "select_system_runner",
+    "set_display_mode",
+    "set_display_title",
+    "set_favourite",
+    "set_game_runner",
+    "set_torrent_settings",
+    "set_wanted_status",
+    "storage_set_folder",
+    "undo_game_fact_change",
+    "uninstall_emulator",
+    "uninstall_pcsx2",
+    "unlink_catalogue",
+    "windows_add",
+    "windows_watch",
+];
+
 pub fn dispatch(core: &Arc<Core>, cmd: &str, args: Value) -> Result<Value> {
+    let result = run(core, cmd, args);
+    if result.is_ok() && CHANGES_LIBRARY.contains(&cmd) {
+        core.events.emit(crate::model::CoreEvent::LibraryChanged);
+    }
+    result
+}
+
+fn run(core: &Arc<Core>, cmd: &str, args: Value) -> Result<Value> {
     let sink: Arc<dyn EventSink> = core.hub();
     match cmd {
         "storage_snapshot" => out(core.storage_snapshot()?),
@@ -62,6 +108,31 @@ pub fn dispatch(core: &Arc<Core>, cmd: &str, args: Value) -> Result<Value> {
             &text(&args, "source")?,
             maybe(&args, "target").as_deref(),
         )?),
+        "ui_preferences" => out(core.ui_preferences()?),
+        "set_ui_preferences" => {
+            out(core.set_ui_preferences(args.get("preferences").unwrap_or(&Value::Null))?)
+        }
+        "windows_status" => out(core.windows_status()?),
+        "windows_watch" => {
+            out(core.watch_downloads(&PathBuf::from(text(&args, "folder")?), flag(&args, "on")?)?)
+        }
+        "windows_check_downloads" => {
+            let report = core.discover_downloads(false)?;
+            if !report.is_empty() {
+                core.scan(None, None)?;
+                core.events.emit(crate::model::CoreEvent::LibraryChanged);
+            }
+            out(report)
+        }
+        "windows_add" => {
+            let proton = text(&args, "proton")?;
+            out(core.add_windows_game(
+                &PathBuf::from(text(&args, "exe")?),
+                &text(&args, "name")?,
+                None,
+                &proton,
+            )?)
+        }
         "storage_move_status" => core.storage_move_status(),
         "storage_move_review" => out(core.storage_move_start("review", &text(&args, "parent")?)?),
         "storage_move_apply" => {
@@ -505,5 +576,54 @@ pub fn dispatch(core: &Arc<Core>, cmd: &str, args: Value) -> Result<Value> {
             "BAD_REQUEST",
             format!("unknown command: {other}"),
         )),
+    }
+}
+
+#[cfg(test)]
+mod sync_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_change_made_in_one_view_is_announced_to_the_others() {
+        let data = tempfile::tempdir().unwrap();
+        let core = Arc::new(Core::open_isolated(Some(data.path().to_path_buf()), false).unwrap());
+        let hub = core.hub();
+        let events = |after| {
+            let (seq, events) = hub.wait_after(after, std::time::Duration::ZERO);
+            (seq, serde_json::to_value(events).unwrap().to_string())
+        };
+        let start = hub.seq();
+        dispatch(&core, "set_display_mode", json!({"mode": "window"})).unwrap();
+        let (after, seen) = events(start);
+        assert!(seen.contains("library_changed"), "{seen}");
+
+        // Reading, and a change that failed, announce nothing.
+        dispatch(&core, "health", Value::Null).unwrap();
+        assert!(dispatch(&core, "set_favourite", Value::Null).is_err());
+        assert_eq!(events(after).0, after);
+
+        let preferences = json!({"theme": "light"});
+        dispatch(
+            &core,
+            "set_ui_preferences",
+            json!({"preferences": preferences}),
+        )
+        .unwrap();
+        let (after, seen) = events(after);
+        assert!(seen.contains("preferences_changed"), "{seen}");
+        assert_eq!(
+            dispatch(&core, "ui_preferences", Value::Null).unwrap(),
+            preferences
+        );
+        // Writing the same choices again must not bounce between the views.
+        dispatch(
+            &core,
+            "set_ui_preferences",
+            json!({"preferences": preferences}),
+        )
+        .unwrap();
+        assert_eq!(events(after).0, after);
+        assert!(dispatch(&core, "set_ui_preferences", json!({"preferences": 3})).is_err());
     }
 }

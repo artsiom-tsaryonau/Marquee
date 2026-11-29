@@ -60,10 +60,11 @@ for a while, not completed, and play checks do not judge sound by themselves.
 
 Marquee already runs Windows games with a pinned umu-launcher and its own Proton
 copies, without Lutris ([Windows runner](LAUNCHERS.md#windows-games-without-lutris-2026-11-28)).
-Integration next means play-checking the imported Windows and Ren'Py games (one
-of each had run on the desktop on 2026-11-28; 8 Windows and 42 Ren'Py games taken
-over from Lutris had not), then closing what those checks show is missing in
-setup, runtime choice and the desktop UI. This work is the base for C1 in the
+On 2026-11-29 all 8 Windows games checked and the first 5 Ren'Py games booted and
+drew a window ([boot checks](LAUNCHERS.md); EA App, Epic and Purple were left out
+because they sign in to accounts). Next: boot-check the other Ren'Py games, play
+past the menus, then per-game Proton choice, `winecfg`/installers in the app and
+a pinned Proton download for a PC without one. This work is the base for C1 in the
 feature plan. Windows and Ren'Py games are not packaged (owner, 2026-11-28).
 
 ### 3. Stores, later

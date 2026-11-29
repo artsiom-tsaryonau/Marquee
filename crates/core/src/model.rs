@@ -388,6 +388,8 @@ pub enum CoreEvent {
         session: Session,
     },
     LibraryChanged,
+    /// Shared look-and-feel choices changed in one of the views.
+    PreferencesChanged,
     LaunchersChanged,
     LutrisChanged,
     ToolInstallStarted {

@@ -23,7 +23,11 @@ pub async fn core_call(
 /// Address (with token) that opens this same library in a browser.
 #[tauri::command]
 pub fn web_url(state: State<'_, AppState>) -> Option<String> {
-    state.web_url.clone()
+    state
+        .web_url
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
 }
 
 /// Lazily start a loopback media surface; URLs grant read access to one track.

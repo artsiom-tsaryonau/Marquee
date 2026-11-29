@@ -1,16 +1,52 @@
 mod commands;
 
 use marquee_core::server::{self, Assets};
-use marquee_core::Core;
+use marquee_core::{owner, Core};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use tauri::{Emitter, Manager};
+use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
 pub struct AppState {
     pub core: Arc<Core>,
-    pub web_url: Option<String>,
+    /// The browser address, once something has asked for it.
+    pub web_url: Arc<std::sync::Mutex<Option<String>>>,
     pub music_server: std::sync::Mutex<Option<server::ServerHandle>>,
+}
+
+/// Open the library. A window-less web server that holds it hands it over, and
+/// its port is returned so the browser tab can keep working against this app.
+fn open_library(
+    data_dir: Option<PathBuf>,
+    allow_fake: bool,
+) -> Result<(Core, Option<u16>), String> {
+    let error = match Core::open(data_dir.clone(), allow_fake) {
+        Ok(core) => return Ok((core, None)),
+        Err(error) => error,
+    };
+    if error.code != "INSTANCE_BUSY" {
+        return Err(error.message);
+    }
+    let data = owner::data_dir(data_dir.clone()).map_err(|e| e.message)?;
+    let reply = owner::ask(&data, owner::Request::Yield).unwrap_or_default();
+    let Some(port) = reply.yielded_port else {
+        return Err(match reply.refused {
+            Some(reason) => format!(
+                "The Marquee web server has the library and {reason}. Finish that, then open the app again."
+            ),
+            None => "Another Marquee process has the library, such as a game started from the command line. Close it, then open the app again.".into(),
+        });
+    };
+    for _ in 0..50 {
+        std::thread::sleep(Duration::from_millis(100));
+        match Core::open(data_dir.clone(), allow_fake) {
+            Ok(core) => return Ok((core, Some(port))),
+            Err(error) if error.code == "INSTANCE_BUSY" => {}
+            Err(error) => return Err(error.message),
+        }
+    }
+    Err("The Marquee web server did not release the library.".into())
 }
 
 /// UI files for the browser: the bundled assets in a release build, or the built
@@ -67,7 +103,24 @@ pub fn run() {
         .setup(|app| {
             let data_dir = std::env::var_os("MARQUEE_DATA_DIR").map(PathBuf::from);
             let allow_fake = std::env::var_os("MARQUEE_ALLOW_FAKE").is_some();
-            let core = Arc::new(Core::open(data_dir, allow_fake).map_err(Box::new)?);
+            let (core, taken_port) = match open_library(data_dir, allow_fake) {
+                Ok(opened) => opened,
+                Err(message) => {
+                    // Without this the app would just never appear.
+                    eprintln!("{message}");
+                    let handle = app.handle().clone();
+                    app.dialog()
+                        .message(message)
+                        .title("Marquee cannot open the library")
+                        .kind(MessageDialogKind::Error)
+                        .show(move |_| handle.exit(1));
+                    if let Some(window) = app.get_webview_window("main") {
+                        let _ = window.hide();
+                    }
+                    return Ok(());
+                }
+            };
+            let core = Arc::new(core);
             core.start_receipt_publisher();
 
             // CLI preparations may share this library while using its instance-local
@@ -83,9 +136,11 @@ pub fn run() {
             // The desktop app is standalone by default. Set MARQUEE_WEB=1 (or MARQUEE_PORT)
             // to also serve this same library to a browser; `marquee run web` runs the web
             // UI without the app.
+            // A browser that was using this library keeps its address.
             let port = std::env::var("MARQUEE_PORT")
                 .ok()
-                .and_then(|p| p.parse().ok());
+                .and_then(|p| p.parse().ok())
+                .or(taken_port);
             let web_wanted = port.is_some()
                 || std::env::var("MARQUEE_WEB").is_ok_and(|v| !matches!(v.as_str(), "" | "0"));
             let web_url = if web_wanted {
@@ -103,6 +158,40 @@ pub fn run() {
             } else {
                 None
             };
+
+            // `marquee run web` asks for the browser address here, and gets this
+            // same backend. The full server starts only when it is asked for.
+            let web_url = Arc::new(std::sync::Mutex::new(web_url));
+            {
+                let core_for_owner = Arc::downgrade(&core);
+                let web_url = Arc::clone(&web_url);
+                let app_handle = app.handle().clone();
+                if let Err(err) = owner::listen(&core.paths.data_dir, move |request| {
+                    if request != owner::Request::Web {
+                        return owner::Reply {
+                            refused: Some("is open in the desktop app".into()),
+                            ..owner::Reply::default()
+                        }
+                        .into();
+                    }
+                    let mut url = web_url.lock().unwrap_or_else(|e| e.into_inner());
+                    if url.is_none() {
+                        if let Some(core) = core_for_owner.upgrade() {
+                            match server::start(core, Some(web_assets(app_handle.clone())), None) {
+                                Ok(handle) => *url = Some(handle.url()),
+                                Err(err) => eprintln!("web access disabled: {err}"),
+                            }
+                        }
+                    }
+                    owner::Reply {
+                        url: url.clone(),
+                        ..owner::Reply::default()
+                    }
+                    .into()
+                }) {
+                    eprintln!("the web version cannot join this app: {err}");
+                }
+            }
 
             // Forward core events (from this window or from a browser tab) to the window.
             let hub = core.hub();

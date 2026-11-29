@@ -140,6 +140,7 @@ export const httpApi: LibraryApi = {
     let stopped = false;
     void (async () => {
       let after: number | null = null;
+      let lost = false;
       while (!stopped) {
         try {
           const query: string = after === null ? '' : `?after=${after}`;
@@ -147,7 +148,17 @@ export const httpApi: LibraryApi = {
           if (stopped) break;
           after = res.seq;
           for (const event of res.events) handler(event);
+          if (lost) {
+            // The backend may be another process now (the desktop app took over):
+            // reload what could have changed while nothing was listening.
+            lost = false;
+            handler({ type: 'preferences_changed' });
+            handler({ type: 'library_changed' });
+          }
         } catch {
+          // A new backend counts its events from the start again.
+          after = null;
+          lost = true;
           await sleep(2000);
         }
       }

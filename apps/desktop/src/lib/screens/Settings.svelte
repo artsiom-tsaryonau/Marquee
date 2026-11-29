@@ -6,6 +6,7 @@
   import InstallMenu from '../components/InstallMenu.svelte';
   import { musicAccents } from '../musicAppearance';
   import StoragePanel from '../components/StoragePanel.svelte';
+  import WindowsGames from '../components/WindowsGames.svelte';
 
   const categories = [['appearance', 'Appearance'], ['games', 'Games and controls'], ['library', 'Library locations'], ['storage', 'Storage'], ['providers', 'Artwork and API keys'], ['devices', 'Local sharing']] as const;
   let category = $state<string>('appearance');
@@ -36,8 +37,9 @@
     </nav>
     <div class="settings-content">
   {#if category === 'storage'}<StoragePanel />{/if}
+  {#if category === 'library'}<WindowsGames />{/if}
 
-  {#each app.systems.filter(system => system.supported_extensions.length) as entry}
+  {#each app.systems.filter(system => system.supported_extensions.length && system.id !== 'windows') as entry}
     {@const system = { id:entry.id, name:entry.display_name, emulator:entry.emulator ?? 'Emulator', kind:entry.id === 'ps1' ? 'duckstation' : entry.id === 'ps2' ? 'pcsx2' : 'emulator' }}
     {@const runner = app.runnerFor(system.id)}
     {@const choices = app.runnersFor(system.id)}

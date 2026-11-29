@@ -112,13 +112,15 @@ export async function main(args = process.argv.slice(2), env = process.env) {
     } else {
       console.log('Reusing the running Marquee backend for this library.');
     }
-    if (core && core.exitCode !== null) throw new Error('Marquee backend stopped before Vite could start.');
+    // A clean exit means `run web` found the library already open and pointed at
+    // that backend, or the desktop app took it over on the same port.
+    if (core && core.exitCode !== null && core.exitCode !== 0) throw new Error('Marquee backend stopped before Vite could start.');
     const address = `http://localhost:${config.port}/${backend.hash}`;
     console.log(`Marquee dev UI: ${address}`);
     const vite = start('pnpm', ['dev', '--port', String(config.port), '--open', address], join(root, 'apps/desktop'),
       { ...env, MARQUEE_API_URL: backend.origin }, 'inherit');
-    core?.once('exit', () => {
-      if (owned.has(vite)) { console.error('Marquee backend stopped; stopping Vite.'); process.exitCode = 1; stop(); }
+    core?.once('exit', code => {
+      if (code !== 0 && owned.has(vite)) { console.error('Marquee backend stopped; stopping Vite.'); process.exitCode = 1; stop(); }
     });
     const code = await new Promise((done, reject) => { vite.once('exit', done); vite.once('error', reject); });
     if (!process.exitCode) process.exitCode = code ?? 1;
