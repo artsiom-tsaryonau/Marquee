@@ -39,8 +39,8 @@ for a while, not completed, and play checks do not judge sound by themselves.
   ([console preparation](CONSOLE_PREPARATION.md#demons-souls-ps5-kytyps5-fork-2026-11-29)).
   The owner is playing it through Marquee (2026-11-29): saves written, about
   60 fps by the window title. The keyboard-layout patch is installed. Open: a
-  controller, the owner's judgement of stutter now that the precompiled shaders
-  load ([performance](CONSOLE_PREPARATION.md#performance-measured-2026-11-29-rtx-5090-9950x3d-unpatched-fork);
+  controller, whether progress saves (no save write since 17:19 on 2026-11-29),
+  the remaining drops (owner: much better with the precompiled shaders) ([performance](CONSOLE_PREPARATION.md#performance-measured-2026-11-29-rtx-5090-9950x3d-unpatched-fork);
   parallel mode untried), its package and source archive.
 - **TMNT: Shredder's Revenge (PS5)** reached gameplay on the general `kytyps5`
   runner in a hidden check. Open: saves across a restart, sound heard.
@@ -89,8 +89,8 @@ their result goes to the registry or the owning guide.
 
 ### Waits for the owner
 
-- **Play and judgement:** Demon's Souls stutter and progress (save files last
-  changed 17:19 on 2026-11-29 during a longer session, cause unknown); sound in
+- **Play and judgement:** a Demon's Souls save check (pick something up, Quit
+  Game from the in-game menu, then compare the save files); sound in
   The Order, The Last Guardian, Demon's Souls and TMNT.
 - **Hands or hardware:** Stop on a frozen game (STOP1), a finished DriveClub
   race through Install and Play (DC1; the owner has driven in it), Shipwright's

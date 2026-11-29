@@ -725,7 +725,7 @@
       "status": "gameplay",
       "checked": "2026-11-29",
       "runner": "kyty-demons-souls",
-      "note": "Hidden check from the owner's save: Continue, offline, walked and turned the camera in the Outpost Passage with the HUD up. With Marquee's patched build and the shader precompile loaded, in the 50 s frame-time windows covering the walk 99% of frames took 17.1 ms or less, 3-6 frames over 50 ms, worst about 100 ms; one short route, not the owner's stuttering spots. Before the precompile the owner saw drops to 29 fps. Sound recorded (not listened to). The owner has also played through Marquee. J opens and L closes Settings under the Russian layout.",
+      "note": "Hidden check from the owner's save: Continue, offline, walked and turned the camera in the Outpost Passage with the HUD up. With Marquee's patched build and the shader precompile loaded, in the 50 s frame-time windows covering the walk 99% of frames took 17.1 ms or less, 3-6 frames over 50 ms, worst about 100 ms; one short route, not the owner's stuttering spots. Before the precompile the owner saw drops to 29 fps. Sound recorded (not listened to). The owner has also played through Marquee. J opens and L closes Settings under the Russian layout. Owner, 2026-11-29, after the precompile: stutter much better ('100% better'), some drops remain.",
       "upstream": "The fork names PPSA01341; one KytyPS5 Linux report on PPSA01342 with this fork is positive (AMD)."
     },
     {

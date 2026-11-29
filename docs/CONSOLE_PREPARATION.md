@@ -465,6 +465,19 @@ passed. The next live gate is gameplay, followed by native save and relaunch.
   5 to 13 frames over 25 ms, 3 to 6 over 50 ms, worst about 100 ms. There is no
   frame-time record of the same route before, and the owner's stuttering spots
   were not visited. Check the log line after a driver or program change.
+- **Owner session after it** (about 3 minutes, 11,345 frames): "100% better",
+  some drops left. Median 16.7 ms, 99% within 17.1 ms, 24 frames over 50 ms, 8
+  over 100 ms (several in the first 10 s). The two long freezes later on, 2.1 s
+  and 1.0 s, are logged as `compile=2082` and `compile=1002` of the frame: new
+  compute pipelines (`CreateComputePipeline` 225-547 ms each, `table` ones
+  beside them) built while the frame waited. The fork's source says the static
+  precompile holds no table-mode pipelines; they are saved in `.table.bin`
+  (saved during this session). Whether the same places stay smooth next time is
+  not checked. Most other 50-80 ms drops have no logged cause. Session records
+  are kept in `<data>/kyty-demons-souls/records/`.
+- **Saving, open:** USR-DATA files are still from 17:19 on 2026-11-29, though
+  the owner played a 24-minute session across that time and this later one. No
+  save error is logged. Not known whether the game had a reason to save.
 - **Not yet tried:** `KYTY_SPECULATE=4` (parallel command translation, the fork's
   experimental option); `KYTY_UFFD_WP=1`.
 - **Tools:** `<state>/options.env` takes `KYTY_NAME=value` lines. While
