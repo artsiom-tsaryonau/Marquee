@@ -53,6 +53,7 @@ test('an unchanged production binary is reused and both explicitly enables web a
   assert.equal(f.run('both').status, 0);
   assert.equal(f.calls().filter((c) => c.kind === 'pnpm').length, before);
   assert.equal(f.calls().at(-1).web, '1');
+  assert.deepEqual(f.calls().at(-1).args, ['--open-browser']);
 });
 
 test('changed or deleted source inputs and explicit rebuilds invalidate the cached executable', (t) => {

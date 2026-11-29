@@ -53,6 +53,44 @@ impl ServerHandle {
     }
 }
 
+/// Open only an internally generated, authenticated loopback library address.
+/// The browser consumes the fragment; callers never need to copy credentials.
+pub fn open_browser(url: &str) -> Result<()> {
+    if !browser_address(url) {
+        return Err(AppError::new(
+            "WEB_BROWSER",
+            "Invalid local library address",
+        ));
+    }
+    let binary = crate::runners::which("xdg-open")
+        .ok_or_else(|| AppError::new("WEB_BROWSER", "No default browser opener found"))?;
+    let mut child = std::process::Command::new(binary)
+        .arg(url)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()?;
+    thread::spawn(move || {
+        let _ = child.wait();
+    });
+    Ok(())
+}
+
+fn browser_address(url: &str) -> bool {
+    let Some(address) = url
+        .strip_prefix("http://127.0.0.1:")
+        .or_else(|| url.strip_prefix("http://localhost:"))
+    else {
+        return false;
+    };
+    let Some((port, token)) = address.split_once("/#token=") else {
+        return false;
+    };
+    port.parse::<u16>().is_ok_and(|port| port != 0)
+        && token.len() == 64
+        && token.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
 fn music_key(token: &str, id: &str) -> String {
     use sha2::{Digest, Sha256};
     format!(
@@ -247,13 +285,19 @@ pub fn start_on(
             break;
         }
     }
-    let (server, port) = bound.ok_or_else(|| {
+    let (server, _) = bound.ok_or_else(|| {
         AppError::new(
             "SERVER_BIND",
             format!("no free local port from {base} to {}", base + 9),
         )
     })?;
-    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    // Port zero requests an OS-selected port. URLs and Host validation must use
+    // the bound port rather than the requested candidate.
+    let addr = server
+        .server_addr()
+        .to_ip()
+        .ok_or_else(|| AppError::new("SERVER_BIND", "No local TCP address assigned"))?;
+    let port = addr.port();
     let shared_token = token.clone();
     thread::spawn(move || {
         for request in server.incoming_requests() {
@@ -529,6 +573,29 @@ mod tests {
     use super::*;
     use std::io::{Read, Write};
     use std::net::TcpStream;
+
+    #[test]
+    fn browser_opener_accepts_only_complete_internal_loopback_addresses() {
+        let token = "a".repeat(64);
+        assert!(browser_address(&format!(
+            "http://127.0.0.1:47820/#token={token}"
+        )));
+        assert!(browser_address(&format!(
+            "http://localhost:47821/#token={token}"
+        )));
+        for url in [
+            format!("http://remote.example:47820/#token={token}"),
+            format!("http://127.0.0.1:0/#token={token}"),
+            format!("http://127.0.0.1:70000/#token={token}"),
+            format!("http://127.0.0.1:47820/?token={token}"),
+            "http://127.0.0.1:47820/".into(),
+            "file:///etc/passwd".into(),
+            "http://127.0.0.1:47820/#token=bad".into(),
+        ] {
+            assert!(!browser_address(&url), "{url}");
+            assert!(open_browser(&url).is_err());
+        }
+    }
 
     fn request(addr: SocketAddr, raw: &str) -> String {
         let mut stream = TcpStream::connect(addr).unwrap();

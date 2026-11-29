@@ -51,6 +51,7 @@ test('dev data selection matches desktop/XDG and removes --data-dir from backend
 test('dev waits for a ready backend and passes its actual port and authenticated UI address to Vite', async t => {
   const f = await fixture(t);
   f.tool('cargo', `import http from 'node:http'; import fs from 'node:fs';
+    if (!process.argv.includes('--no-open')) process.exit(42);
     const data=process.env.DEV_TEST_DATA;
     fs.writeFileSync(data+'/server.token','${token}');
     const server=http.createServer((req,res)=>{

@@ -63,6 +63,7 @@ class AppState {
 
   api: LibraryApi = createApi();
   webUrl = $state<string | null>(null);
+  webOpening = $state(false);
   /** Bumps after the browser cover capability arrives so cover URLs are rebuilt. */
   artReady = $state(0);
   downloadActivity = $state({ preparation: 0, torrents: 0, browser: 0 });
@@ -942,14 +943,15 @@ class AppState {
     }
   }
 
-  async copyWebUrl() {
-    if (!this.webUrl) return;
+  async openWeb() {
+    if (this.webOpening) return;
+    this.webOpening = true;
     try {
-      await navigator.clipboard.writeText(this.webUrl);
-      this.notify('Address copied. Paste it into a browser on this computer.');
-    } catch {
-      this.notify(this.webUrl);
-    }
+      await this.api.openWeb();
+      this.notify('Opening your library in the browser.');
+    } catch (error) {
+      this.notify((error as { message?: string })?.message ?? 'Could not open the browser. Try again.');
+    } finally { this.webOpening = false; }
   }
 
   async loadEmulators() {

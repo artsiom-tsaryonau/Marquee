@@ -30,6 +30,20 @@ pub fn web_url(state: State<'_, AppState>) -> Option<String> {
         .clone()
 }
 
+/// A native user action starts the same library's web server and opens its
+/// authenticated address without exposing credentials to the UI or clipboard.
+#[tauri::command]
+pub async fn open_web(state: State<'_, AppState>, app: tauri::AppHandle) -> Result<()> {
+    let core = Arc::clone(&state.core);
+    let url = Arc::clone(&state.web_url);
+    tauri::async_runtime::spawn_blocking(move || {
+        let url = super::ensure_web_url(&core, &url, &app)?;
+        marquee_core::server::open_browser(&url)
+    })
+    .await
+    .map_err(|error| AppError::new("WEB_BROWSER", error.to_string()))?
+}
+
 /// Lazily start a loopback media surface; URLs grant read access to one track.
 #[tauri::command]
 pub fn music_url(state: State<'_, AppState>, track_id: String) -> Result<String> {

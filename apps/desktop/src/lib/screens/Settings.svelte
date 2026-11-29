@@ -164,16 +164,16 @@
     {/if}
   </section>
 
-  {#if app.webUrl}
+  {#if app.api.kind === 'desktop'}
   <section class="glass-panel" hidden={category !== 'devices'}>
     <h2>Web access</h2>
     <div class="item">
       <div>
         <strong>Open this library in a browser</strong>
-        <span>Same games, same data, same launches. Only this computer can connect, and only with the key in the address.</span>
+        <span>Open the same games, data and launches in your default browser. Browser access starts when needed and connects automatically.</span>
       </div>
       <div class="row-actions">
-        <button class="btn glass small" data-nav onclick={() => app.copyWebUrl()}>Copy address</button>
+        <button class="btn glass small" data-nav disabled={app.webOpening} onclick={() => app.openWeb()}>{app.webOpening ? 'Opening…' : 'Open in browser'}</button>
       </div>
     </div>
   </section>

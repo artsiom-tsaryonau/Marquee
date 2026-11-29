@@ -659,6 +659,8 @@ export interface LibraryApi {
   whenReady(): Promise<void>;
   /** Address that opens this same library in a browser (desktop only). */
   webUrl(): Promise<string | null>;
+  /** Native action: lazily enable browser access and open its authenticated address. */
+  openWeb(): Promise<void>;
   installPcsx2(channel?: string): Promise<Runner[]>;
   refreshArtwork(editionId?: string): Promise<ArtworkReport>;
   listKeys(): Promise<KeyInfo[]>;

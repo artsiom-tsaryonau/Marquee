@@ -41,7 +41,7 @@ ensure_release() {
 case "$mode" in
   desktop|both)
     ensure_release
-    if [[ $mode == both ]]; then export MARQUEE_WEB=1; fi
+    if [[ $mode == both ]]; then export MARQUEE_WEB=1; set -- --open-browser "$@"; fi
     exec "$binary" "$@"
     ;;
   build)

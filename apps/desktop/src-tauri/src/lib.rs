@@ -67,6 +67,18 @@ fn web_assets(handle: tauri::AppHandle) -> Assets {
     })
 }
 
+fn ensure_web_url(
+    core: &Arc<Core>,
+    url: &std::sync::Mutex<Option<String>>,
+    app: &tauri::AppHandle,
+) -> marquee_core::error::Result<String> {
+    let mut url = url.lock().unwrap_or_else(|e| e.into_inner());
+    if url.is_none() {
+        *url = Some(server::start(Arc::clone(core), Some(web_assets(app.clone())), None)?.url());
+    }
+    Ok(url.as_ref().expect("web server initialized").clone())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // This must happen before GTK opens a display or starts a WebKit process.
@@ -94,9 +106,20 @@ pub fn run() {
         );
     }
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_focus();
+            }
+            if args.iter().any(|arg| arg == "--open-browser") {
+                let app = app.clone();
+                std::thread::spawn(move || {
+                    if let Some(state) = app.try_state::<AppState>() {
+                        if let Err(error) = ensure_web_url(&state.core, &state.web_url, &app)
+                            .and_then(|url| server::open_browser(&url)) {
+                            eprintln!("Could not open the browser: {}", error.message);
+                        }
+                    }
+                });
             }
         }))
         .plugin(tauri_plugin_dialog::init())
@@ -141,7 +164,8 @@ pub fn run() {
                 .ok()
                 .and_then(|p| p.parse().ok())
                 .or(taken_port);
-            let web_wanted = port.is_some()
+            let open_requested = std::env::args().any(|arg| arg == "--open-browser");
+            let web_wanted = open_requested || port.is_some()
                 || std::env::var("MARQUEE_WEB").is_ok_and(|v| !matches!(v.as_str(), "" | "0"));
             let web_url = if web_wanted {
                 match server::start(
@@ -158,6 +182,13 @@ pub fn run() {
             } else {
                 None
             };
+            if open_requested {
+                if let Some(url) = &web_url {
+                    if let Err(err) = server::open_browser(url) {
+                        eprintln!("Could not open the browser: {}. Use Settings → Local sharing → Open in browser to retry.", err.message);
+                    }
+                }
+            }
 
             // `marquee run web` asks for the browser address here, and gets this
             // same backend. The full server starts only when it is asked for.
@@ -174,17 +205,10 @@ pub fn run() {
                         }
                         .into();
                     }
-                    let mut url = web_url.lock().unwrap_or_else(|e| e.into_inner());
-                    if url.is_none() {
-                        if let Some(core) = core_for_owner.upgrade() {
-                            match server::start(core, Some(web_assets(app_handle.clone())), None) {
-                                Ok(handle) => *url = Some(handle.url()),
-                                Err(err) => eprintln!("web access disabled: {err}"),
-                            }
-                        }
-                    }
+                    let result = core_for_owner.upgrade().map(|core| ensure_web_url(&core, &web_url, &app_handle));
                     owner::Reply {
-                        url: url.clone(),
+                        url: result.as_ref().and_then(|result| result.as_ref().ok()).cloned(),
+                        refused: result.and_then(|result| result.err()).map(|error| error.message),
                         ..owner::Reply::default()
                     }
                     .into()
@@ -250,6 +274,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::core_call,
             commands::web_url,
+            commands::open_web,
             commands::music_url,
             commands::media_url
         ])

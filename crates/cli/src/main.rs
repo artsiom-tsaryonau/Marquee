@@ -365,6 +365,9 @@ enum RunCmd {
         /// Built UI directory
         #[arg(long, default_value = "apps/desktop/dist")]
         web_dir: PathBuf,
+        /// Serve without opening a browser (headless use and development tools)
+        #[arg(long)]
+        no_open: bool,
     },
 }
 
@@ -624,6 +627,22 @@ fn main() -> ExitCode {
     }
 }
 
+fn announce_web(url: &str, no_open: bool) {
+    if no_open {
+        // Explicit headless mode retains the machine-readable bootstrap link.
+        println!("Marquee web UI: {url}");
+    } else {
+        println!("Marquee web UI: {}", url.split('#').next().unwrap_or(url));
+        match marquee_core::server::open_browser(url) {
+            Ok(()) => println!("Opening your library in the default browser."),
+            Err(error) => {
+                eprintln!("Could not open a browser: {}", error.message);
+                println!("Open this private access link manually: {url}");
+            }
+        }
+    }
+}
+
 fn streaming(
     socket: Option<&std::path::Path>,
     command: &StreamingCmd,
@@ -861,6 +880,10 @@ fn run() -> marquee_core::error::Result<()> {
         _ => {}
     }
     let web = matches!(args.command, Command::Run(RunCmd::Web { .. }));
+    let no_open = matches!(
+        args.command,
+        Command::Run(RunCmd::Web { no_open: true, .. })
+    );
     let core = match Core::open(args.data_dir.clone(), args.allow_fake) {
         Ok(core) => Arc::new(core),
         // The library is open elsewhere: show that same backend instead.
@@ -869,7 +892,7 @@ fn run() -> marquee_core::error::Result<()> {
             let reply = marquee_core::owner::ask(&data, marquee_core::owner::Request::Web);
             return match reply.and_then(|r| r.url) {
                 Some(url) => {
-                    println!("Marquee web UI: {url}");
+                    announce_web(&url, no_open);
                     println!("Marquee is already running; this is the same live library.");
                     Ok(())
                 }
@@ -1377,12 +1400,16 @@ fn run() -> marquee_core::error::Result<()> {
             let report = core.refresh_artwork(edition.as_deref(), None)?;
             println!("{}", serde_json::to_string_pretty(&report)?);
         }
-        Command::Run(RunCmd::Web { port, web_dir }) => {
+        Command::Run(RunCmd::Web {
+            port,
+            web_dir,
+            no_open,
+        }) => {
             let assets = marquee_core::server::dir_assets(web_dir);
             core.start_receipt_publisher();
             let handle = marquee_core::server::start(Arc::clone(&core), Some(assets), port)?;
             own_headless(&core, handle.url(), handle.addr.port())?;
-            println!("Marquee web UI: {}", handle.url());
+            announce_web(&handle.url(), no_open);
             println!("Press Ctrl+C to stop.");
             loop {
                 thread::sleep(Duration::from_secs(3600));

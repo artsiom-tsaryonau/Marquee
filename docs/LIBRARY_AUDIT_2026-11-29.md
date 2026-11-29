@@ -111,7 +111,4 @@ mode now uses pale atmosphere gradients, a low-opacity hero image without the
 dark brightness filter, and solid readable title/logo text. Dark-mode styling
 retains its existing palette. Both production surfaces share these styles.
 
-To open the same library in a browser, close a standalone-only process, run
-`./scripts/run.sh both`, then choose Settings → Local sharing → Web access →
-Copy address. Open the copied loopback address ending in `#token=…` in a browser
-on the same computer. `./scripts/run.sh web` runs only the browser backend/UI.
+To open the same library in a browser, choose **Settings → Local sharing → Open in browser**. The web server starts when needed, and authentication is supplied automatically. `./scripts/run.sh web` opens the browser version; `./scripts/run.sh both` opens both surfaces or reaches the existing desktop instance. No normal workflow requires copying a token. `--no-open` keeps an explicit headless/script mode. The API still requires its internal token and read-only media capabilities remain separate.

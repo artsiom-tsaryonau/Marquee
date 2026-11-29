@@ -74,6 +74,7 @@ export const desktopApi: LibraryApi = {
     return typeof selected === 'string' ? selected : null;
   },
   webUrl: () => invoke<string | null>('web_url'),
+  openWeb: () => invoke<void>('open_web'),
   subscribe(handler) {
     let stopped = false;
     let stop = () => {};

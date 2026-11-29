@@ -8,14 +8,13 @@
     <span class="brand">MARQUEE</span>
     <h1 id="connection-title">{authorization ? 'Connect to your Marquee library' : 'Could not connect to Marquee'}</h1>
     {#if authorization}
-      <p>This browser needs your library’s access link. Opening the address without its key does not connect to your games.</p>
+      <p>Open your library from Marquee to connect this browser automatically.</p>
     {:else}<p role="alert">{app.loadError ?? 'The library could not be loaded.'}</p>{/if}
     <ol>
-      <li>Start desktop and browser access together with <code>./scripts/run.sh both</code>. Close an existing standalone-only window first.</li>
-      <li>In Marquee, open <strong>Settings → Local sharing → Web access</strong> and choose <strong>Copy address</strong>.</li>
-      <li>Paste the complete address ending in <code>#token=…</code> into this browser on the same computer.</li>
+      <li>In the Marquee desktop app, open <strong>Settings → Local sharing</strong>.</li>
+      <li>Choose <strong>Open in browser</strong>. Your library opens and connects automatically, including when browser access was previously off.</li>
     </ol>
-    <p class="hint">For browser access without a desktop window, run <code>./scripts/run.sh web</code> and open the full address printed in the terminal. Keep the access link private.</p>
+    <p class="hint">Or run <code>./scripts/run.sh web</code> to open the browser version directly. Use <code>./scripts/run.sh both</code> to open the desktop and browser versions together. Once connected, this browser remembers your library.</p>
     <button class="btn primary" data-nav onclick={() => app.boot()}>Try again</button>
   </section>
 </main>

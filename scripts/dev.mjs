@@ -84,7 +84,7 @@ export async function main(args = process.argv.slice(2), env = process.env) {
     let backend = await existingBackend(config, env);
     let core;
     if (!backend) {
-      core = start('cargo', ['run', '-q', '-p', 'marquee-cli', '--', '--data-dir', config.data, 'run', 'web', ...config.rest], root, env, ['inherit', 'pipe', 'inherit']);
+      core = start('cargo', ['run', '-q', '-p', 'marquee-cli', '--', '--data-dir', config.data, 'run', 'web', '--no-open', ...config.rest], root, env, ['inherit', 'pipe', 'inherit']);
       backend = await new Promise((ready, reject) => {
         let buffer = '';
         const timer = setTimeout(() => { stop(); reject(new Error('Marquee backend startup timed out.')); }, 300000);

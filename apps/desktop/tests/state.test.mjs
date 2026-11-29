@@ -14,6 +14,26 @@ const fixturePort = (id, over = {}) => ({ id, name: id, game: id, family: 'Nativ
 const initialGames = [fixtureGame('disc-a'), fixtureGame('disc-b'), fixtureGame('disc-c')];
 const initialPorts = [fixturePort('opengoal')];
 
+test('opening the browser is a native action with duplicate suppression and retryable errors', async () => {
+  const api = app.api;
+  let calls = 0, finish;
+  try {
+    app.webOpening = false;
+    app.api = { ...api, openWeb: () => { calls++; return new Promise(resolve => finish = resolve); } };
+    const pending = app.openWeb();
+    assert.equal(app.webOpening, true);
+    await app.openWeb(); assert.equal(calls, 1);
+    finish(); await pending;
+    assert.equal(app.webOpening, false);
+    assert.match(app.toast, /Opening your library/);
+    app.api = { ...api, openWeb: async () => { throw new Error('No browser opener found'); } };
+    await app.openWeb();
+    assert.equal(app.webOpening, false); assert.equal(app.toast, 'No browser opener found');
+    app.api = { ...api, openWeb: async () => { calls++; } };
+    await app.openWeb(); assert.equal(calls, 2);
+  } finally { app.api = api; app.webOpening = false; }
+});
+
 beforeEach(() => {
   app.games = structuredClone(initialGames);
   app.ports = structuredClone(initialPorts);

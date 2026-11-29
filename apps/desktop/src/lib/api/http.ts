@@ -140,6 +140,7 @@ export const httpApi: LibraryApi = {
     return window.prompt('Absolute executable path on the Marquee machine');
   },
   webUrl: async () => null,
+  openWeb: async () => { throw new Error('This library is already open in your browser.'); },
   subscribe(handler) {
     let stopped = false;
     void (async () => {
