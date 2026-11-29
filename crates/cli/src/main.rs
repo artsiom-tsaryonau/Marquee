@@ -62,6 +62,21 @@ enum Command {
         #[arg(long)]
         no_scan: bool,
     },
+    /// Add games: any archive, game folder, disc image or package, or a folder
+    /// of them. Says what each one is, then adds it and rescans.
+    Add {
+        #[arg(required = true)]
+        paths: Vec<PathBuf>,
+        /// Only say what each one is; change nothing
+        #[arg(long)]
+        dry_run: bool,
+        /// Delete each archive after it unpacked and verified
+        #[arg(long)]
+        delete: bool,
+        /// Allow packages that run an installer (PS3)
+        #[arg(long)]
+        install: bool,
+    },
     /// Remove entries whose files are gone (never played, not favourites).
     Prune,
     List {
@@ -1160,6 +1175,72 @@ fn run() -> marquee_core::error::Result<()> {
             }
         }
         Command::Torrent(_) => unreachable!("handled without Core"),
+        Command::Add {
+            paths,
+            dry_run,
+            delete,
+            install,
+        } => {
+            use marquee_core::add::{AddOptions, Route};
+            let options = AddOptions {
+                delete_source: delete,
+                allow_install: install,
+            };
+            let mut plans = Vec::new();
+            for path in paths {
+                plans.extend(core.identify_add(&path)?);
+            }
+            if plans.is_empty() {
+                println!("Nothing to add.");
+            }
+            let mut changed = false;
+            let mut failed = 0usize;
+            for plan in &plans {
+                let route = serde_json::to_value(plan.route)?;
+                let mut line = format!(
+                    "{}\n  {}",
+                    plan.path.display(),
+                    route.as_str().unwrap_or_default()
+                );
+                for part in [&plan.system, &plan.title, &plan.id].into_iter().flatten() {
+                    line.push_str(&format!(" | {part}"));
+                }
+                if plan.bytes > 0 {
+                    line.push_str(&format!(" | {:.1} GB", plan.bytes as f64 / 1e9));
+                }
+                println!("{line}");
+                if dry_run || !plan.actionable() {
+                    if !plan.note.is_empty() {
+                        println!("  {}", plan.note);
+                    }
+                    continue;
+                }
+                if plan.route == Route::InstallPs3 && !install {
+                    println!("  Skipped: it runs an installer. Pass --install to allow it.");
+                    continue;
+                }
+                match core.add_path(&plan.path, &options) {
+                    Ok(report) => {
+                        changed |= report.changed;
+                        println!("  {}", report.message);
+                    }
+                    Err(e) => {
+                        failed += 1;
+                        println!("  error {} - {}", e.code, e.message);
+                    }
+                }
+            }
+            if changed {
+                let report = core.scan(None, None)?;
+                println!("{}", serde_json::to_string_pretty(&report)?);
+            }
+            if failed > 0 {
+                return Err(AppError::new(
+                    "ADD_FAILED",
+                    format!("{failed} item(s) failed; the others were kept"),
+                ));
+            }
+        }
         Command::Prune => {
             println!("removed {}", core.prune_missing()?);
         }

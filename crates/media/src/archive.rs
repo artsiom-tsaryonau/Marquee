@@ -10,6 +10,10 @@ use std::path::{Path, PathBuf};
 
 const MAX_ENTRIES: usize = 20_000;
 const MAX_TOTAL: u64 = 128 * 1024 * 1024 * 1024;
+/// A game shipped as a folder is far larger than a disc image: one PS5 title
+/// has over 240,000 files.
+pub const GAME_MAX_ENTRIES: usize = 600_000;
+pub const GAME_MAX_TOTAL: u64 = 512 * 1024 * 1024 * 1024;
 const FREE_MARGIN: u64 = 256 * 1024 * 1024;
 /// A bare `.iso` at least this large is a DVD (PS2); smaller is a CD (PS1).
 const PS2_MIN_ISO: u64 = 750 * 1024 * 1024;
@@ -91,6 +95,32 @@ pub fn list_entries(path: &Path, kind: Kind) -> Result<Vec<Entry>> {
 /// [`list_entries`] with a limit the caller chose, for the few games that are
 /// hundreds of thousands of files.
 pub fn list_entries_bounded(path: &Path, kind: Kind, max_entries: usize) -> Result<Vec<Entry>> {
+    list_entries_within(path, kind, max_entries, MAX_TOTAL)
+}
+
+/// Refuse a listing outside the ordinary (non game folder) limits.
+pub fn require_disc_limits(entries: &[Entry]) -> Result<()> {
+    if entries.len() > MAX_ENTRIES {
+        return Err(AppError::new(
+            "INTAKE_LIMIT",
+            "Archive has too many entries",
+        ));
+    }
+    if entries.iter().map(|e| e.size).sum::<u64>() > MAX_TOTAL {
+        return Err(AppError::new(
+            "INTAKE_LIMIT",
+            "Archive would unpack to more than 128 GiB",
+        ));
+    }
+    Ok(())
+}
+
+pub fn list_entries_within(
+    path: &Path,
+    kind: Kind,
+    max_entries: usize,
+    max_total: u64,
+) -> Result<Vec<Entry>> {
     let mut out = Vec::new();
     match kind {
         Kind::Zip => {
@@ -174,10 +204,10 @@ pub fn list_entries_bounded(path: &Path, kind: Kind, max_entries: usize) -> Resu
     let total = out
         .iter()
         .try_fold(0u64, |total, e| total.checked_add(e.size));
-    if total.is_none_or(|size| size > MAX_TOTAL) {
+    if total.is_none_or(|size| size > max_total) {
         return Err(AppError::new(
             "INTAKE_LIMIT",
-            "Archive would unpack to more than 128 GiB",
+            format!("Archive would unpack to more than {} GiB", max_total >> 30),
         ));
     }
     Ok(out)
@@ -318,10 +348,13 @@ pub fn extract(path: &Path, kind: Kind, wanted: &[(Entry, PathBuf)], staging: &P
             let mut reader = ArchiveReader::new(File::open(path)?, Password::empty())
                 .map_err(|e| AppError::new("INTAKE_FORMAT", format!("Invalid 7z: {e}")))?;
             let mut failure: Option<AppError> = None;
+            let by_name: std::collections::HashMap<&str, &(Entry, PathBuf)> = wanted
+                .iter()
+                .map(|item| (item.0.raw.as_str(), item))
+                .collect();
             reader
                 .for_each_entries(|e, data| {
-                    let Some((entry, rel_out)) = wanted.iter().find(|(w, _)| w.raw == e.name())
-                    else {
+                    let Some((entry, rel_out)) = by_name.get(e.name()).copied() else {
                         return Ok(true);
                     };
                     let step = target(rel_out)
@@ -342,6 +375,75 @@ pub fn extract(path: &Path, kind: Kind, wanted: &[(Entry, PathBuf)], staging: &P
         }
     }
     Ok(())
+}
+
+/// A game that is a folder of files, found in a listing by its own marker.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GameRoot {
+    /// The folder inside the listing that is the game (empty: its top).
+    pub root: PathBuf,
+    /// What describes the game: `param.json` (PS5), `param.sfo` (PS4 or Vita)
+    /// or `PS3_GAME/PARAM.SFO`.
+    pub marker: PathBuf,
+    /// The program the game starts from.
+    pub program: PathBuf,
+}
+
+/// The game folders in a listing. A marker only counts beside its program, and
+/// folders inside another game folder belong to that game.
+pub fn game_roots(paths: &[&Path]) -> Vec<GameRoot> {
+    let lower = |p: &Path| p.to_string_lossy().to_ascii_lowercase();
+    let present: std::collections::HashMap<String, &Path> =
+        paths.iter().map(|p| (lower(p), *p)).collect();
+    let mut found: Vec<GameRoot> = Vec::new();
+    for path in paths {
+        let name = lower(path);
+        let (root, program) = if let Some(root) = ["sce_sys/param.json", "sce_sys/param.sfo"]
+            .iter()
+            .find_map(|m| marker_root(&name, m))
+        {
+            (root, "eboot.bin")
+        } else if let Some(root) = marker_root(&name, "ps3_game/param.sfo") {
+            (root, "ps3_game/usrdir/eboot.bin")
+        } else {
+            continue;
+        };
+        let wanted = if root.is_empty() {
+            program.to_string()
+        } else {
+            format!("{root}/{program}")
+        };
+        let Some(program) = present.get(&wanted) else {
+            continue;
+        };
+        // The root as spelled in the listing, not lowercased.
+        let depth = Path::new(&root).components().count();
+        found.push(GameRoot {
+            root: path.components().take(depth).collect(),
+            marker: path.to_path_buf(),
+            program: program.to_path_buf(),
+        });
+    }
+    found.sort_by(|a, b| a.root.cmp(&b.root));
+    let mut outer: Vec<GameRoot> = Vec::new();
+    for game in found {
+        if !outer
+            .iter()
+            .any(|o| o.root != game.root && game.root.starts_with(&o.root))
+        {
+            outer.push(game);
+        }
+    }
+    outer
+}
+
+fn marker_root(name: &str, marker: &str) -> Option<String> {
+    if name == marker {
+        return Some(String::new());
+    }
+    name.strip_suffix(marker)?
+        .strip_suffix('/')
+        .map(str::to_string)
 }
 
 /// Files already in `dir` (two levels deep) with the same size and extension

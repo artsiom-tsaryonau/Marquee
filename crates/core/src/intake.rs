@@ -1,4 +1,5 @@
-//! Legacy immediate intake. Durable jobs use the same shared ArchivePlan.
+//! Immediate intake, from an archive or from files on disk. Durable jobs use the
+//! same shared ArchivePlan.
 use crate::catalog;
 use crate::error::{AppError, Result};
 use crate::Core;
@@ -9,6 +10,183 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 const FREE_MARGIN: u64 = 256 * 1024 * 1024;
+/// A game's description file is a few kilobytes.
+const MAX_MARKER: u64 = 1024 * 1024;
+/// Consoles a bare disc image can turn out to belong to.
+const DISC_SYSTEMS: &[&str] = &["saturn", "ps2", "ps1", "psp", "gamecube", "ps3"];
+
+/// Where the files being added come from.
+#[derive(Debug, Clone)]
+pub(crate) enum Source {
+    Archive(Kind),
+    /// Loose files or a folder; each entry's `raw` is its path under this one.
+    Disk(PathBuf),
+}
+
+impl Source {
+    pub(crate) fn extract(
+        &self,
+        path: &Path,
+        wanted: &[(Entry, PathBuf)],
+        staging: &Path,
+    ) -> Result<()> {
+        match self {
+            Source::Archive(kind) => extract(path, *kind, wanted, staging),
+            Source::Disk(base) => {
+                for (entry, rel_out) in wanted {
+                    let from = base.join(&entry.raw);
+                    if !fs::symlink_metadata(&from)?.is_file() {
+                        return Err(unsafe_entry(&entry.raw));
+                    }
+                    let to = staging.join(rel_out);
+                    if let Some(parent) = to.parent() {
+                        fs::create_dir_all(parent)?;
+                    }
+                    if fs::copy(&from, &to)? != entry.size {
+                        return Err(AppError::new(
+                            "INTAKE_CHANGED",
+                            format!("{} changed while it was copied", from.display()),
+                        ));
+                    }
+                }
+                Ok(())
+            }
+        }
+    }
+}
+
+/// The largest cartridge a `.md` file is read as, and how many are looked at.
+const MAX_MD_ROM: u64 = 16 * 1024 * 1024;
+const MAX_MD_CHECKS: usize = 64;
+
+/// Whether a file carries the Mega Drive cartridge header.
+pub(crate) fn is_genesis_rom(path: &Path) -> Result<bool> {
+    let mut head = Vec::new();
+    std::io::Read::read_to_end(
+        &mut std::io::Read::take(fs::File::open(path)?, 0x110),
+        &mut head,
+    )?;
+    Ok(head
+        .get(0x100..0x110)
+        .is_some_and(|id| id.windows(4).any(|w| w == b"SEGA")))
+}
+
+/// Leave out files that only look like games by their name: `.md` is also a
+/// Markdown note, kept only with a cartridge header, and a `.sh` script is a
+/// Ren'Py game's only beside Ren'Py's own files.
+pub(crate) fn without_lookalikes(
+    path: &Path,
+    source: &Source,
+    entries: &[Entry],
+) -> Result<Vec<Entry>> {
+    let tmp = tempfile::tempdir()?;
+    let mut checked = 0;
+    let mut kept = Vec::new();
+    let renpy = entries
+        .iter()
+        .any(|e| matches!(ext_of(&e.rel).as_str(), "rpa" | "rpyc" | "rpy"));
+    for entry in entries {
+        if ext_of(&entry.rel) == "sh" && !renpy {
+            continue;
+        }
+        if ext_of(&entry.rel) == "md" {
+            if !(0x110..=MAX_MD_ROM).contains(&entry.size) || checked >= MAX_MD_CHECKS {
+                continue;
+            }
+            checked += 1;
+            let name = PathBuf::from(format!("{checked}.md"));
+            source.extract(path, &[(entry.clone(), name.clone())], tmp.path())?;
+            let rom = is_genesis_rom(&tmp.path().join(&name))?;
+            fs::remove_file(tmp.path().join(&name))?;
+            if !rom {
+                continue;
+            }
+        }
+        kept.push(entry.clone());
+    }
+    Ok(kept)
+}
+
+/// What a game folder says it is.
+#[derive(Debug, Clone)]
+pub(crate) struct GameInfo {
+    pub system: &'static str,
+    pub title: String,
+    pub title_id: String,
+}
+
+/// Read the description inside a game folder, wherever the folder is.
+pub(crate) fn identify_game(
+    path: &Path,
+    source: &Source,
+    entries: &[Entry],
+    game: &GameRoot,
+) -> Result<GameInfo> {
+    let refuse = |message: String| AppError::new("INTAKE_PLATFORM", message);
+    let marker = entries
+        .iter()
+        .find(|e| e.rel == game.marker)
+        .filter(|e| e.size <= MAX_MARKER)
+        .ok_or_else(|| refuse("The game's description file is missing or too large.".into()))?;
+    let tmp = tempfile::tempdir()?;
+    let json = marker
+        .rel
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("json"));
+    let name = if json {
+        "sce_sys/param.json"
+    } else {
+        "sce_sys/param.sfo"
+    };
+    source.extract(path, &[(marker.clone(), name.into())], tmp.path())?;
+    let ps3 = marker.rel.components().any(|c| {
+        c.as_os_str()
+            .to_string_lossy()
+            .eq_ignore_ascii_case("PS3_GAME")
+    });
+    let meta = if json {
+        crate::library::ps5_param(&tmp.path().join("eboot.bin"))
+            .ok_or_else(|| refuse("param.json does not describe a PS5 game.".into()))?
+    } else {
+        crate::ps3::parse_sfo(&fs::read(tmp.path().join(name))?)?
+    };
+    let system = if json {
+        "ps5"
+    } else if ps3 {
+        "ps3"
+    } else if meta.title_id.starts_with("PCS") {
+        return Err(refuse(format!(
+            "{} is a Vita game folder. Vita games are installed in Vita3K.",
+            meta.title
+        )));
+    } else {
+        "ps4"
+    };
+    if system == "ps4" && meta.category == "gp" {
+        return Err(refuse(format!(
+            "{} is a PS4 update. Updates are not added on their own yet.",
+            meta.title
+        )));
+    }
+    Ok(GameInfo {
+        system,
+        title: meta.title,
+        title_id: meta.title_id,
+    })
+}
+
+/// A dump padded with zeros has no program: refuse it before unpacking it all.
+fn require_program(path: &Path) -> Result<()> {
+    let mut head = [0u8; 4];
+    let read = std::io::Read::read(&mut fs::File::open(path)?, &mut head)?;
+    if read < head.len() || head == [0; 4] {
+        return Err(AppError::new(
+            "INTAKE_DAMAGED",
+            "The game's program file is empty or starts with zeros: the download is damaged. Nothing was added.",
+        ));
+    }
+    Ok(())
+}
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -46,6 +224,16 @@ fn is_saturn(dir: &Path, wanted: &[(Entry, PathBuf)]) -> bool {
 
 /// Move published files to another system's folder, keeping their layout.
 fn move_published(from: &Path, to: &Path, wanted: &[(Entry, PathBuf)]) -> Result<()> {
+    if let Some((_, rel)) = wanted.iter().find(|(_, rel)| to.join(rel).exists()) {
+        return Err(AppError::new(
+            "INTAKE_EXISTS",
+            format!(
+                "{} already exists. The new files are left in {}.",
+                to.join(rel).display(),
+                from.display()
+            ),
+        ));
+    }
     for (_, rel) in wanted {
         let target = to.join(rel);
         if let Some(parent) = target.parent() {
@@ -120,11 +308,176 @@ impl Core {
         Ok(dir)
     }
 
+    /// The library folder holding this title, if a game folder of it is there.
+    pub(crate) fn installed_title(&self, system: &str, title_id: &str) -> Result<Option<PathBuf>> {
+        let snapshot = self.snapshot()?;
+        let editions: BTreeSet<&str> = snapshot
+            .editions
+            .iter()
+            .filter(|e| e.system == system)
+            .map(|e| e.id.as_str())
+            .collect();
+        Ok(snapshot
+            .media
+            .iter()
+            .filter(|m| m.available && editions.contains(m.edition_id.as_str()))
+            .find(|m| {
+                let meta = match system {
+                    "ps5" => crate::library::ps5_param(&m.path),
+                    "ps4" => crate::library::ps4_param(&m.path),
+                    "ps3" => crate::library::ps3_folder_param(&m.path),
+                    _ => None,
+                };
+                meta.is_some_and(|meta| meta.title_id == title_id)
+            })
+            .map(|m| m.path.clone()))
+    }
+
+    /// Add a game that is a folder: keep every file under its own top folder.
+    fn place_game(
+        &self,
+        archive: &Path,
+        source: &Source,
+        entries: &[Entry],
+        game: &GameRoot,
+        delete_source: bool,
+    ) -> Result<IntakeReport> {
+        let info = identify_game(archive, source, entries, game)?;
+        let report = |outcome, dest: Option<PathBuf>, files, message: String| IntakeReport {
+            archive: archive.to_path_buf(),
+            outcome,
+            system: Some(info.system.into()),
+            dest,
+            files,
+            message,
+            source_removed: false,
+        };
+        let label = format!("{} [{}]", info.title, info.title_id);
+        if let Some(have) = self.installed_title(info.system, &info.title_id)? {
+            return Ok(report(
+                Outcome::AlreadyPresent,
+                have.parent().map(Path::to_path_buf),
+                vec![],
+                format!("{label} is already in the library."),
+            ));
+        }
+        let name: std::ffi::OsString = match game.root.file_name() {
+            Some(name) => name.to_os_string(),
+            None => match source {
+                Source::Archive(_) => archive.file_stem(),
+                Source::Disk(_) => archive.file_name(),
+            }
+            .map(|n| n.to_os_string())
+            .unwrap_or_else(|| info.title_id.clone().into()),
+        };
+        let wanted: Vec<(Entry, PathBuf)> = entries
+            .iter()
+            .filter_map(|e| {
+                let inside = e.rel.strip_prefix(&game.root).ok()?;
+                (!e.rel.components().any(|c| c.as_os_str() == "__MACOSX"))
+                    .then(|| (e.clone(), Path::new(&name).join(inside)))
+            })
+            .collect();
+        let outside = entries.len() - wanted.len();
+        let root = self.intake_root(info.system)?;
+        let dest = root.join(&name);
+        if dest.exists() {
+            let same = wanted
+                .iter()
+                .all(|(e, rel)| fs::metadata(root.join(rel)).is_ok_and(|m| m.len() == e.size));
+            if same {
+                return Ok(report(
+                    Outcome::AlreadyPresent,
+                    Some(dest),
+                    vec![],
+                    format!("{label} is already unpacked there."),
+                ));
+            }
+            return Err(AppError::new(
+                "INTAKE_EXISTS",
+                format!(
+                    "{} exists and differs. Nothing was changed.",
+                    dest.display()
+                ),
+            ));
+        }
+        let need: u64 = wanted.iter().map(|(e, _)| e.size).sum();
+        require_preparation_space(free_bytes(&root), need.saturating_add(FREE_MARGIN))?;
+        let staging = root.join(format!(".marquee-intake-{}", Uuid::new_v4()));
+        fs::create_dir_all(&staging)?;
+        let result = (|| -> Result<()> {
+            let (program, rest): (Vec<_>, Vec<_>) = wanted
+                .iter()
+                .cloned()
+                .partition(|(e, _)| e.rel == game.program);
+            source.extract(archive, &program, &staging)?;
+            for (_, rel) in &program {
+                require_program(&staging.join(rel))?;
+            }
+            source.extract(archive, &rest, &staging)?;
+            fs::rename(staging.join(&name), &dest)?;
+            Ok(())
+        })();
+        let _ = fs::remove_dir_all(&staging);
+        result?;
+        let mut message = format!("Added {label}: {} files.", wanted.len());
+        if outside > 0 {
+            message.push_str(&format!(
+                " {outside} file(s) outside the game folder were left out."
+            ));
+        }
+        let mut done = report(
+            Outcome::Imported,
+            Some(dest),
+            vec![name.to_string_lossy().into_owned()],
+            message,
+        );
+        if delete_source && matches!(source, Source::Archive(_)) && outside == 0 {
+            let verified = wanted
+                .iter()
+                .all(|(e, r)| fs::metadata(root.join(r)).is_ok_and(|m| m.len() == e.size));
+            if verified {
+                fs::remove_file(archive)?;
+                done.source_removed = true;
+            }
+        }
+        Ok(done)
+    }
+
     /// Unpack one archive into the library. Does not rescan; call `scan` after.
     pub fn intake_archive(&self, archive: &Path, delete_source: bool) -> Result<IntakeReport> {
+        let kind = kind_of(archive)?;
+        let entries = list_entries_within(archive, kind, GAME_MAX_ENTRIES, GAME_MAX_TOTAL)?;
+        self.place(archive, Source::Archive(kind), entries, delete_source)
+    }
+
+    /// The shared second half of every file import. `delete_source` only ever
+    /// removes an archive.
+    pub(crate) fn place(
+        &self,
+        archive: &Path,
+        source: Source,
+        entries: Vec<Entry>,
+        delete_source: bool,
+    ) -> Result<IntakeReport> {
         self.storage_move_ready()?;
         let _storage_gate = self.headless_gate.lock().unwrap_or_else(|e| e.into_inner());
         self.storage_move_ready()?;
+        let delete_source = delete_source && matches!(source, Source::Archive(_));
+        let paths: Vec<&Path> = entries.iter().map(|e| e.rel.as_path()).collect();
+        match game_roots(&paths).as_slice() {
+            [] => require_disc_limits(&entries)?,
+            [game] => return self.place_game(archive, &source, &entries, game, delete_source),
+            several => {
+                return Err(AppError::new(
+                    "INTAKE_PLATFORM",
+                    format!(
+                        "This holds {} game folders. Add them one at a time.",
+                        several.len()
+                    ),
+                ))
+            }
+        }
         let report = |outcome, system: Option<String>, dest, files, message: String| IntakeReport {
             archive: archive.to_path_buf(),
             outcome,
@@ -134,16 +487,13 @@ impl Core {
             message,
             source_removed: false,
         };
-        let kind = kind_of(archive)?;
-        let entries = list_entries(archive, kind)?;
         let stem = archive
             .file_stem()
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_else(|| "game".into());
-        let playable: Vec<Entry> = entries
-            .iter()
+        let playable: Vec<Entry> = without_lookalikes(archive, &source, &entries)?
+            .into_iter()
             .filter(|e| !is_junk(&e.rel))
-            .cloned()
             .collect();
         if playable.is_empty() {
             return Ok(report(
@@ -161,7 +511,10 @@ impl Core {
             .collect();
 
         // Arcade sets stay zipped.
-        if systems.is_empty() && kind == Kind::Zip && looks_like_neogeo_set(&stem, &playable) {
+        if systems.is_empty()
+            && matches!(source, Source::Archive(Kind::Zip))
+            && looks_like_neogeo_set(&stem, &playable)
+        {
             let dest_dir = self.intake_root("neogeo")?;
             let name = archive
                 .file_name()
@@ -256,11 +609,16 @@ impl Core {
             })
             .collect();
 
-        // .cue/.iso are guessed as PlayStation; a Saturn disc moved on first import.
-        if system == "ps1" {
-            if let Some(saturn) = self.existing_root("saturn")? {
+        // .cue/.iso are only a guess until the disc is read, so an earlier import
+        // may have filed these under another console.
+        let guessed_disc = system == "ps1" || system == "ps2";
+        if guessed_disc {
+            for other in DISC_SYSTEMS.iter().filter(|other| **other != system) {
+                let Some(folder) = self.existing_root(other)? else {
+                    continue;
+                };
                 let present = wanted.iter().all(|(e, rel)| {
-                    let path = saturn.join(rel);
+                    let path = folder.join(rel);
                     fs::metadata(&path).is_ok_and(|m| {
                         m.len() == e.size
                             || (ext_of(rel) == "cue" && crate::cue::manifest(&path).is_ok())
@@ -269,8 +627,8 @@ impl Core {
                 if present {
                     return Ok(report(
                         Outcome::AlreadyPresent,
-                        Some("saturn".into()),
-                        Some(saturn),
+                        Some((*other).into()),
+                        Some(folder),
                         wanted
                             .iter()
                             .map(|(_, r)| r.display().to_string())
@@ -341,9 +699,11 @@ impl Core {
         let staging = dest_dir.join(format!(".marquee-intake-{}", Uuid::new_v4()));
         fs::create_dir_all(&staging)?;
         let mut original_xbox = false;
+        let mut read_from_disc: BTreeSet<&'static str> = BTreeSet::new();
+        let mut serial: Option<String> = None;
         let result = (|| -> Result<()> {
             let todo: Vec<(Entry, PathBuf)> = pending.iter().map(|p| (*p).clone()).collect();
-            extract(archive, kind, &todo, &staging)?;
+            source.extract(archive, &todo, &staging)?;
             // Repair provider CUE quoting before publishing any files. Replacing
             // the two delimiter bytes preserves archive size verification.
             for (_, rel) in &todo {
@@ -374,6 +734,24 @@ impl Core {
                     return Err(AppError::new("INTAKE_PLATFORM", "Xbox-family ISO detected. Use Downloads and archives with an explicit Xbox 360 review. Source retained."));
                 }
             }
+            if guessed_disc {
+                for (_, rel) in &todo {
+                    if !matches!(ext_of(rel).as_str(), "iso" | "bin") {
+                        continue;
+                    }
+                    let path = staging.join(rel);
+                    if let Some(found) = marquee_media::iso::disc_system(&path)? {
+                        read_from_disc.insert(found);
+                        if matches!(found, "ps1" | "ps2") && serial.is_none() {
+                            let disc = marquee_media::iso::identify_disc_track(&path, 0, None)?;
+                            serial = disc.serial.map(|id| match disc.region {
+                                Some(region) => format!("{id}, {region}"),
+                                None => id,
+                            });
+                        }
+                    }
+                }
+            }
             for (_, rel) in &todo {
                 let to = dest_dir.join(rel);
                 if let Some(parent) = to.parent() {
@@ -395,16 +773,27 @@ impl Core {
         let _ = fs::remove_dir_all(&staging);
         result?;
 
-        let (system, dest_dir) = if original_xbox {
-            let xbox = self.intake_root("xbox")?;
-            move_published(&dest_dir, &xbox, &wanted)?;
-            ("xbox".to_string(), xbox)
-        } else if system == "ps1" && is_saturn(&dest_dir, &wanted) {
-            let saturn = self.intake_root("saturn")?;
-            move_published(&dest_dir, &saturn, &wanted)?;
-            ("saturn".to_string(), saturn)
+        let on_disc = (read_from_disc.len() == 1)
+            .then(|| read_from_disc.iter().next().copied())
+            .flatten();
+        let actual = if original_xbox {
+            "xbox".to_string()
+        } else if guessed_disc && is_saturn(&dest_dir, &wanted) {
+            "saturn".to_string()
         } else {
-            (system, dest_dir)
+            on_disc.map_or_else(|| system.clone(), str::to_string)
+        };
+        let (system, dest_dir, supported) = if actual == system {
+            (system, dest_dir, supported)
+        } else {
+            let supported = catalog::by_id(&actual).is_ok();
+            let folder = if supported {
+                self.intake_root(&actual)?
+            } else {
+                dest_dir.with_file_name(&actual)
+            };
+            move_published(&dest_dir, &folder, &wanted)?;
+            (actual, folder, supported)
         };
 
         let files: Vec<String> = wanted
@@ -424,6 +813,10 @@ impl Core {
                     files.len()
                 ),
             )
+        };
+        let message = match &serial {
+            Some(serial) => format!("{message} Disc {serial}."),
+            None => message,
         };
         let message = match possible_duplicates(&dest_dir, &wanted) {
             d if d.is_empty() => message,

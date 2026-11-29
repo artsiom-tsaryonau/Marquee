@@ -5,6 +5,43 @@ archive preparation**. The legacy immediate importer remains available below.
 M2 now runs it in a separate hidden `marquee-manager` process; the launcher owns
 library registration. See the [manager lifecycle/delivery contract](MARQUEE_MANAGER.md#implemented-worker-lifecycle-m2).
 
+## Adding games: one entry (2026-11-30)
+
+`marquee add <paths>...` takes archives, game folders, disc images, cartridges,
+packages, or a folder of them (looked through one level). It first says what each
+one is, from its contents, then adds it and rescans.
+
+```sh
+marquee add ~/Downloads --dry-run   # only say what each one is
+marquee add "Game.rar"              # add it
+marquee add dlc.pkg --install       # allow a PS3 package to install
+```
+
+Core: `identify_add` and `add_path` (`crates/core/src/add.rs`), also backend
+commands with `path`, `delete_source` and `allow_install`. The app has no screen
+for them yet; its archive import uses the same importer underneath, so the rules
+for game folders and discs apply there too.
+
+| Input | What happens |
+| --- | --- |
+| `.zip` / `.7z` / `.rar` with disc images or cartridges | Unpacked ([detection](#legacy-system-detection)); the console of an `.iso` or `.bin` is read from the disc (PS1, PS2, PSP, PS3, GameCube; also Saturn and Xbox), and a PS1/PS2 serial is reported |
+| A PS3, PS4 or decrypted PS5 game folder, loose or in an archive | Every file under the game's own folder goes to that console; the title and ID come from `param.json` / `PARAM.SFO`. A title already in the library is not added again. A program file that starts with zeros is refused before the rest is unpacked. Up to 600,000 files and 512 GiB |
+| A loose `.iso`, `.cue` with its tracks, or cartridge | Copied into the library; a disc that names no console is refused |
+| `.marquee` package, Xbox 360 Arcade package | Their existing importers |
+| PS3 `.pkg` | Installed into RPCS3, only with `--install` |
+| PS4 / PS5 / PSP / Vita `.pkg` (also inside archives), PS4 updates, Vita folders, Windows programs, Xbox 360 discs | Refused with the reason |
+| Unfinished (`.part`, empty placeholder) or unreadable downloads | Refused with the reason |
+
+Sources are never removed, except an archive with `--delete` after its files
+verified. Something unrecognised is left out of a folder's list. A `.md` file
+counts as a cartridge only with the Mega Drive header, and a `.sh` script as
+Ren'Py only beside Ren'Py files (both once imported notes and tools as games).
+
+Not covered: an archive's disc is identified only after unpacking; BIOS and
+firmware (`bios import`) and Windows games (`windows add`) keep their own
+commands; the reviewed preparation below is still a second archive route; there
+is no job progress, cancel or inbox folder.
+
 ## Saved preparation workflow (implemented)
 
 Games → Downloads and archives → add paths → choose a supported platform →
@@ -122,9 +159,10 @@ acceptance; tests cover shared dispatch and batch failure/recovery behavior.
 
 | Contents | Result |
 | --- | --- |
+| A game folder (see [one entry](#adding-games-one-entry-2026-11-30)) | Kept whole under its console |
 | One cartridge image (`.nes`, `.sfc`, `.gb`, `.gbc`, `.pce`, `.z64`, `.nds`, ...) | File goes straight into that system's root |
 | `.cue`/`.chd`/`.pbp`, or `.bin` with a `.cue` | PS1; several files get a folder named after the archive |
-| `.iso` | PS2 if at least 750 MiB, otherwise PS1 (a size guess; check the result) |
+| `.iso` | Read from the disc; if it names no console, PS2 if at least 750 MiB, otherwise PS1 (a guess; check the result) |
 | `.md`/`.gen`/`.smd` | Extracted into a registered Genesis root; launched through managed BlastEm |
 | ZIP with `.rom` entries or `NNN-` MAME-style names | Arcade (Neo Geo) set copied **unchanged** next to the other sets |
 | Only `.bin` (BIOS), or only text/images | Skipped with a hint; use `marquee bios import` for BIOS |
@@ -150,7 +188,7 @@ Documents and images in the archive (`.txt`, `.nfo`, `.jpg`, ...) are ignored. A
 ### Legacy safety
 
 - Entries must stay inside the destination: `..`, absolute paths and symlinks refuse the whole archive before anything is written.
-- At most 20,000 entries and 128 GiB unpacked; an entry may not write more bytes than it declares.
+- At most 20,000 entries and 128 GiB unpacked (game folders: 600,000 and 512 GiB); an entry may not write more bytes than it declares.
 - Free disk space (plus 256 MiB) is checked first.
 - Files are unpacked into a hidden staging folder and moved into place afterwards, so a failure leaves no partial game.
 - Existing files with the same name and size are left alone (`AlreadyPresent`). A file of at least 64 MiB with the same size and extension as something already in the folder produces a **possible duplicate** warning, never a skip or delete.
@@ -174,5 +212,5 @@ Documents and images in the archive (`.txt`, `.nfo`, `.jpg`, ...) are ignored. A
   characters without saying so; this reader returns them whole. Listing a
   223,257-file archive takes about 530 MB of memory (UnRAR about 115 MB).
 - Desktop drop/file picking and browser host-path UI are implemented. Watched inbox folders and restart-persistent jobs remain open.
-- System detection is by extension and size; it does not read the disc image to tell PS1 from PS2, and does not verify ROM hashes.
+- Compressed disc formats (`.chd`, `.pbp`) are still filed by extension, and ROM hashes are not verified.
 - Whether a Neo Geo set actually runs depends on its BIOS and parent sets (see `neogeo.rs`).

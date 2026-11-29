@@ -37,6 +37,7 @@ fn out<T: Serialize>(value: T) -> Result<Value> {
 const CHANGES_LIBRARY: &[&str] = &[
     "add_library_root",
     "add_wanted_game",
+    "add_path",
     "apply_game_fact_fields",
     "apply_game_facts",
     "apply_metadata_match",
@@ -453,6 +454,21 @@ fn run(core: &Arc<Core>, cmd: &str, args: Value) -> Result<Value> {
             out(core.start_preparation(&text(&args, "id")?, &text(&args, "review_token")?)?)
         }
         "cancel_preparation" => out(core.cancel_preparation(&text(&args, "id")?)?),
+        "identify_add" => out(core.identify_add(std::path::Path::new(&text(&args, "path")?))?),
+        "add_path" => {
+            let flag = |name: &str| args.get(name).and_then(|v| v.as_bool()).unwrap_or(false);
+            let report = core.add_path(
+                std::path::Path::new(&text(&args, "path")?),
+                &crate::add::AddOptions {
+                    delete_source: flag("delete_source"),
+                    allow_install: flag("allow_install"),
+                },
+            )?;
+            if report.changed {
+                core.scan(None, None)?;
+            }
+            out(report)
+        }
         "intake_archive" => {
             let path = std::path::PathBuf::from(text(&args, "path")?);
             let delete = args

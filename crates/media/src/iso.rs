@@ -77,6 +77,49 @@ pub fn identify_disc_track(path: &Path, base: u64, stride: Option<u64>) -> Resul
     Ok(unresolved())
 }
 
+/// Which console a disc image's contents say it is for, whatever its name or
+/// size: `ps1`, `ps2`, `psp`, `ps3`, `gamecube` or `wii`. None when the image
+/// carries none of these marks (Saturn and Xbox have their own readers).
+pub fn disc_system(path: &Path) -> Result<Option<&'static str>> {
+    let mut file = File::open(path)?;
+    let mut head = [0u8; 32];
+    if file.read(&mut head)? == head.len() {
+        if head[0x1c..0x20] == [0xc2, 0x33, 0x9f, 0x3d] {
+            return Ok(Some("gamecube"));
+        }
+        if head[0x18..0x1c] == [0x5d, 0x1c, 0x9e, 0xa3] {
+            return Ok(Some("wii"));
+        }
+    }
+    for probe in PROBES {
+        let Some(dir) = read_root_dir(&mut file, probe, 0)? else {
+            continue;
+        };
+        if find_entry(&dir, b"PS3_DISC.SFB").is_some() {
+            return Ok(Some("ps3"));
+        }
+        if find_entry(&dir, b"UMD_DATA.BIN").is_some() || find_entry(&dir, b"PSP_GAME").is_some() {
+            return Ok(Some("psp"));
+        }
+        if let Some(cnf) = read_system_cnf(&mut file, probe, 0)? {
+            let key = |wanted: &str| {
+                cnf.lines().any(|line| {
+                    line.split_once('=')
+                        .is_some_and(|(k, _)| k.trim().eq_ignore_ascii_case(wanted))
+                })
+            };
+            return Ok(if key("BOOT2") {
+                Some("ps2")
+            } else if key("BOOT") {
+                Some("ps1")
+            } else {
+                None
+            });
+        }
+    }
+    Ok(None)
+}
+
 pub fn identify_ps2_iso(path: &Path) -> Result<DiscIdentity> {
     identify_disc_iso(path)
 }
@@ -183,7 +226,8 @@ fn block_offset(probe: Probe, block: u64) -> u64 {
     block * probe.stride + probe.data_offset
 }
 
-fn read_system_cnf(file: &mut File, probe: Probe, base: u64) -> Result<Option<String>> {
+/// The root directory of an ISO 9660 volume laid out as `probe`.
+fn read_root_dir(file: &mut File, probe: Probe, base: u64) -> Result<Option<Vec<u8>>> {
     let mut pvd = [0u8; SECTOR as usize];
     file.seek(SeekFrom::Start(base + block_offset(probe, 16)))?;
     if file.read(&mut pvd)? < SECTOR as usize {
@@ -211,7 +255,14 @@ fn read_system_cnf(file: &mut File, probe: Probe, base: u64) -> Result<Option<St
     };
     let mut dir = vec![0u8; size];
     read_logical(file, probe, base, root_block, &mut dir)?;
-    let Some((file_extent, file_size)) = find_cnf(&dir) else {
+    Ok(Some(dir))
+}
+
+fn read_system_cnf(file: &mut File, probe: Probe, base: u64) -> Result<Option<String>> {
+    let Some(dir) = read_root_dir(file, probe, base)? else {
+        return Ok(None);
+    };
+    let Some((file_extent, file_size)) = find_entry(&dir, b"SYSTEM.CNF") else {
         return Ok(None);
     };
     if file_size == 0 || file_size as usize > MAX_CNF {
@@ -238,7 +289,7 @@ fn read_logical(
     Ok(())
 }
 
-fn find_cnf(dir: &[u8]) -> Option<(u32, u32)> {
+fn find_entry(dir: &[u8], wanted: &[u8]) -> Option<(u32, u32)> {
     let mut i = 0;
     while i < dir.len() {
         let len = dir[i] as usize;
@@ -254,7 +305,7 @@ fn find_cnf(dir: &[u8]) -> Option<(u32, u32)> {
         if 33 + ident_len <= rec.len() {
             let ident = rec[33..33 + ident_len].to_ascii_uppercase();
             let name = ident.split(|b| *b == b';').next().unwrap_or(&ident);
-            if name == b"SYSTEM.CNF" {
+            if name == wanted {
                 let extent = u32::from_le_bytes(rec[2..6].try_into().ok()?);
                 let size = u32::from_le_bytes(rec[10..14].try_into().ok()?);
                 return Some((extent, size));
@@ -327,6 +378,27 @@ fn dir_record(extent: u32, size: u32, flags: u8, name: &[u8]) -> Vec<u8> {
 mod tests {
     use super::*;
     use std::io::Write;
+
+    #[test]
+    fn a_disc_names_its_console_by_content() {
+        let tmp = tempfile::tempdir().unwrap();
+        let disc = tmp.path().join("anything.iso");
+        let check = |bytes: Vec<u8>| {
+            std::fs::write(&disc, bytes).unwrap();
+            disc_system(&disc).unwrap()
+        };
+        let cnf = |text: &str| build_test_iso(&[("SYSTEM.CNF", text.as_bytes())]);
+        assert_eq!(check(cnf("BOOT2 = cdrom0:\\SCES_517.19;1\n")), Some("ps2"));
+        assert_eq!(check(cnf("BOOT = cdrom:\\SCES_009.84;1\n")), Some("ps1"));
+        assert_eq!(
+            check(build_test_iso(&[("UMD_DATA.BIN", b"x")])),
+            Some("psp")
+        );
+        let mut cube = vec![0u8; 64];
+        cube[0x1c..0x20].copy_from_slice(&[0xc2, 0x33, 0x9f, 0x3d]);
+        assert_eq!(check(cube), Some("gamecube"));
+        assert_eq!(check(build_test_iso(&[("README.TXT", b"x")])), None);
+    }
 
     #[test]
     fn parses_boot2_serial_variants() {

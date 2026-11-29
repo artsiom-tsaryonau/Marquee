@@ -1,3 +1,4 @@
+pub mod add;
 pub mod api;
 pub mod app_lists;
 pub mod artwork;

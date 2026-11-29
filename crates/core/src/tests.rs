@@ -1264,7 +1264,9 @@ fn genesis_archive_becomes_a_playable_cartridge_with_its_own_bios_free_runner() 
             zip::write::SimpleFileOptions::default(),
         )
         .unwrap();
-    archive.write_all(b"fixture cartridge").unwrap();
+    let mut cartridge = vec![0u8; 0x200];
+    cartridge[0x100..0x110].copy_from_slice(b"SEGA MEGA DRIVE ");
+    archive.write_all(&cartridge).unwrap();
     archive
         .start_file("Vimm's Lair.txt", zip::write::SimpleFileOptions::default())
         .unwrap();

@@ -456,7 +456,7 @@ fn vita_installed_param(path: &Path) -> Option<crate::ps3::Metadata> {
 }
 
 /// `sce_sys/param.json` of a decrypted PS5 game, read beside its eboot.bin.
-fn ps5_param(path: &Path) -> Option<crate::ps3::Metadata> {
+pub(crate) fn ps5_param(path: &Path) -> Option<crate::ps3::Metadata> {
     if !path.file_name()?.eq_ignore_ascii_case("eboot.bin") {
         return None;
     }
@@ -485,7 +485,7 @@ fn ps5_param(path: &Path) -> Option<crate::ps3::Metadata> {
 }
 
 /// PARAM.SFO of a prepared PS4 game, read beside its eboot.bin.
-fn ps4_param(path: &Path) -> Option<crate::ps3::Metadata> {
+pub(crate) fn ps4_param(path: &Path) -> Option<crate::ps3::Metadata> {
     if !path.file_name()?.eq_ignore_ascii_case("eboot.bin") {
         return None;
     }
