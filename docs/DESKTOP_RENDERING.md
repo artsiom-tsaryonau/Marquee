@@ -55,6 +55,34 @@ frontend command and requires a manually supplied backend token/address.
 
 The desktop/both modes use `target/release/marquee-desktop`, resolving custom Cargo target directories through `cargo metadata`. They build on first launch and when source files or source-directory mtimes are newer than the executable, excluding dependency/build-output directories. Directory mtimes also detect deleted source inputs. `MARQUEE_REBUILD=1` forces rebuilding. Build errors stop launch; a failed build never silently opens an older executable. `pnpm run:desktop` and `pnpm build:desktop` are equivalent entry points.
 
+### Build skew (reviewed 2026-11-29)
+
+The library, games, play results and the main view choices (theme, style, layout,
+effects, motion, sounds, edition choices) are shared. Window mode, sidebar state
+and volumes stay per interface, in browser storage. What can still differ is the
+**program** that owns the library:
+
+- The application menu starts `target/release/marquee-desktop` as last built.
+  `run.sh desktop` and `run.sh both` rebuild it when sources changed.
+- `run.sh web` always builds the UI from disk and a debug `marquee` from the
+  current source. It has its own binary, catalogue and UI build.
+- Each binary carries its own catalogue. Runner sync writes runners and bundled
+  launcher scripts from it, so an older binary can put older ones back.
+- A desktop owner serves the browser its embedded UI, so that browser matches the
+  window. With a web owner both come from the current source.
+
+On 2026-11-29 the desktop binary predated the newest commits; all binaries were
+then rebuilt from one commit. Not yet built:
+
+1. **A build identity** (commit, and whether the tree was edited) in every binary
+   and UI build, reported by `health` and shown in Settings.
+2. **A warning** when the running owner is older than the source tree's last
+   build, or the browser's UI differs from its backend's.
+3. **No downgrades:** an older build leaves newer launcher scripts alone.
+4. **One build path:** `run.sh web` uses the same release binaries as the desktop
+   app, and one command rebuilds them all. The menu entry should not compile
+   silently at launch.
+
 ## Rendering policy
 
 The native Linux entry point selects rendering settings **before GTK/WebKit initializes**. The launch script no longer unconditionally disables DMA-BUF. This also covers direct execution of the built binary.
