@@ -5,6 +5,29 @@ library with a Jellyfin-like experience alongside games. This is a roadmap;
 the implemented OST player serves local desktop/browser use, not remote accounts
 or a production LAN media service.
 
+### Collection browsing — 2026-11-29
+
+Images and Videos now open a searchable grid of visual collection cards, using
+Soundtrack's browse-first layout. Collection names omit generated prefixes in
+the UI; stored names, attribution and game links remain unchanged. Search matches
+collection and relevant media titles. Videos excludes image-only collections;
+empty collections remain accessible for adding or restoring media.
+
+Opening a card leads to its gallery, with **All collections** restoring the
+previous search and card focus. A game's sole collection opens directly. Image
+navigation supports previous/next, arrow keys, Escape, fullscreen and focus
+restoration. Videos retain the existing player and resume positions. Collection
+artwork is used for video-card decoration; it is not presented as a frame from
+the video, and browsing does not preload video streams.
+
+Edit/remove, disc browsing, restoring hidden media and unlinking are in options
+menus. Linking an existing collection is collapsed until requested. Empty and
+search states offer specific next actions. Grids load in batches of 36 collections
+and 48 assets, with one non-spoiler preview per visible collection. No Soundtrack
+layout or backend media storage behavior changed. Both desktop and browser use
+this same component. Automated filtering, preview safety, unavailable-media and
+URL-retry tests cover the data behavior; live visual acceptance remains pending.
+
 ### Gallery reliability and curation — 2026-11-27
 
 Gallery URLs resolve independently for the selected collection and media type.
