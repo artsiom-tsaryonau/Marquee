@@ -44,7 +44,9 @@ for a while, not completed, and play checks do not judge sound by themselves.
   `XamInputGetKeystrokeEx`, and patching that path changed nothing, so no patch
   was kept. Untested lead: these packages run as trials under Xenia's default
   `license_mask = 0`; changing it unlocks full versions, so it is the owner's
-  call. The collection's four games are separate library entries. Packages with
+  call. Upstream build `1650ca7` (2026-11-29, reworks in-process title launch)
+  behaved the same on both, so the pin stays at `e6c8c7f`. The collection's four
+  games are separate library entries. Packages with
   separate data files are not supported.
 - **Owner checks:** Stop on a frozen game (STOP1), a DriveClub race through
   Install and Play (DC1), Shipwright's first launch (PATCH3), The Order's sound,
