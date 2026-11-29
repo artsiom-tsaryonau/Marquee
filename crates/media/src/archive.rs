@@ -88,7 +88,9 @@ pub fn list_entries(path: &Path, kind: Kind) -> Result<Vec<Entry>> {
     list_entries_bounded(path, kind, MAX_ENTRIES)
 }
 
-fn list_entries_bounded(path: &Path, kind: Kind, max_entries: usize) -> Result<Vec<Entry>> {
+/// [`list_entries`] with a limit the caller chose, for the few games that are
+/// hundreds of thousands of files.
+pub fn list_entries_bounded(path: &Path, kind: Kind, max_entries: usize) -> Result<Vec<Entry>> {
     let mut out = Vec::new();
     match kind {
         Kind::Zip => {
@@ -279,11 +281,15 @@ pub fn extract(path: &Path, kind: Kind, wanted: &[(Entry, PathBuf)], staging: &P
             }
         }
         Kind::Rar => {
+            // Looked up by position: a linear search per entry takes hours for a
+            // game of a few hundred thousand files.
+            let by_index: std::collections::HashMap<usize, &(Entry, PathBuf)> =
+                wanted.iter().map(|item| (item.0.index, item)).collect();
             let mut archive = crate::rar::Archive::open(path)?;
             let mut index = 0usize;
             let mut done = 0usize;
             while let Some(h) = archive.next()? {
-                if let Some((entry, rel_out)) = wanted.iter().find(|(w, _)| w.index == index) {
+                if let Some((entry, rel_out)) = by_index.get(&index).copied() {
                     if h.directory || h.name != entry.raw || h.size != entry.size {
                         return Err(AppError::new(
                             "INTAKE_FORMAT",
