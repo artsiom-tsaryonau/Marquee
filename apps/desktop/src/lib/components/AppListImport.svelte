@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { app } from '../state.svelte';
   import { asError } from '../api/core';
   import type { AppListEntry, AppListReview } from '../api/contracts';
-  let expanded = $state(false);
+  let { initiallyExpanded = false }: { initiallyExpanded?: boolean } = $props();
+  let expanded = $state(untrack(() => initiallyExpanded));
   let source = $state('My app list');
   let filename = $state('');
   let original = $state('');

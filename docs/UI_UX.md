@@ -3,8 +3,15 @@
 Updated 2026-10-24. This is an implementation
 record, not a replacement for [the roadmap](ROADMAP.md). Direct Steam, then
 compatibility/Epic, then GOG remain the store milestones. Navigation is Home,
-Games, Music, Media, Tools, Streaming and Settings. Downloads and archives is a
+Games, Media (Music/Images/Videos), Tools, Streaming and Settings. Downloads and archives is a
 Games-library panel, not a top-level destination.
+
+## Cross-tab audit — 2026-11-30
+
+See the [cross-tab UX audit](UX_AUDIT_2026-11-30.md) for the screenshot findings,
+implemented Tools improvements, source-backed principles, remaining priorities
+and visual acceptance limits. Tools now uses progressively disclosed filters,
+normalized platform facets, explicit results/reset controls and readable metadata.
 
 ## Emulator selection beside Play (2026-10-25)
 

@@ -13,9 +13,11 @@
   import EmulatorDialog from '../components/EmulatorDialog.svelte';
   import LutrisSource from '../components/LutrisSource.svelte';
   import PurpleLauncher from '../components/PurpleLauncher.svelte';
-  import PlatformIcon from '../components/PlatformIcon.svelte';
   import ToolCard from '../components/ToolCard.svelte';
   import Icon from '../components/Icon.svelte';
+  import SearchField from '../components/MediaSearch.svelte';
+  import ToolMenu from '../components/MusicMenu.svelte';
+  import { toolMatchesFilters, toolNeedsAttention, toolPlatformCounts, type ToolAvailability } from '../toolBrowser';
 
   // Everything that opens, runs or hosts games is one kind of thing here; what separates
   // them is the platform they serve, exactly like the Library.
@@ -32,8 +34,11 @@
   const runnerSystem = (r: Runner) => (r.kind === 'duckstation' ? 'ps1' : 'ps2');
 
   let query = $state('');
-  let onlyReady = $state(false);
-  let attentionOnly = $state(false);
+  let searchBox = $state<HTMLDivElement>();
+  let availability = $state<ToolAvailability>('all');
+  let filtersOpen = $state(false);
+  let appListsOpen = $state(false);
+  let refreshing = $state(false);
   let kind = $state('');
   let compact = $state(false);
   let platform = $state('');
@@ -100,14 +105,18 @@
   };
   const items = $derived(
     all
-      .filter((i) => matchesText(i) && (!onlyReady || i.ready) && (!platform || i.platforms.includes(platform)) && (!kind || i.t === kind || (kind === 'bios' && i.t === 'bios-empty')) && (!attentionOnly || !i.ready || (i.t === 'port' && i.p.status !== 'ready') || (i.t === 'emulator' && (i.e.status === 'update' || i.e.firmware?.some((f) => f.required && !f.present)))))
+      .filter((i) => matchesText(i) && toolMatchesFilters(i, { platform, kind, availability }))
       .sort((a, b) => Number(b.ready) - Number(a.ready) || a.name.localeCompare(b.name)),
   );
-  const platforms = $derived(
-    [...new Set(all.flatMap((i) => i.platforms))].sort((a, b) => labelOf(a).localeCompare(labelOf(b))),
-  );
+  const platforms = $derived(toolPlatformCounts(all).sort(([a],[b])=>labelOf(a).localeCompare(labelOf(b))));
   const ready = $derived(all.filter((i) => i.ready).length);
-  onMount(() => { void app.loadLaunchers(); void app.loadEmulators(); void app.loadBios(); void app.loadPorts(); });
+  const attention = $derived(all.filter(toolNeedsAttention).length);
+  const filterCount = $derived(Number(!!platform)+Number(!!kind)+Number(availability!=='all'));
+  const filtering = $derived(!!query.trim()||filterCount>0);
+  const kindLabels:Record<string,string>={emulator:'Emulators',launcher:'Launchers',port:'Native ports',source:'Library connections',bios:'Firmware',runner:'External emulators'};
+  async function clearFilters(){query='';platform='';kind='';availability='all';await tick();searchBox?.querySelector('input')?.focus();}
+  async function refreshTools(){if(refreshing)return;refreshing=true;try{await Promise.all([app.loadLaunchers(),app.loadEmulators(),app.loadBios(),app.loadPorts()]);}finally{refreshing=false;}}
+  onMount(() => { void refreshTools(); });
 
   async function dropBios(system: string) {
     if (biosConfirm !== `bios:${system}`) {
@@ -148,11 +157,16 @@
 
 <div class="tools" class:compact>
   <header class="tool-hero">
-    <div class="hero-copy"><h1>Tools</h1><p>Manage the software and firmware your games need. {ready} available tools and resources.</p></div>
+    <div class="hero-copy"><h1>Tools</h1><p>Manage the emulators, native engines and firmware behind your games.</p></div>
     {#if app.neededEmulators.length}
       <button class="btn glass" data-nav onclick={() => app.installNeededEmulators()} title={app.neededEmulators.map((e) => e.name).join(', ')}><Icon name="download" /> Install what my library needs ({app.neededEmulators.length})</button>
     {/if}
-    <button class="btn glass" data-nav onclick={() => edit()}><Icon name="plus" /> Add custom launcher</button>
+    <ToolMenu label="Manage tools" text="Manage tools">
+      <button data-nav onclick={()=>edit()}><Icon name="plus" size={16}/>Add custom launcher</button>
+      <button data-nav disabled={app.biosBusy} onclick={()=>app.importBios()}><Icon name="folder" size={16}/>{app.biosBusy?'Importing…':'Import BIOS / firmware'}</button>
+      <button data-nav aria-expanded={appListsOpen} onclick={()=>appListsOpen=!appListsOpen}><Icon name="grid" size={16}/>App list discovery</button>
+      <button data-nav disabled={refreshing} onclick={refreshTools}><Icon name="refresh" size={16}/>{refreshing?'Refreshing…':'Refresh tools'}</button>
+    </ToolMenu>
   </header>
 
   {#if draft}
@@ -177,21 +191,25 @@
     </div>
   {/if}
 
-  <AppListImport />
+  {#if appListsOpen}<AppListImport initiallyExpanded />{/if}
 
-  <div class="toolbar glass-panel">
-    <label class="search"><Icon name="search" size={18} /><input bind:value={query} data-nav aria-label="Search tools" placeholder="Search emulators, ports, launchers, firmware…" /></label>
-    <button class="chip" class:on={onlyReady} data-nav aria-pressed={onlyReady} onclick={() => (onlyReady = !onlyReady)}>Available only</button>
-    <button class="chip" class:on={attentionOnly} data-nav aria-pressed={attentionOnly} onclick={() => (attentionOnly = !attentionOnly)}>Needs attention</button>
-    <select class="ui-select" data-nav aria-label="Tool type" bind:value={kind}><option value="">All types</option><option value="emulator">Emulators</option><option value="launcher">Launchers</option><option value="port">Native ports</option><option value="source">Library connections</option><option value="bios">Firmware</option><option value="runner">External emulators</option></select>
-    <button class="chip" data-nav aria-pressed={app.showLegacyIntegrations} onclick={() => (app.showLegacyIntegrations = !app.showLegacyIntegrations)}>Legacy integrations</button>
-    <button class="chip" data-nav aria-pressed={compact} onclick={() => (compact = !compact)}>Compact view</button>
-    <button class="btn glass small" data-nav disabled={app.biosBusy} onclick={() => app.importBios()}><Icon name="folder" size={16} />{app.biosBusy ? 'Importing…' : 'Import BIOS'}</button>
-    <button class="btn glass small" data-nav disabled={app.launchersLoading} onclick={() => { void app.loadLaunchers(); void app.loadEmulators(); void app.loadBios(); void app.loadPorts(); }}><Icon name="refresh" size={16} /> Refresh</button>
-  </div>
-  <div class="filters" data-nav-row aria-label="Platforms">
-    <button class="chip" class:on={!platform} data-nav aria-pressed={!platform} onclick={() => (platform = '')}>All platforms <span>{all.length}</span></button>
-    {#each platforms as p}<button class="chip" class:on={platform === p} data-nav aria-pressed={platform === p} title={labelOf(p)} onclick={() => (platform = p)}><PlatformIcon platform={p} size={22} />{labelOf(p)} <span>{all.filter((i) => i.platforms.includes(p)).length}</span></button>{/each}
+  <div class="tool-controls">
+    <div class="toolbar">
+      <div class="tool-search" bind:this={searchBox}><SearchField bind:value={query} placeholder="Search emulators, ports, launchers or firmware" label="Search tools"/></div>
+      <button class="chip" class:on={availability==='attention'} data-nav aria-pressed={availability==='attention'} onclick={()=>availability=availability==='attention'?'all':'attention'}>Needs attention <span>{attention}</span></button>
+      <button class="chip" class:on={filtersOpen||filterCount>0} data-nav aria-expanded={filtersOpen} aria-controls="tool-filters" onclick={()=>filtersOpen=!filtersOpen}><Icon name="settings" size={16}/>Filters{#if filterCount}<span>{filterCount}</span>{/if}</button>
+      <button class="chip" class:on={compact} data-nav aria-pressed={compact} onclick={()=>compact=!compact}><Icon name="grid" size={16}/>Wide cards</button>
+    </div>
+    {#if filtersOpen}
+      <div class="filter-panel glass-panel" id="tool-filters">
+        <label>Platform<select class="ui-select" data-nav bind:value={platform}><option value="">All platforms</option>{#each platforms as [id,count]}<option value={id}>{labelOf(id)} · {count}</option>{/each}</select></label>
+        <label>Tool type<select class="ui-select" data-nav bind:value={kind}><option value="">All types</option>{#each Object.entries(kindLabels) as [id,label]}<option value={id}>{label}</option>{/each}</select></label>
+        <label>Status<select class="ui-select" data-nav bind:value={availability}><option value="all">All statuses</option><option value="available">Available</option><option value="attention">Needs attention</option></select></label>
+        <label class="legacy-choice"><input type="checkbox" data-nav bind:checked={app.showLegacyIntegrations}/>Show optional legacy integrations</label>
+      </div>
+    {/if}
+    <div class="results"><p aria-live="polite">{items.length} of {all.length} tools and resources · {ready} available{refreshing?' · Refreshing…':''}</p>{#if filtering}<button class="text-button" data-nav onclick={clearFilters}>Clear filters</button>{/if}</div>
+    {#if filterCount}<p class="active-filters">{[platform?labelOf(platform):'',kind?kindLabels[kind]:'',availability==='available'?'Available':availability==='attention'?'Needs attention':''].filter(Boolean).join(' · ')}</p>{/if}
   </div>
 
   {#if app.launcherError}<div class="empty glass-panel" role="alert"><p>{app.launcherError}</p><button class="btn glass" data-nav onclick={() => app.loadLaunchers()}>Try again</button></div>{/if}
@@ -201,18 +219,17 @@
         {@const e = item.e}
         {@const busy = app.emulatorBusy[e.id]}
         <ToolCard seed={`emulator:${e.id}`} kind="Emulator" title={e.name} subtitle={e.systems.map(labelOf).join(' · ')}
-          detail={e.firmware?.some((f) => f.required && !f.present) ? 'Required firmware is missing' : e.integrated ? 'Supports library launch · game setup may be required' : 'Opens separately · library launch not supported'}
-          badge={{ text: e.status === 'not_installed' ? 'Not installed' : e.status === 'update' ? 'Update available' : 'Installed', tone: e.status === 'ready' ? 'ok' : e.status === 'update' ? 'warn' : '' }}
+          detail={e.firmware?.some((f) => f.required && !f.present) ? 'Required firmware is missing' : e.integrated ? 'Library launch supported' : 'Opens separately · no library launch adapter'}
+          badge={{ text: e.firmware?.some(f=>f.required&&!f.present)&&e.status!=='not_installed'?'Firmware needed':e.status === 'not_installed' ? 'Not installed' : e.status === 'update' ? 'Update available' : 'Installed', tone: e.firmware?.some(f=>f.required&&!f.present)&&e.status!=='not_installed'?'warn':e.status === 'ready' ? 'ok' : e.status === 'update' ? 'warn' : '' }}
           icon={app.artReady >= 0 ? coverSrc(e.icon) : undefined} ready={item.ready} {busy} onopen={() => (app.emulatorDialogId = e.id)}>
           {#snippet actions()}
             {#if e.status === 'not_installed'}
               <button class="btn primary small" data-nav disabled={!!busy} onclick={() => app.installEmulator(e)}><Icon name="download" size={15} />{busy ? 'Installing…' : 'Install'}</button>
-            {:else if e.status === 'update'}
-              <button class="btn primary small" data-nav disabled={!!busy} onclick={() => app.installEmulator(e)}>Update</button>
             {:else}
               <button class="btn primary small" data-nav disabled={!!busy} onclick={() => app.openEmulator(e)}><Icon name="play" size={15} />Open</button>
             {/if}
-            <button class="btn glass small" data-nav onclick={() => (app.emulatorDialogId = e.id)}><Icon name="settings" size={15} />Configure</button>
+            {#if e.status==='update'}<button class="btn glass small" data-nav disabled={!!busy} onclick={()=>app.installEmulator(e)}>Update</button>{/if}
+            <button class="btn glass small" data-nav disabled={!!busy} onclick={() => (app.emulatorDialogId = e.id)}><Icon name="settings" size={15} />Configure</button>
           {/snippet}
         </ToolCard>
       {:else if item.t === 'port'}
@@ -303,7 +320,7 @@
         </ToolCard>
       {/if}
     {:else}
-      <div class="empty glass-panel"><Icon name="controller" size={28} /><h3>{app.launchersLoading ? 'Finding your tools…' : 'Nothing matches'}</h3><p>Change the platform or search, import BIOS, or add a launcher.</p><button class="btn glass" data-nav onclick={() => app.importBios()}>Import BIOS</button><button class="btn glass" data-nav onclick={() => edit()}>Add launcher</button></div>
+      <div class="empty glass-panel"><Icon name="controller" size={28} /><h3>{app.launchersLoading ? 'Finding your tools…' : 'Nothing matches'}</h3><p>{filtering?'Try another search or clear the current filters.':'Refresh tools to detect installed software, or add a custom launcher.'}</p>{#if filtering}<button class="btn glass" data-nav onclick={clearFilters}>Clear filters</button>{:else}<button class="btn glass" data-nav disabled={refreshing} onclick={refreshTools}>Refresh tools</button><button class="btn glass" data-nav onclick={()=>edit()}>Add launcher</button>{/if}</div>
     {/each}
   </div>
 
@@ -326,12 +343,24 @@
   .compact .tool-grid { grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr)); }
   .compact :global(.tile) { height:80px; }
   .compact :global(.pic) { width:48px; height:48px; }
-  .tools { padding:var(--page-spacing) var(--gutter) 64px; display:grid; gap:30px; max-width:1600px; margin:auto; }
+  .tools { --music-text:var(--accent); padding:var(--page-spacing) var(--gutter) 64px; display:grid; gap:22px; max-width:1600px; margin:auto; }
   .tool-hero { display:flex; flex-wrap:wrap; align-items:center; gap:22px; }
   .hero-copy { flex:1; min-width:240px; } h1 { margin:5px 0 8px; font-size:var(--font-page-title); letter-spacing:-.02em; } h2 { margin:0; font-size:21px; letter-spacing:-.4px; } h3 { margin:0 0 8px; font-size:17px; }
   p { color:var(--text-soft); margin:5px 0; line-height:1.6; }
-  .filters { display:flex; flex-wrap:wrap; gap:8px; margin-top:-14px; } .filters .chip span { opacity:.6; margin-left:4px; } .source-dialog { position:relative; } .source-dialog .close { position:absolute; top:14px; right:14px; z-index:1; }
-  .toolbar { display:flex; flex-wrap:wrap; gap:12px; padding:12px; border-radius:16px; align-items:center; } .search { display:flex; align-items:center; gap:10px; flex:1; min-width:220px; color:var(--text-dim); padding:0 8px; } .search input { background:transparent; border:0; padding:10px 0; }
+  .source-dialog { position:relative; } .source-dialog .close { position:absolute; top:14px; right:14px; z-index:1; }
+  .tool-controls { display:grid; gap:12px; }
+  .toolbar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+  .tool-search { flex:1 1 300px; min-width:0; }
+  .toolbar .chip { display:flex; align-items:center; justify-content:center; gap:7px; min-height:40px; }
+  .toolbar .chip span { font-variant-numeric:tabular-nums; }
+  .filter-panel { display:flex; align-items:end; flex-wrap:wrap; gap:16px; padding:18px; border-radius:12px; }
+  .filter-panel label { display:grid; gap:8px; min-width:180px; flex:1; font-size:var(--font-small); }
+  .filter-panel select { width:100%; }
+  .filter-panel .legacy-choice { display:flex; align-items:center; min-height:40px; flex:1 1 100%; }
+  .results { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  .results p,.active-filters { margin:0; font-size:var(--font-caption); color:var(--text-dim); }
+  .results .text-button { min-height:36px; color:var(--text-soft); }
+  :global(:root) .tools :global(.btn.primary) { color:var(--game-play-ink); background:var(--game-play); box-shadow:none; }
   input { min-width:0; width:100%; border:1px solid var(--line); background:var(--field); color:var(--text); border-radius:10px; padding:12px; font:inherit; box-sizing:border-box; } input:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
   .section-heading { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:18px; } .tool-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,275px),1fr)); gap:16px; }
   
@@ -341,5 +370,5 @@
   .modal-wrap { position:fixed; inset:0; z-index:40; display:grid; place-items:start center; overflow:auto; padding:6vh 24px; background:rgb(0 0 0 / .6); backdrop-filter:var(--overlay-filter); } .modal-wrap .editor { width:min(820px,100%); } .editor { border-radius:20px; padding:26px; display:grid; gap:18px; } .editor .section-heading { margin:0; } .fields { display:grid; grid-template-columns:1fr 1fr; gap:18px; } .fields label { display:grid; gap:9px; font-size:13px; } .fields .wide { grid-column:1/-1; } .path-field { display:flex; gap:8px; } .path-field input { flex:1; } .optional { color:var(--text-dim); font-weight:normal; font-size:12px; } .templates { display:flex; align-items:center; flex-wrap:wrap; gap:8px; font-size:12px; color:var(--text-dim); }
   fieldset { border:1px solid var(--line); padding:16px; border-radius:12px; display:grid; gap:10px; } legend { padding:0 8px; font-size:13px; } .argument { display:flex; gap:8px; } .pin-choice { display:flex; gap:10px; align-items:center; font-size:13px; } input[type=checkbox] { width:18px; height:18px; accent-color:var(--accent); }
   footer { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding-top:16px; border-top:1px solid var(--line); } footer span { flex:1; min-width:220px; font-size:12px; color:var(--text-dim); line-height:1.6; } .error { color:var(--bad); } 
-  @media(max-width:800px) { .tools { padding:22px var(--gutter); } .fields { grid-template-columns:1fr; } }
+  @media(max-width:800px) { .tools { --music-text:var(--accent); padding:22px var(--gutter); } .fields { grid-template-columns:1fr; } }
 </style>

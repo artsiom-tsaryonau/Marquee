@@ -2,6 +2,33 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { canPlay, gameStatus, portAction, portReviewNote, emulatorName } from '../src/lib/presentation';
 
+test('tool platform facets merge Windows aliases without double-counting a multi-system tool', async () => {
+  const {toolPlatformCounts,toolMatchesFilters}=await import('../src/lib/toolBrowser');
+  const item={t:'emulator',ready:true,platforms:['windows','pc-windows']};
+  assert.deepEqual(toolPlatformCounts([item,{platforms:['pc-windows']},{platforms:['pc-linux']}]),[['windows',2],['pc-linux',1]]);
+  assert.equal(toolMatchesFilters(item,{platform:'windows',kind:'',availability:'all'}),true);
+  assert.equal(toolMatchesFilters(item,{platform:'pc-linux',kind:'',availability:'all'}),false);
+});
+
+test('tool attention includes installed updates and missing firmware while availability remains distinct from game readiness', async () => {
+  const {toolNeedsAttention,toolMatchesFilters}=await import('../src/lib/toolBrowser');
+  const emulator={t:'emulator',ready:true,platforms:['ps1'],e:{status:'ready',firmware:[{required:true,present:false}]}};
+  assert.equal(toolNeedsAttention(emulator),true);
+  assert.equal(toolMatchesFilters(emulator,{platform:'',kind:'emulator',availability:'available'}),true);
+  assert.equal(toolMatchesFilters(emulator,{platform:'',kind:'emulator',availability:'attention'}),true);
+  assert.equal(toolNeedsAttention({...emulator,e:{status:'update'}}),true);
+  assert.equal(toolNeedsAttention({...emulator,e:{status:'ready',firmware:[{required:false,present:false}]}}),false);
+  assert.equal(toolNeedsAttention({t:'runner',ready:true,platforms:['ps2'],r:{bios_state:'missing'}}),true);
+  assert.equal(toolNeedsAttention({t:'port',ready:true,platforms:['n64'],p:{status:'needs-rom'}}),true);
+  assert.equal(toolMatchesFilters({t:'bios-empty',ready:false,platforms:['ps1']},{platform:'',kind:'bios',availability:'all'}),true);
+});
+
+test('tool metadata palettes meet normal-text contrast against their opaque artwork-independent surfaces', async () => {
+  const {toolBadgePalette}=await import('../src/lib/toolBrowser');
+  const {contrastRatio}=await import('../src/lib/musicAppearance');
+  for(const palette of Object.values(toolBadgePalette))assert.ok(contrastRatio(palette.ink,palette.background)>=4.5);
+});
+
 test('dropdown positioning fits both viewport edges and opens upward when needed', async () => {
   const {popupPosition,nextOption}=await import('../src/lib/selectPopup');
   const view={width:800,height:600};
