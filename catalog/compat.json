@@ -165,9 +165,9 @@
     {
       "system": "ps1",
       "key": "SLUS_005.94",
-      "status": "menus",
-      "checked": "2026-11-28",
-      "note": "Difficulty selection."
+      "status": "gameplay",
+      "checked": "2026-11-29",
+      "note": "Walking at the dock. No fix; the earlier check stopped at difficulty selection. Circle (L) confirms, Cross (K) cancels."
     },
     {
       "system": "ps1",
