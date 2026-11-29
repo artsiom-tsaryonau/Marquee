@@ -46,7 +46,10 @@ for a while, not completed, and play checks do not judge sound by themselves.
   with `marquee add`) and PAL Gran Turismo 4 (`SCES_517.19` 1.00) both reached a
   race in hidden checks ([registry](../catalog/compat.json)); open: sound heard,
   saves across a restart. Gran Turismo Sport (PS4) is two `.pkg` files in RARs,
-  not importable yet, and its DLC archive is damaged.
+  not importable yet, and its DLC archive is damaged (a second download is the
+  same; raw bytes show a zeroed file header and no end record). shadPS4's Linux
+  reports for the game say it does not start
+  ([118](https://github.com/shadps4-compatibility/shadps4-game-compatibility/issues/118)).
   Neither GT4 project below takes that
   disc. Owner's links, read from their READMEs, none tried:
   [GTStaticRecomp](https://github.com/LorenzoAlfaro/GTStaticRecomp) (PS1, MIT,

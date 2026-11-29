@@ -25,7 +25,7 @@ for game folders and discs apply there too.
 | Input | What happens |
 | --- | --- |
 | `.zip` / `.7z` / `.rar` with disc images or cartridges | Unpacked ([detection](#legacy-system-detection)); the console of an `.iso` or `.bin` is read from the disc (PS1, PS2, PSP, PS3, GameCube; also Saturn and Xbox), and a PS1/PS2 serial is reported |
-| A PS3, PS4 or decrypted PS5 game folder, loose or in an archive | Every file under the game's own folder goes to that console; the title and ID come from `param.json` / `PARAM.SFO`. A title already in the library is not added again. A program file that starts with zeros is refused before the rest is unpacked. Up to 600,000 files and 512 GiB |
+| A PS3, PS4 or decrypted PS5 game folder, loose or in an archive | Every file under the game's own folder goes to that console; the title and ID come from `param.json` / `PARAM.SFO`. A title already in the library is not added again. A program file that starts with zeros is refused: in the preview for folders and ZIPs, otherwise before the rest is unpacked. Up to 600,000 files and 512 GiB |
 | A loose `.iso`, `.cue` with its tracks, or cartridge | Copied into the library; a disc that names no console is refused |
 | `.marquee` package, Xbox 360 Arcade package | Their existing importers |
 | PS3 `.pkg` | Installed into RPCS3, only with `--install` |

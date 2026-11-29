@@ -422,6 +422,14 @@ impl Core {
                 }
                 plan.title = Some(info.title);
                 plan.id = Some(info.title_id);
+                if plan.route != Route::InLibrary {
+                    if let Err(damaged) =
+                        crate::intake::check_program_in_place(path, source, &entries, game)
+                    {
+                        plan.route = Route::Refused;
+                        plan.note = damaged.message;
+                    }
+                }
             }
             [] => {
                 crate::intake::require_disc_limits(&entries)?;
@@ -611,7 +619,14 @@ mod tests {
             &zip,
             &[("g/eboot.bin", &[0u8; 64]), ("g/sce_sys/param.json", PARAM)],
         );
-        let error = c.add_path(&zip, &AddOptions::default()).unwrap_err();
+        // The preview already says so.
+        let plan = &c.identify_add(&zip).unwrap()[0];
+        assert_eq!(plan.route, Route::Refused);
+        assert!(plan.note.contains("zeros"), "{}", plan.note);
+        let report = c.add_path(&zip, &AddOptions::default()).unwrap();
+        assert!(!report.changed);
+        // The archive importer refuses it too, before unpacking the rest.
+        let error = c.intake_archive(&zip, false).unwrap_err();
         assert_eq!(error.code, "INTAKE_DAMAGED");
         let root = c.intake_root("ps5").unwrap();
         assert_eq!(fs::read_dir(root).unwrap().count(), 0);

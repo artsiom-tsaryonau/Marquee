@@ -177,15 +177,44 @@ pub(crate) fn identify_game(
 
 /// A dump padded with zeros has no program: refuse it before unpacking it all.
 fn require_program(path: &Path) -> Result<()> {
-    let mut head = [0u8; 4];
-    let read = std::io::Read::read(&mut fs::File::open(path)?, &mut head)?;
-    if read < head.len() || head == [0; 4] {
+    require_program_start(fs::File::open(path)?)
+}
+
+fn require_program_start(reader: impl std::io::Read) -> Result<()> {
+    let mut head = Vec::new();
+    std::io::Read::read_to_end(&mut std::io::Read::take(reader, 4), &mut head)?;
+    if head.len() < 4 || head == [0; 4] {
         return Err(AppError::new(
             "INTAKE_DAMAGED",
             "The game's program file is empty or starts with zeros: the download is damaged. Nothing was added.",
         ));
     }
     Ok(())
+}
+
+/// The same check before anything is added, where reading the start of one
+/// file is cheap: a folder or a ZIP. Other archives are checked while added.
+pub(crate) fn check_program_in_place(
+    path: &Path,
+    source: &Source,
+    entries: &[Entry],
+    game: &GameRoot,
+) -> Result<()> {
+    let Some(program) = entries.iter().find(|e| e.rel == game.program) else {
+        return Ok(());
+    };
+    match source {
+        Source::Disk(base) => require_program(&base.join(&program.raw)),
+        Source::Archive(Kind::Zip) => {
+            let bad = |e: zip::result::ZipError| {
+                AppError::new("INTAKE_FORMAT", format!("Invalid ZIP: {e}"))
+            };
+            let mut zip = zip::ZipArchive::new(fs::File::open(path)?).map_err(bad)?;
+            let file = zip.by_index(program.index).map_err(bad)?;
+            require_program_start(file)
+        }
+        Source::Archive(_) => Ok(()),
+    }
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]

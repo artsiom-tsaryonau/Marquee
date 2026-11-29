@@ -425,7 +425,10 @@ passed. The next live gate is gameplay, followed by native save and relaunch.
 - **Check a dump before unpacking.** An owner's TEKKEN 8 zip (326 GB unpacked)
   had program files and data indexes behind long runs of zeros, with matching
   zip checksums on the files read in full, so it was made that way. Reading the
-  first bytes of `eboot.bin` shows it.
+  first bytes of `eboot.bin` shows it. A second download of that zip
+  (2026-11-30) was the same: `unzip` extracts `eboot.bin` and `libc.prx` as
+  starting with zeros and its checksum test passes, so they were zeros when the
+  zip was made (379 of 445 files begin with at least 4 KiB of zeros).
 - **TMNT: Shredder's Revenge** (PPSA06732): gameplay in the first level, 60 fps by
   the window title ([result](../catalog/compat.json)). Its title screen drops back
   to the intro if nothing is pressed.
