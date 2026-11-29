@@ -418,8 +418,21 @@ passed. The next live gate is gameplay, followed by native save and relaunch.
   fight on the first try with the general runner ([result](../catalog/compat.json)).
   Its program files carry the `4F153D1D` signature, which the loader accepts.
 - **PRAGMATA** (PPSA02530 1.200, required system software 12.70): unpacked from
-  RAR (29 files, 89,928,438,571 bytes). Setup screens work; loading hangs twice
-  of two tries with the audio output thread spinning ([result](../catalog/compat.json)).
+  RAR (29 files, 89,928,438,571 bytes). Setup screens work; loading hangs, 4 of
+  4 tries ([result](../catalog/compat.json)).
+- **PRAGMATA hang, diagnosed** (gdb on a copy of the official source at 61db2f8
+  built with line tables, strip step removed): a guest thread reads memory the
+  graphics card wrote; the fault handler (`RenderContext::HandleFault` ->
+  `BufferCache::ReadMemory` -> `GuestGpu::SendCommandSync`) waits for the
+  command thread, which waits in `MasterSemaphore::Wait` (tick 116042 in one
+  run) after submitting the download. The kernel logs `Xid 109 CTX SWITCH
+  TIMEOUT` for each hung run: the card itself stopped, so the semaphore is never
+  signalled. The game's audio thread then spins in its own code. The last log
+  line before each hang is the first use of buffer-device-address shader memory
+  access. **Hypothesis, untested:** a translated shader loops on memory it reads
+  as zero. Next: a `--vulkan-validation` run, then find which submission hangs.
+  The debug build: `cmake ... -DKYTY_BUILD_LAUNCHER=OFF` with
+  `-gline-tables-only`, in the fork's build image plus `libXtst-devel`.
 - **Check a dump before unpacking.** An owner's TEKKEN 8 zip (326 GB unpacked)
   had program files and data indexes behind long runs of zeros, with matching
   zip checksums on the files read in full, so it was made that way. Reading the
