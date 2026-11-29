@@ -63,6 +63,14 @@ firmware/
 *.smd
 *.ngp
 *.nds
+*.pbp
+*.rvz
+*.nsp
+*.xci
+*.xiso
+# Downloads are often moved here before import, finished or not
+*.part
+*.crdownload
 
 # Local databases and their backups (the real library lives outside the repo)
 *.db
