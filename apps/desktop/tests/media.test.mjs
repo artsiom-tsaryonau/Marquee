@@ -20,12 +20,13 @@ test('media browsing searches titles and scopes collections to the selected medi
   assert.equal(all.length, 4); assert.equal(image.title, 'Downloaded images · Sonic');
 });
 
-test('collection previews never reveal spoilers or request unavailable images, and match only explicitly linked game artwork', () => {
+test('collection cards prefer linked game covers and fall back only to available non-spoiler images', () => {
   const media = collection('Game', [item('Spoiler', 'image', { spoiler: true }), item('Missing', 'image', { available: false }), item('Safe'), item('Video', 'video')], { game_keys: ['edition'] });
   const games = [{ id: 'other', coverUrl: '/wrong.png' }, { id: 'edition', coverUrl: '/game.png' }];
-  assert.equal(collectionPreview(media, games).image.id, 'Safe');
+  assert.equal(collectionPreview(media, games).image, undefined, 'a linked cover avoids fetching a gallery thumbnail');
   assert.equal(collectionPreview(media, games).cover, '/game.png');
-  assert.equal(collectionPreview({ ...media, assets: media.assets.slice(0, 2) }, games).image, undefined);
+  assert.equal(collectionPreview(media, []).image.id, 'Safe');
+  assert.equal(collectionPreview({ ...media, assets: media.assets.slice(0, 2) }, []).image, undefined);
   assert.equal(collectionPreview({ ...media, game_keys: [] }, games).cover, undefined);
   assert.equal(collectionPreview(media, [{ id: 'variant', canonicalId: 'edition', coverUrl: '/canonical.png' }]).cover, '/canonical.png');
 });

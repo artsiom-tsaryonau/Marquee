@@ -8,7 +8,10 @@ or a production LAN media service.
 ### Collection browsing — 2026-11-29
 
 Images and Videos now open a searchable grid of visual collection cards, using
-Soundtrack's browse-first layout. Collection names omit generated prefixes in
+Soundtrack's browse-first layout. Collection cards use the linked game cover
+in the same square artwork slot as Soundtrack, preserving its proportions.
+A non-spoiler image is used only when no linked game cover is available.
+Collection names omit generated prefixes in
 the UI; stored names, attribution and game links remain unchanged. Search matches
 collection and relevant media titles. Videos excludes image-only collections;
 empty collections remain accessible for adding or restoring media.

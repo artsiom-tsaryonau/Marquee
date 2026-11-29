@@ -22,8 +22,10 @@ export function browseCollections(collections: MediaCollection[], view: MediaVie
 }
 
 export function collectionPreview(collection: MediaCollection, games: GameEntry[]) {
-  const image = collection.assets.find(asset => asset.kind === 'image' && asset.available && !asset.spoiler);
   const game = games.find(game => game.coverUrl && (collection.game_keys.includes(game.id) || collection.game_keys.includes(canonicalId(game))));
+  // Match Soundtrack: identify collections by their game's cover. Only resolve
+  // a gallery preview when no linked cover exists, avoiding unnecessary calls.
+  const image = game ? undefined : collection.assets.find(asset => asset.kind === 'image' && asset.available && !asset.spoiler);
   return { image, cover: game?.coverUrl };
 }
 

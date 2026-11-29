@@ -158,7 +158,7 @@
   .collection-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(170px,100%),1fr)); gap: 24px 20px; }
   .collection-card { display: flex; flex-direction: column; gap: 8px; padding: 10px; min-width: 0; border: 0; border-radius: 12px; text-align: left; font: inherit; color: var(--text); background: transparent; cursor: pointer; }
   .collection-card:hover { background: var(--field); }
-  .collection-art { position: relative; width: 100%; aspect-ratio: 4/3; display: grid; place-items: center; overflow: hidden; border-radius: 9px; color: var(--text-dim); background: var(--field); }
+  .collection-art { position: relative; width: 100%; aspect-ratio: 1; display: grid; place-items: center; overflow: hidden; border-radius: 9px; color: var(--text-dim); background: var(--field); }
   .collection-art img { width: 100%; height: 100%; object-fit: contain; position: absolute; inset: 0; }
   .collection-count { position: absolute; bottom: 7px; right: 7px; display: flex; align-items: center; gap: 5px; padding: 3px 7px; border-radius: 5px; color: #fff; background: #101621d9; font-size: var(--font-caption); }
   .collection-card strong { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.8em; line-height: 1.4; font-size: var(--font-body); font-weight: 650; overflow-wrap: anywhere; }
