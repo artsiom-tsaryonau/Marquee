@@ -129,6 +129,15 @@ test('album artwork prefers the release image and uses only explicit game links 
   assert.equal(player.current.artwork,release.url);assert.equal(player.current.artworkSource,'Chosen locally');
 });
 
+test('soundtrack availability distinguishes sources, missing audio and partially available albums', async () => {
+  const {albumAvailability}=await import('../src/lib/musicArtwork');
+  assert.equal(albumAvailability({tracks:[],source_url:'https://example.com/album'}),'Source linked · No local audio');
+  assert.equal(albumAvailability({tracks:[],source_url:''}),'No audio attached');
+  assert.equal(albumAvailability({tracks:[{available:false}],source_url:''}),'Audio files unavailable');
+  assert.equal(albumAvailability({tracks:[{available:true},{available:false}],source_url:''}),'1 of 2 tracks available');
+  assert.equal(albumAvailability({tracks:[{available:true}],source_url:''}),'1 track available');
+});
+
 test('custom music accents stay readable against Aircloud panel surfaces', () => {
   for (const theme of ['light','dark']) {
     const surface=theme==='light'?'#edf2fb':'#20273b';

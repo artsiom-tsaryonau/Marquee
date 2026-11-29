@@ -14,7 +14,7 @@ use crate::db::Db;
 use crate::error::Result;
 use crate::http;
 use crate::model::{Edition, GameInfo};
-use crate::romart::{self, CrcCache, Source};
+use crate::romart::{self, CrcCache};
 use crate::Core;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::Value;
@@ -187,6 +187,13 @@ pub(crate) fn tgdb_platform(system: &str) -> Option<u32> {
         "ps1" => 10,
         "ps2" => 11,
         "ps3" => 12,
+        "ps4" => 4919,
+        "psp" => 13,
+        "vita" => 39,
+        "xbox" => 14,
+        "gamecube" => 2,
+        "wiiu" => 38,
+        "switch" => 4971,
         "xbox360" => 15,
         "dreamcast" => 16,
         "saturn" => 17,
@@ -504,12 +511,14 @@ pub fn run(core: &Core, edition_id: Option<&str>) -> usize {
                 }
             }
         }
-        let Some(src): Option<&Source> = romart::source_for(&e.system) else {
+        let src = romart::source_for(&e.system);
+        // Provider-only platforms need not have a libretro thumbnail collection.
+        if src.is_none() && tgdb_platform(&e.system).is_none() {
             continue;
-        };
+        }
         let mut info = have.clone();
         let mut official: Option<String> = None;
-        if let Some(list) = src.dat {
+        if let Some(list) = src.and_then(|source| source.dat) {
             let facts = systems
                 .entry(list)
                 .or_insert_with(|| load_system(&dat_dir, list));
@@ -560,7 +569,7 @@ pub fn run(core: &Core, edition_id: Option<&str>) -> usize {
                 }
             }
         }
-        let disc = src.dat.is_none();
+        let disc = src.is_none_or(|source| source.dat.is_none());
         let name = match (&official, disc) {
             (Some(n), _) => n.clone(),
             (None, true) => e
@@ -766,6 +775,23 @@ mod tests {
         assert!(pick_game(&duplicate, "Pokemon Moon", &Default::default()).is_none());
         assert_eq!(tgdb_platform("3ds"), Some(4912));
         assert_eq!(tgdb_platform("saturn"), Some(17));
+    }
+
+    #[test]
+    fn recent_console_platforms_have_distinct_provider_identities() {
+        for (system, expected) in [
+            ("ps4", 4919),
+            ("vita", 39),
+            ("psp", 13),
+            ("xbox", 14),
+            ("gamecube", 2),
+            ("wiiu", 38),
+            ("switch", 4971),
+        ] {
+            assert_eq!(tgdb_platform(system), Some(expected));
+        }
+        assert!(tgdb_platform("renpy").is_none());
+        assert!(tgdb_platform("unknown").is_none());
     }
 
     #[test]

@@ -36,6 +36,7 @@ fn format(path: &str) -> Option<(&'static str, &'static str, bool)> {
     match path.rsplit('.').next()?.to_ascii_lowercase().as_str() {
         "png" => Some(("image", "image/png", true)),
         "jpg" | "jpeg" => Some(("image", "image/jpeg", true)),
+        "webp" => Some(("image", "image/webp", true)),
         "mp4" => Some(("video", "video/mp4", true)),
         "webm" => Some(("video", "video/webm", true)),
         "m2v" => Some(("video", "video/mpeg", false)),
@@ -414,7 +415,7 @@ impl Core {
         reference: Option<&crate::model::Edition>,
     ) -> Result<()> {
         let (kind, mime, supported) =
-            format(name).ok_or_else(|| err("Choose PNG, JPEG, MP4 or WebM media"))?;
+            format(name).ok_or_else(|| err("Choose PNG, JPEG, WebP, MP4 or WebM media"))?;
         if !supported {
             return Err(err(
                 "M2V cinematics need conversion before playback. Choose an MP4/WebM clip for now",
@@ -452,7 +453,7 @@ impl Core {
                 .with_guessed_format()?;
             if !matches!(
                 r.format(),
-                Some(image::ImageFormat::Png | image::ImageFormat::Jpeg)
+                Some(image::ImageFormat::Png | image::ImageFormat::Jpeg | image::ImageFormat::WebP)
             ) {
                 return Err(err("Unsupported image contents"));
             }
@@ -754,6 +755,34 @@ mod tests {
         let core = Core::open_isolated(Some(t.path().join("data")), true).unwrap();
         assert_eq!(core.media_collections(None).unwrap()[0].assets.len(), 1);
     }
+    #[test]
+    fn webp_images_with_real_or_misnamed_extensions_are_normalized_without_changing_sources() {
+        let t = tempfile::tempdir().unwrap();
+        let core = Core::open_isolated(Some(t.path().join("data")), true).unwrap();
+        let collection = core.media_create("Game icons", None).unwrap();
+        let mut encoded = std::io::Cursor::new(vec![]);
+        image::DynamicImage::new_rgb8(32, 32)
+            .write_to(&mut encoded, image::ImageFormat::WebP)
+            .unwrap();
+        for name in ["logo.webp", "window_icon.png"] {
+            let path = t.path().join(name);
+            fs::write(&path, encoded.get_ref()).unwrap();
+            core.media_import(&collection, vec![path.clone()]).unwrap();
+            assert_eq!(fs::read(path).unwrap(), *encoded.get_ref());
+        }
+        let assets = core.media_collections(None).unwrap();
+        assert_eq!(
+            assets[0].assets.len(),
+            1,
+            "identical icons deduplicate after decoding"
+        );
+        let (mut file, mime) = core.media_open(&assets[0].assets[0].id).unwrap();
+        let mut magic = [0; 8];
+        file.read_exact(&mut magic).unwrap();
+        assert_eq!(mime, "image/png");
+        assert_eq!(&magic, b"\x89PNG\r\n\x1a\n");
+    }
+
     #[test]
     fn invalid_images_links_devices_and_malformed_disc_extents_are_refused() {
         let t = tempfile::tempdir().unwrap();

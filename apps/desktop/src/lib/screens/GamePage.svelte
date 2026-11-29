@@ -4,7 +4,7 @@
   import { gameDetailTabs, nextGameDetailTab, type GameDetailTab } from '../gameDetails';
   import { libraryView } from '../libraryView.svelte';
   import { app } from '../state.svelte';
-  import { platformLabel, sourceLabel } from '../labels';
+  import { platformLabel, gameSourceLabel, detailsSourceLabel } from '../labels';
   import { canonicalId, groupGames, editionKey, editionLabel, launchMethod, methodLabel } from '../unified';
   import { canPlay, emulatorName, gameStatus, portAction } from '../presentation';
   import { cleanTitle, ago, hours, transferLine } from '../format';
@@ -135,7 +135,7 @@
       {#if g.description}<p class="short-description">{g.description.length > 450 ? `${g.description.slice(0,447)}…` : g.description}</p>{:else}<p class="short-description">{cleanTitle(g.title)}{g.year ? ` · ${g.year}` : ''}<br />{platformLabel[g.platform]}</p>{/if}
       <dl><dt>Platform</dt><dd><span class="platform-label"><PlatformIcon platform={g.platform} size={22} />{platformLabel[g.platform]}</span></dd>{#if g.year}<dt>Released</dt><dd>{g.year}</dd>{/if}{#if g.developer}<dt>Developer</dt><dd>{g.developer}</dd>{/if}{#if g.publisher}<dt>Publisher</dt><dd>{g.publisher}</dd>{/if}{#if g.players}<dt>Players</dt><dd>{g.players}</dd>{/if}</dl>
       {#if g.genre}<div class="genre-tag">{g.genre}</div>{/if}
-      {#if g.descriptionSource}<p class="media-credit">Details: {g.descriptionSource}</p>{/if}
+      {#if g.descriptionSource}<p class="media-credit">Details: {detailsSourceLabel(g.descriptionSource)}</p>{/if}
     </aside>
   </div>
   <div class="launch-toolbar">
@@ -158,7 +158,7 @@
         </button>
       {/if}
       {#if offline && !g.wanted && !g.launchPending}
-        <EmulatorMenu runners={runnerChoices} defaultId={app.runnerFor(g.platform)?.id} value={g.runnerOverride} disabled={app.runnerSelectionBusy || !!app.launching || !!app.running || headlessActive} onchange={id => app.chooseGameRunner(g.id, id)} />
+        <EmulatorMenu noun={g.platform === 'renpy' || g.platform === 'windows' ? 'Runner' : 'Emulator'} runners={runnerChoices} defaultId={app.runnerFor(g.platform)?.id} value={g.runnerOverride} disabled={app.runnerSelectionBusy || !!app.launching || !!app.running || headlessActive} onchange={id => app.chooseGameRunner(g.id, id)} />
       {/if}
       {#if offline && !g.wanted && !g.launchPending}<HeadlessLaunch editionId={g.id} runnerId={g.runnerOverride ?? launchVia} disabled={app.runnerSelectionBusy || app.runnerSelectionUnconfirmed || !!app.running || !!app.launching} onactive={value => headlessActive = value} />{/if}
       {#if g.portStatus === 'update'}
@@ -188,19 +188,19 @@
   <div class="body">
     <div class="main" id={`${tab}-panel`} role="tabpanel" aria-labelledby={`${tab}-tab`} tabindex="0">
       {#if tab === 'media'}
-        {#key canonicalId(g)}<GameMediaHub gameKey={canonicalId(g)} gameTitle={cleanTitle(g.title)} />{/key}
+        {#key canonicalId(g)}<GameMediaHub gameKey={canonicalId(g)} gameTitle={cleanTitle(g.title)} editionId={offline ? g.id : ''} />{/key}
       {:else if tab === 'metadata'}
         {#if g.source==='rom'}{#key g.id}<MetadataSearch editionId={g.id} title={cleanTitle(g.title)}/>{/key}{/if}
         <section class="metadata-intro"><h3>Metadata and artwork</h3><p class="about">Release information and source links for this installation. Matching updates metadata; it does not change your game files, saves or launch method.</p>
           {#if offline}<button class="btn glass small" data-nav disabled={app.fetchingArt} onclick={() => app.refreshArtwork(g.id)}><Icon name="refresh" size={16} />{app.fetchingArt ? 'Refreshing…' : 'Refresh artwork and details'}</button>{/if}
         </section>
         {#if g.metadata || offline && app.catalogue.records.length}<CatalogueDetails game={g} />{:else}<p class="about">No catalogue metadata is linked to this entry.</p><button class="btn glass small" data-nav onclick={browseCatalogue}>Browse catalogue</button>{/if}
-        {#if g.descriptionSource}<p class="media-credit">Description source: {g.descriptionSource}</p>{/if}
+        {#if g.descriptionSource}<p class="media-credit">Description source: {detailsSourceLabel(g.descriptionSource)}</p>{/if}
         <details class="library-identifiers"><summary data-nav>Library identifiers</summary><dl><dt>Installation ID</dt><dd class="identifier">{g.id}</dd>{#if canonicalId(g) !== g.id}<dt>Game identity</dt><dd class="identifier">{canonicalId(g)}</dd>{/if}</dl></details>
       {:else}
         <section class="overview-about"><h3>About this game</h3>
           {#if g.description}<p class="about">{g.description}</p>{:else}<p class="about muted">A release description has not been added yet.</p>{/if}
-          {#if g.descriptionSource}<p class="media-credit">Description source: {g.descriptionSource}</p>{/if}
+          {#if g.descriptionSource}<p class="media-credit">Description source: {detailsSourceLabel(g.descriptionSource)}</p>{/if}
         </section>
         {#if g.lutris}<h3>Managed by Lutris</h3><p class="about">Lutris manages installation and compatibility settings. Refresh its connection in Tools after installing or playing.</p>{/if}
         {#if port}<h3>Requirements</h3><ul class="reqs glass-panel"><li>{port.name}{port.version ? ` · ${port.version}` : ''} · {port.status === 'not-installed' ? 'Not installed' : 'Installed'}</li><li>{port.requirement}</li></ul>{/if}
@@ -212,7 +212,7 @@
       <h3>Installation details</h3>
       <dl>
         <dt>{g.source === 'rom' || g.source === 'port' ? 'Run method' : 'Library source'}</dt>
-        <dd><span class="pill">{g.source === 'rom' || g.source === 'port' ? methodLabel[launchMethod(g)] : sourceLabel[g.source]}</span></dd>
+        <dd><span class="pill">{g.source === 'rom' && ['renpy','windows'].includes(g.platform) ? gameSourceLabel(g) : g.source === 'rom' || g.source === 'port' ? methodLabel[launchMethod(g)] : gameSourceLabel(g)}</span></dd>
         {#if g.metadata?.url}
           <dt>Source page</dt>
           <dd><button type="button" class="facts-link" data-nav onclick={() => app.openCataloguePage(g.metadata!.id)}>Open in browser</button></dd>
@@ -246,7 +246,7 @@
       </dl>
       {#if g.platform === 'xbox360' && offline}<p class="media-credit">Click the game to focus it. Keyboard: Enter is Start; Z is Back; WASD moves; arrows look; J/K/U/I are A/B/X/Y; Q/E are triggers and 1/3 are bumpers; Shift+WASD is the D-pad. Alt+F4 closes Xenia. Existing custom mappings are kept.</p>{/if}
       {#if offline || g.lutris || port}<div class="side-actions">
-        {#if offline}<button class="btn glass small" data-nav onclick={() => app.go('tools')}><Icon name="settings" size={16} />Emulator settings</button>{/if}
+        {#if offline}<button class="btn glass small" data-nav onclick={() => app.go('tools')}><Icon name="settings" size={16} />{['renpy','windows'].includes(g.platform) ? 'Runner settings' : 'Emulator settings'}</button>{/if}
       {#if offline}
         {#if app.torrentsOn && app.torrentSettings.seeding}
           {#if !share}

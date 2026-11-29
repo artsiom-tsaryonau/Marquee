@@ -3,13 +3,13 @@
   import type { Runner } from '../api/contracts';
   import { emulatorChoices } from '../runnerChoices';
   import Icon from './Icon.svelte';
-  let { runners, defaultId, value, disabled = false, onchange }: {
-    runners: Runner[]; defaultId?: string; value?: string; disabled?: boolean;
+  let { runners, defaultId, value, disabled = false, noun = 'Emulator', onchange }: {
+    runners: Runner[]; defaultId?: string; value?: string; disabled?: boolean; noun?: string;
     onchange: (value: string | null) => Promise<void>;
   } = $props();
   const choices = $derived(emulatorChoices(runners, defaultId));
   const selected = $derived(value === defaultId ? '' : value ?? '');
-  const label = $derived(choices.find(r => r.value === selected)?.label ?? (value ? 'Selected emulator unavailable' : 'No emulator available'));
+  const label = $derived(choices.find(r => r.value === selected)?.label ?? (value ? `Selected ${noun.toLowerCase()} unavailable` : `No ${noun.toLowerCase()} available`));
   let open = $state(false);
   let root: HTMLDivElement;
   let trigger: HTMLButtonElement;
@@ -38,16 +38,16 @@
 
 <svelte:window onpointerdown={e => { if (open && !root?.contains(e.target as Node)) close(); }} />
 <div class="emulator-menu" bind:this={root} onfocusout={e => { if (!root?.contains(e.relatedTarget as Node)) close(); }}>
-  <button class="btn glass trigger" data-nav bind:this={trigger} {disabled} aria-label="Emulator" aria-haspopup="menu" aria-expanded={open} title="Saved for this game. Each emulator keeps its own saves and states." onclick={() => open ? close() : show()} onkeydown={e => { if (['ArrowDown','ArrowUp'].includes(e.key)) { e.preventDefault(); void show(e.key === 'ArrowUp'); } }}>
+  <button class="btn glass trigger" data-nav bind:this={trigger} {disabled} aria-label={noun} aria-haspopup="menu" aria-expanded={open} title={`Saved for this game. Each ${noun.toLowerCase()} keeps its own saves and settings.`} onclick={() => open ? close() : show()} onkeydown={e => { if (['ArrowDown','ArrowUp'].includes(e.key)) { e.preventDefault(); void show(e.key === 'ArrowUp'); } }}>
     <Icon name="controller" size={17} /><span>{label}</span><Icon name="chevron" size={15} />
   </button>
   {#if open}
-    <div class="options glass-panel" role="menu" aria-label="Choose emulator" tabindex="-1" bind:this={menu} onkeydown={key}>
+    <div class="options glass-panel" role="menu" aria-label={`Choose ${noun.toLowerCase()}`} tabindex="-1" bind:this={menu} onkeydown={key}>
       {#each choices as choice (choice.id)}
         <button type="button" role="menuitemradio" aria-checked={choice.value === selected} disabled={!choice.available} onclick={() => pick(choice.value)}><span>{choice.label}</span>{#if choice.value === selected}<Icon name="check" size={16} />{/if}</button>
       {/each}
-      {#if value && !choices.some(r => r.id === value)}<button role="menuitemradio" aria-checked="true" disabled>Selected emulator unavailable</button>{/if}
-      {#if !choices.length}<p>No compatible emulator installed.</p>{/if}
+      {#if value && !choices.some(r => r.id === value)}<button role="menuitemradio" aria-checked="true" disabled>Selected {noun.toLowerCase()} unavailable</button>{/if}
+      {#if !choices.length}<p>No compatible {noun.toLowerCase()} installed.</p>{/if}
     </div>
   {/if}
 </div>

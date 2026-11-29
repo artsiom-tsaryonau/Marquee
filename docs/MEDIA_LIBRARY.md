@@ -29,7 +29,7 @@ separate work.
 ## Implemented foundation
 
 The **Media** destination and game-page Media tab hold explicit local extras
-(PNG/JPEG stills and MP4/WebM clips). Disc inspection reads ISO9660 directories
+(PNG/JPEG/WebP stills and MP4/WebM clips). Disc inspection reads ISO9660 directories
 only and copies a selected member; originals stay put. Videos retain a spoiler flag and show a **Contains spoilers** badge at the
 top-right; the badge is advisory and does not block playback. Raw M2V cinematics need conversion; audio pairing is not
 implemented. This is not films/series identity or a remote media service.
@@ -68,7 +68,7 @@ and **Videos** sections. Soundtrack uses the existing album/queue player; Images
 and Videos show linked collections filtered by media type. Create a collection there, or link an existing one. Unlinking keeps
 the collection in Media; it never creates or removes a game installation.
 
-- **Add files** copies explicitly chosen PNG/JPEG images and MP4/WebM videos.
+- **Add files** copies explicitly chosen PNG/JPEG/WebP images and MP4/WebM videos.
   Originals stay untouched. Up to 20 files and 2 GiB per batch; images are limited
   to 16 MiB, bounded to 8192 pixels per side/256 MiB decoded allocation, then
   normalized to PNG at a maximum 2560 pixels per side without upscaling.

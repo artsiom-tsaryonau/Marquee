@@ -40,6 +40,41 @@ pub(crate) struct Source {
 
 const SOURCES: &[Source] = &[
     Source {
+        system: "neogeo",
+        thumbs: "SNK - Neo Geo",
+        dat: None,
+    },
+    Source {
+        system: "ps4",
+        thumbs: "Sony - PlayStation 4",
+        dat: None,
+    },
+    Source {
+        system: "vita",
+        thumbs: "Sony - PlayStation Vita",
+        dat: None,
+    },
+    Source {
+        system: "psp",
+        thumbs: "Sony - PlayStation Portable",
+        dat: None,
+    },
+    Source {
+        system: "xbox",
+        thumbs: "Microsoft - Xbox",
+        dat: None,
+    },
+    Source {
+        system: "gamecube",
+        thumbs: "Nintendo - GameCube",
+        dat: None,
+    },
+    Source {
+        system: "wiiu",
+        thumbs: "Nintendo - Wii U",
+        dat: None,
+    },
+    Source {
         system: "xbox360",
         thumbs: "Microsoft - Xbox 360",
         dat: None,
@@ -916,7 +951,9 @@ mod tests {
             Some("Pokemon Moon (USA).png")
         );
         assert!(select_thumbnail_name(index, "Pokemon Sun").is_none());
-        for system in ["3ds", "saturn", "ps3", "xbox360"] {
+        for system in [
+            "3ds", "saturn", "ps3", "xbox360", "ps4", "vita", "psp", "xbox", "gamecube", "wiiu",
+        ] {
             assert!(source_for(system).is_some());
         }
         assert!(same_title("Pokémon Moon", "Pokemon Moon"));

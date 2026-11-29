@@ -6,6 +6,7 @@ export type Platform =
   | 'unknown'
   | 'pc-linux'
   | 'pc-windows'
+  | 'windows' | 'renpy' | 'vita'
   | 'nes'
   | 'snes'
   | 'n64'

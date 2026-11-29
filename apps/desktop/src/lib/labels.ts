@@ -1,4 +1,14 @@
-import type { Platform, Source } from './types';
+import type { GameEntry, Platform, Source } from './types';
+
+export function gameSourceLabel(game: Pick<GameEntry, 'source' | 'platform'>): string {
+  if (game.source === 'rom' && game.platform === 'renpy') return 'Native game';
+  if (game.source === 'rom' && game.platform === 'windows') return 'Windows game';
+  return sourceLabel[game.source];
+}
+
+export function detailsSourceLabel(source: string): string {
+  return [...new Set(source.split('+').map(value => value.startsWith('thegamesdb:') ? 'TheGamesDB' : value === 'libretro' ? 'libretro database' : value))].join(' · ');
+}
 
 export const sourceLabel: Record<Source, string> = {
   steam: 'Steam',
@@ -14,6 +24,9 @@ export const platformLabel: Record<Platform, string> = {
   unknown: 'Platform unknown',
   'pc-linux': 'Linux',
   'pc-windows': 'Windows',
+  windows: 'Windows',
+  renpy: "Ren'Py",
+  vita: 'PlayStation Vita',
   nes: 'NES',
   snes: 'SNES',
   n64: 'Nintendo 64',

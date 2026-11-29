@@ -8,7 +8,7 @@
   import MediaVideo from './MediaVideo.svelte';
   import Icon from './Icon.svelte';
   import { MediaUrls } from '../mediaUrls.svelte';
-  let { gameKey='',gameTitle='',library=false,view='all' }:{gameKey?:string;gameTitle?:string;library?:boolean;view?:'all'|'image'|'video'}=$props();
+  let { gameKey='',gameTitle='',editionId='',library=false,view='all' }:{gameKey?:string;gameTitle?:string;editionId?:string;library?:boolean;view?:'all'|'image'|'video'}=$props();
   let collections=$state<MediaCollection[]>([]);let all=$state<MediaCollection[]>([]);let collectionId=$state('');
   let title=$state('');let creating=$state(false);let existing=$state('');let busy=$state(false);let error=$state('');let note=$state('');
   let positions=$state<Record<string,number>>({});let selected=$state<MediaAsset|null>(null);let filter=$state<string>('all');let disc=$state<MediaDisc|null>(null);
@@ -18,6 +18,17 @@
   const assets=$derived((current?.assets??[]).filter(a=>(view==='all'?filter==='all'||a.kind===filter:a.kind===view)));
   const unlinked=$derived(all.filter(c=>!collections.some(link=>link.id===c.id)));
   $effect(()=>{const displayed=assets;untrack(()=>{void media.load(displayed);});});
+  async function findImages() {
+    if (app.fetchingArt) return;
+    await run(async () => {
+      app.fetchingArt = true;
+      try {
+        const report = await app.api.refreshArtwork(editionId);
+        app.applySnapshot(await app.api.snapshot());
+        note = `${report.fetched} covers and ${report.media_added ?? 0} gallery images added. ${report.failed ? `${report.failed} downloads failed; try again.` : 'Existing artwork is kept.'}`;
+      } finally { app.fetchingArt = false; }
+    });
+  }
   async function refresh() {
     const list=await app.api.mediaCollections(library?undefined:gameKey);if(disposed)return;collections=list;
     all=library?list:await app.api.mediaCollections();
@@ -38,8 +49,9 @@
 </script>
 
 <section class="media-library" aria-label={library?'Media library':'Game media library'}>
-  <header><div><span class="eyebrow">{library?'YOUR COLLECTION':'GAME EXTRAS'}</span><h2>{view==='image'?'Images':view==='video'?'Videos':'Media'}</h2><p>{view==='image'?'Artwork and screenshots from your collection.':view==='video'?'Trailers, cinematics and bonus features.':'Artwork, bonus features and moments worth keeping.'}</p></div><button class="btn glass small" data-nav disabled={busy} onclick={()=>{title=library?'':`${gameTitle} — Extras`;creating=!creating;}}><Icon name="plus" size={16}/>New collection</button></header>
+  <header><div><span class="eyebrow">{library?'YOUR COLLECTION':'GAME EXTRAS'}</span><h2>{view==='image'?'Images':view==='video'?'Videos':'Media'}</h2><p>{view==='image'?'Artwork and screenshots from your collection.':view==='video'?'Trailers, cinematics and bonus features.':'Artwork, bonus features and moments worth keeping.'}</p></div><div class="actions">{#if editionId && view!=='video'}<button class="btn glass small" data-nav disabled={busy || app.fetchingArt} onclick={findImages}><Icon name="search" size={16}/>Find images</button>{/if}<button class="btn glass small" data-nav disabled={busy} onclick={()=>{title=library?'':`${gameTitle} — Extras`;creating=!creating;}}><Icon name="plus" size={16}/>New collection</button></div></header>
   {#if error}<p class="error" role="alert">{error}</p>{/if}{#if note}<p class="note" role="status">{note}</p>{/if}{#if busy}<p role="status" class="note">Working… Selected videos may take a moment to copy.</p>{/if}
+  {#if error}<button class="btn glass small" data-nav disabled={busy} onclick={()=>run(async()=>{})}>Retry loading collections</button>{/if}
   {#if creating}<form class="glass-panel editor" onsubmit={create}><label>Collection title<input data-nav bind:value={title} maxlength="300" required placeholder="Game title — Extras"/></label><button class="btn primary small" data-nav disabled={busy||!title.trim()}>Create collection</button></form>{/if}
   {#if !library&&unlinked.length}<form class="link" onsubmit={e=>{e.preventDefault();void run(()=>app.api.mediaLink(existing,gameKey,true));}}><label>Link an existing collection<select data-nav bind:value={existing}><option value="">Choose collection</option>{#each unlinked as c}<option value={c.id}>{c.title}</option>{/each}</select></label><button class="btn glass small" data-nav disabled={busy||!existing}>Link</button></form>{/if}
   {#if collections.length}<div class="collection-tabs" aria-label="Media collections">{#each collections as c}<button class:active={current?.id===c.id} aria-pressed={current?.id===c.id} data-nav onclick={()=>chooseCollection(c.id)}>{c.title}<span>{c.assets.filter(a=>view==='all'||a.kind===view).length}</span></button>{/each}</div>{/if}
@@ -70,7 +82,7 @@
       </article>
     {/each}</div>{:else}<div class="empty glass-panel"><Icon name="image" size={36}/><h3>{current.assets.length ? (view==='video'?'No videos in this collection':view==='image'?'No images in this collection':'No matching media'):'Build this collection'}</h3><p>Add local images and MP4/WebM videos, or browse a disc and copy selected extras.</p></div>{/if}
     {#if disc}<section class="disc glass-panel"><div class="collection-head"><div><h3>Disc extras</h3><p>{disc.items.length} candidates · {bytes(disc.source_bytes)} image</p></div><button class="btn glass small" data-nav onclick={()=>disc=null}>Close browser</button></div><p>Directory inspection only. Import copies one selected item. Raw M2V cinematics need conversion; audio pairing is not implemented.</p><ul>{#each disc.items.filter(i=>view==='all'||i.kind===view) as item}<li><div><strong>{item.path.split('/').pop()}</strong><small>{item.path} · {bytes(item.bytes)}</small></div><button class="btn glass small" data-nav disabled={busy||!item.supported||item.bytes>2*1024*1024*1024} onclick={()=>importDisc(item.path)}>{!item.supported?'Needs conversion':item.bytes>2*1024*1024*1024?'Over 2 GiB':'Add to collection'}</button></li>{/each}</ul></section>{/if}
-  {:else if !creating}<div class="empty glass-panel"><Icon name="image" size={40}/><h3>A place for your game extras</h3><p>Create a collection for artwork, trailers and bonus features. Collections can be linked to games later.</p></div>{/if}
+  {:else if !creating && !busy && !error}<div class="empty glass-panel"><Icon name="image" size={40}/><h3>A place for your game extras</h3><p>{editionId && view==='image' ? 'Find images to fetch available artwork and screenshots, or create a collection to add your own files.' : 'Create a collection for artwork, trailers and bonus features. Collections can be linked to games later.'}</p></div>{/if}
 </section>
 
 <style>

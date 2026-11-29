@@ -1,0 +1,118 @@
+{
+  "reviewed_on": "2026-11-29",
+  "notes": "Reviewed release/source pages, not downloadable or locally playable audio. Composer selections and metadata-only releases are labeled explicitly. Platform scopes the game association, not the album release format.",
+  "sources": [
+    {
+      "system": "ps3",
+      "game_title": "Killzone 2",
+      "album_title": "Killzone 2 (Original Soundtrack from the Video Game)",
+      "artist": "Joris de Man",
+      "source_url": "https://music.apple.com/us/album/killzone-2-original-soundtrack-from-the-video-game/1783817126"
+    },
+    {
+      "system": "ps3",
+      "game_title": "Killzone 3",
+      "album_title": "Killzone 3 (Original Game Soundtrack)",
+      "artist": "Joris de Man",
+      "source_url": "https://music.apple.com/us/album/killzone-3-original-game-soundtrack/1783817696"
+    },
+    {
+      "system": "ps4",
+      "game_title": "Stray",
+      "album_title": "Stray — Original Soundtrack",
+      "artist": "Yann van der Cruyssen",
+      "source_url": "https://store.steampowered.com/app/2086160/"
+    },
+    {
+      "system": "ps4",
+      "game_title": "Bloodborne",
+      "album_title": "Bloodborne (Original Soundtrack)",
+      "artist": "Various artists",
+      "source_url": "https://music.apple.com/us/album/bloodborne-original-soundtrack/983475731"
+    },
+    {
+      "system": "ps4",
+      "game_title": "The Last Guardian",
+      "album_title": "The Last Guardian (Original Soundtrack) [2023 Remaster]",
+      "artist": "Takeshi Furukawa",
+      "source_url": "https://music.apple.com/us/album/the-last-guardian-original-soundtrack-2023-remaster/1669476160"
+    },
+    {
+      "system": "ps4",
+      "game_title": "The Last of Us Remastered",
+      "album_title": "The Last of Us (Video Game Soundtrack)",
+      "artist": "Gustavo Santaolalla",
+      "source_url": "https://music.apple.com/us/album/the-last-of-us-video-game-soundtrack/655118434"
+    },
+    {
+      "system": "ps4",
+      "game_title": "The Order: 1886",
+      "album_title": "The Order: 1886 — composer soundtrack selections",
+      "artist": "Jason Graves",
+      "source_url": "https://www.jasongraves.com/the-order-1886"
+    },
+    {
+      "system": "ps4",
+      "game_title": "Red Dead Redemption",
+      "album_title": "Red Dead Redemption Original Soundtrack",
+      "artist": "Bill Elm and Woody Jackson",
+      "source_url": "https://music.apple.com/us/album/red-dead-redemption-original-soundtrack/1655229837"
+    },
+    {
+      "system": "xbox360",
+      "game_title": "Sonic Adventure",
+      "album_title": "Sonic Adventure (Original Soundtrack), Vol. 1",
+      "artist": "Various artists",
+      "source_url": "https://music.apple.com/us/album/sonic-adventure-original-soundtrack-vol-1/915243307"
+    },
+    {
+      "system": "xbox360",
+      "game_title": "Sonic Adventure",
+      "album_title": "Sonic Adventure (Original Soundtrack), Vol. 2",
+      "artist": "Various artists",
+      "source_url": "https://music.apple.com/us/album/sonic-adventure-original-soundtrack-vol-2/915244292"
+    },
+    {
+      "system": "neogeo",
+      "game_title": "The King of Fighters '94",
+      "album_title": "The King of Fighters '94 (Original Soundtrack)",
+      "artist": "SNK SOUND TEAM",
+      "source_url": "https://music.apple.com/us/album/the-king-of-fighters-94-original-soundtrack/1142077586"
+    },
+    {
+      "system": "neogeo",
+      "game_title": "Samurai Shodown V",
+      "album_title": "Samurai Shodown V (Original Soundtrack)",
+      "artist": "SNK SOUND TEAM",
+      "source_url": "https://music.apple.com/us/album/samurai-shodown-v-original-soundtrack/1436281899"
+    },
+    {
+      "system": "psp",
+      "game_title": "Persona 3 Portable",
+      "album_title": "Persona 3 Portable (Original Soundtrack)",
+      "artist": "ATLUS Sound Team",
+      "source_url": "https://music.apple.com/us/album/persona-3-portable-original-soundtrack/1665512392"
+    },
+    {
+      "system": "xbox360",
+      "game_title": "Dead or Alive 5",
+      "album_title": "Dead or Alive 5 Soundtrack — release metadata",
+      "artist": "Various artists",
+      "source_url": "https://musicbrainz.org/release/b118c4c6-ad10-4018-b3c8-96b9feb7f5de"
+    },
+    {
+      "system": "neogeo",
+      "game_title": "Metal Slug 5",
+      "album_title": "Metal Slug 5 (Original Soundtrack)",
+      "artist": "SNK SOUND TEAM",
+      "source_url": "https://music.apple.com/us/album/metal-slug-5-original-soundtrack/1456210319"
+    },
+    {
+      "system": "switch",
+      "game_title": "Nightshade",
+      "album_title": "Nightshade Soundtrack (instrumental score)",
+      "artist": "",
+      "source_url": "https://store.steampowered.com/app/619630/Nightshade_Soundtrack/"
+    }
+  ]
+}

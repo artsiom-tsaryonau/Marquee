@@ -47,6 +47,27 @@ test('launch names follow the selected emulator rather than defaulting every ROM
   assert.equal(emulatorName(game({ platform: 'ps2', runnerName: 'Custom PCSX2 (Marquee)' })), 'Custom PCSX2');
 });
 
+test('recent local systems retain platform, runner and launch method in the desktop projection', async () => {
+  const {editionToGame, runnerSupports}=await import('../src/lib/api/map');
+  const {gameSourceLabel,platformLabel}=await import('../src/lib/labels');
+  const {launchMethod}=await import('../src/lib/unified');
+  for (const [system,runnerId,method,label] of [
+    ['vita','vita3k','emulation','Emulated'],
+    ['renpy','renpy','native','Native game'],
+    ['windows','windows','compatibility','Windows game'],
+  ]) {
+    const runner={id:`runner.${runnerId}.marquee`,available:true,kind:'emulator',source:'marquee',bios_state:'unverified'};
+    const entry=editionToGame({id:system,system,title:system,playtime_seconds:0}, {runners:[runner],media:[],roots:[],settings:{}});
+    assert.equal(entry.platform,system);
+    assert.notEqual(platformLabel[system],'Platform unknown');
+    assert.equal(entry.runnerId,runner.id);
+    assert.equal(runnerSupports(runner,system),true);
+    assert.equal(launchMethod(entry),method);
+    assert.equal(gameSourceLabel(entry),label);
+    assert.equal(canPlay(entry),true);
+  }
+});
+
 test('game media gallery orders real assets and deduplicates URLs without inventing screenshots', async () => {
   const {gameMedia}=await import('../src/lib/gameMedia');
   assert.deepEqual(gameMedia({title:'Sonic 2'}),[]);

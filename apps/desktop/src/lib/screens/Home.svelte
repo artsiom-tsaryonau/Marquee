@@ -1,6 +1,6 @@
 <script lang="ts">
   import { app } from '../state.svelte';
-  import { platformLabel, sourceLabel } from '../labels';
+  import { platformLabel, gameSourceLabel } from '../labels';
   import { canPlay, gameStatus } from '../presentation';
   import { groupGames } from '../unified';
   import { cleanTitle, ago, hours } from '../format';
@@ -101,7 +101,7 @@
       <div class="info">
         <div class="eyebrow">
           <span class="kicker">{g.lastPlayed && g.id === app.defaultHero()?.id ? 'Pick up where you left off' : 'Selected'}</span>
-          <span class="pill">{sourceLabel[g.source]}</span>
+          <span class="pill">{gameSourceLabel(g)}</span>
           {#if g.platform !== 'unknown'}<span class="platform-label"><PlatformIcon platform={g.platform} size={22} />{platformLabel[g.platform]}</span>{/if}
           {#if g.genre}<span class="dot">•</span><span>{g.genre}</span>{/if}
           {#if g.year}<span class="dot">•</span><span>{g.year}</span>{/if}

@@ -7,7 +7,7 @@
   import YoutubeSearch from './YoutubeSearch.svelte';
   import { asError } from '../api/core';
   import type { MusicAlbum } from '../api/contracts';
-  import { albumArtwork } from '../musicArtwork';
+  import { albumArtwork, albumAvailability } from '../musicArtwork';
   let { gameKey = '', gameTitle = '', library = false }: { gameKey?: string; gameTitle?: string; library?: boolean } = $props();
   let query = $state('');
   let selected = $state<string | null>(null);
@@ -76,7 +76,7 @@
   {#if library && !selected}
     <label class="music-search"><Icon name="search" size={18} /><input data-nav type="search" bind:value={query} placeholder="Search albums, artists or tracks" aria-label="Search music" /></label>
     <p class="hint">{matches.length} {matches.length === 1 ? 'album' : 'albums'}</p>
-    <div class="album-grid">{#each matches as album (album.id)}<button class="album-card" data-nav onclick={() => selected = album.id}><span class="library-art" aria-hidden="true">{#if albumArtwork(album, app.games)}<img src={albumArtwork(album, app.games)!.url} alt="" loading="lazy" />{:else}<Icon name="music" size={44} />{/if}</span><strong>{album.title}</strong><span>{album.artist || 'Soundtrack'} · {album.tracks.length} tracks</span></button>{/each}</div>
+    <div class="album-grid">{#each matches as album (album.id)}<button class="album-card" data-nav onclick={() => selected = album.id}><span class="library-art" aria-hidden="true">{#if albumArtwork(album, app.games)}<img src={albumArtwork(album, app.games)!.url} alt="" loading="lazy" />{:else}<Icon name="music" size={44} />{/if}</span><strong>{album.title}</strong><span>{album.artist || 'Soundtrack'} · {albumAvailability(album)}</span></button>{/each}</div>
     {#if albums.length && !matches.length}<p>No music matches “{query}”. Try an album, artist or track name.</p>{/if}
   {/if}
   {#if error}<p class="error" role="alert">{error}</p><button class="btn glass small" data-nav disabled={busy} onclick={() => run(async () => {})}>Retry</button>{/if}
@@ -90,10 +90,10 @@
     <p class="hint">A source link records attribution; it does not download or play that page. Shared albums keep the same details across linked games.</p>
     <div class="actions"><button class="btn primary" data-nav disabled={busy}>Save soundtrack</button><button type="button" class="btn glass" data-nav disabled={busy} onclick={() => editing = false}>Cancel</button></div>
   </form>{/if}
-  {#if !albums.length && !busy}<div class="glass-panel empty"><span class="disc" aria-hidden="true">♫</span><h3>{library ? 'Build your music library' : 'Give this game a soundtrack'}</h3><p>Add an album, then choose its local audio files. Music keeps playing while you browse Marquee.</p><p class="hint">MP3, FLAC, OGG and WAV are accepted for import; playback depends on the decoder available in your browser or desktop runtime.</p></div>{/if}
+  {#if !albums.length && !busy && !error && !editing}<div class="glass-panel empty"><span class="disc" aria-hidden="true">♫</span><h3>{library ? 'Build your music library' : 'Give this game a soundtrack'}</h3><p>Add an album, then choose its local audio files. Music keeps playing while you browse Marquee.</p><p class="hint">MP3, FLAC, OGG and WAV are accepted for import; playback depends on the decoder available in your browser or desktop runtime.</p></div>{/if}
   {#if !library && unlinked.length}<form class="reuse" onsubmit={(e) => { e.preventDefault(); if (existing) void run(async () => { await app.api.musicLink(gameKey, existing, true); existing = ''; }); }}><label>Link an existing soundtrack<select data-nav bind:value={existing} disabled={busy}><option value="">Choose album</option>{#each unlinked as album}<option value={album.id}>{album.title}{album.artist ? ` · ${album.artist}` : ''}</option>{/each}</select></label><button class="btn glass" data-nav disabled={busy || !existing}>Link album</button></form>{/if}
   {#each displayed as album (album.id)}<article class="glass-panel album">
-    <div class="album-head"><div class="album-art" aria-hidden="true">{#if albumArtwork(album, app.games)}<img src={albumArtwork(album, app.games)!.url} alt="" />{:else}♫{/if}</div><div class="album-info"><span class="eyebrow">SOUNDTRACK · {album.tracks.length} TRACKS</span><h3>{album.title}</h3>{#if albumArtwork(album, app.games)}<span class="art-credit">{albumArtwork(album, app.games)!.label}</span>{/if}{#if album.artist}<p>{album.artist}</p>{/if}{#if album.source_url}<a data-nav href={album.source_url} onclick={(event) => openSource(event, album)} target="_blank" rel="noreferrer">View source ↗</a>{/if}</div></div>
+    <div class="album-head"><div class="album-art" aria-hidden="true">{#if albumArtwork(album, app.games)}<img src={albumArtwork(album, app.games)!.url} alt="" />{:else}♫{/if}</div><div class="album-info"><span class="eyebrow">SOUNDTRACK · {albumAvailability(album)}</span><h3>{album.title}</h3>{#if albumArtwork(album, app.games)}<span class="art-credit">{albumArtwork(album, app.games)!.label}</span>{/if}{#if album.artist}<p>{album.artist}</p>{/if}{#if album.source_url}<a data-nav href={album.source_url} onclick={(event) => openSource(event, album)} target="_blank" rel="noreferrer">View source ↗</a>{/if}</div></div>
     <div class="album-actions">
       <button class="album-play" data-nav aria-label={music.current?.albumId === album.id && (!music.paused || music.loading) ? 'Pause album' : 'Play album'} title={music.current?.albumId === album.id && (!music.paused || music.loading) ? 'Pause album' : 'Play album'} disabled={!album.tracks.some(t => t.available)} onclick={() => toggleAlbum(album)}><Icon name={music.current?.albumId === album.id && (!music.paused || music.loading) ? 'pause' : 'play'} size={25} filled /></button>
       <button class="add-tracks" data-nav disabled={busy} title="Choose local audio files" onclick={() => addFiles(album)}><Icon name="plus" size={18} />Add tracks</button>
@@ -108,14 +108,14 @@
         <li class:current aria-current={current ? 'true' : undefined}>
           <button class="track" data-nav disabled={!track.available} aria-label={`${current && (!music.paused || music.loading) ? 'Pause' : 'Play'} ${title}`} onclick={() => music.select(app.api, forPlayback(album), track.id)}>
             <span class="track-control" aria-hidden="true"><span class="ordinal">{index + 1}</span>{#if current && !music.paused && !music.loading}<span class="equalizer"><i></i><i></i><i></i></span>{/if}<span class="row-icon"><Icon name={current && (!music.paused || music.loading) ? 'pause' : 'play'} size={17} filled /></span></span>
-            <span class="track-name"><span class="track-title" title={title}>{title}</span>{#if album.artist}<span class="track-artist">{album.artist}</span>{:else if !track.available}<span class="track-artist">File unavailable</span>{/if}</span>
+            <span class="track-name"><span class="track-title" title={title}>{title}</span>{#if !track.available}<span class="track-artist">File unavailable{album.artist ? ` · ${album.artist}` : ''}</span>{:else if album.artist}<span class="track-artist">{album.artist}</span>{/if}</span>
             <span class="album-column" title={album.title}>{album.title}</span>
             <span class="duration-column">{duration && duration > 0 ? musicTime(duration) : '—'}</span>
           </button>
           <MusicMenu label={`Options for ${title}`}><button data-nav disabled={!track.available} onclick={() => music.enqueue(forPlayback(album), track.id, true)}>Play next</button><button data-nav disabled={!track.available} onclick={() => music.enqueue(forPlayback(album), track.id)}>Add to queue</button><button class="danger" data-nav disabled={busy} onclick={() => run(async () => { await app.api.musicRemoveTrack(album.id, track.id); music.removed(track.id); })}>Remove from album</button></MusicMenu>
         </li>
       {/each}</ol>
-    {:else}<p class="hint">No audio attached. Add tracks to build this album’s track list.</p>{/if}
+    {:else}<p class="hint">{album.source_url ? 'Source linked. Open View source to listen on the source site, or add local audio files to play in Marquee.' : 'No audio attached. Add local audio files to play this album in Marquee.'}</p>{/if}
   </article>{/each}
 
 </section>

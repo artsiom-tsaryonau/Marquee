@@ -222,7 +222,7 @@
     <div class="filters" id="more-filters" data-nav-row>
       <select class="ui-select" bind:value={view.sourceFilter} data-nav aria-label="Source or launcher">
         <option value="">All sources</option>
-        {#each allSources as s (s)}<option value={s}>{sourceLabel[s]}</option>{/each}
+        {#each allSources as s (s)}<option value={s}>{s === 'rom' ? 'Local games' : sourceLabel[s]}</option>{/each}
       </select>
       {#if regions.length}<select class="ui-select" bind:value={view.region} data-nav aria-label="Region"><option value="">All regions</option>{#each regions as value}<option value={value}>{value}</option>{/each}</select>{/if}
       {#if languages.length}<select class="ui-select" bind:value={view.language} data-nav aria-label="Language"><option value="">All languages</option>{#each languages as value}<option value={value}>{value}</option>{/each}</select>{/if}
