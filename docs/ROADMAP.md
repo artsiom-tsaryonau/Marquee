@@ -41,7 +41,11 @@ for a while, not completed, and play checks do not judge sound by themselves.
   60 fps by the window title. The keyboard-layout patch is installed. Open: a
   recorded gameplay result, controller, stutter
   ([performance](CONSOLE_PREPARATION.md#performance-measured-2026-11-29-rtx-5090-9950x3d-unpatched-fork):
-  precompile and parallel mode untried), its package and source archive.
+  precompile effect unmeasured, parallel mode untried), its package and source
+  archive.
+- **TMNT: Shredder's Revenge (PS5)** reached gameplay on the general `kytyps5`
+  runner in a hidden check. Open: saves across a restart, sound heard, its
+  package.
 - **Xbox 360:** the only entry still stopping before gameplay is the Dreamcast
   Collection disc menu: it receives A and Start (logging build, 2026-11-29) and
   ignores them; upstream `1650ca7` behaves the same. Its games are separate
@@ -49,9 +53,6 @@ for a while, not completed, and play checks do not judge sound by themselves.
   `license_mask = 0`; for the four from that disc the owner turned full mode on
   in per-game files ([console preparation](CONSOLE_PREPARATION.md#xbox-360-arcade-full-mode-and-pop-ups-2026-11-29)).
   Packages with separate data files are not supported.
-- **Owner checks:** Stop on a frozen game (STOP1), a DriveClub race through
-  Install and Play (DC1), Shipwright's first launch (PATCH3), The Order's sound,
-  Pacific Rift add-on licences.
 - **Setup still done by hand:** PSN `.pkg` conversion (PSP1), Switch update/DLC
   filing (NSW1), PS4 preparation (PS4-2), Wii U archives (WIIU1), Vita dump or
   `.pkg` installs (VITA1).
@@ -72,6 +73,37 @@ feature plan. Windows and Ren'Py games are not packaged (owner, 2026-11-28).
 ### 3. Stores, later
 
 Steam first, then Epic, then GOG ([store milestones](#store-milestones-retained)).
+
+### Work that needs no owner (order, 2026-11-29)
+
+Checked with hidden play checks, tests and builds. Finished items leave this list;
+their result goes to the registry or the owning guide.
+
+1. **Demon's Souls after the shader precompile:** hidden run from the owner's
+   save (play checks restore saves) with frame times recorded. A hidden run is
+   not the owner's play, so it cannot close the stutter item.
+2. **TMNT:** save, restart and load; a `.marquee` package, verified.
+3. **Per-game controls** shown beside Play.
+4. **Untested console games:** the newly added NES, SNES, Game Boy Color and
+   other entries without a result.
+5. **Keyboard under a Russian layout** on the other emulators.
+6. **Windows games past the menus**, leaving licence screens and sign-ins alone.
+7. **App during a command-line launch:** no library error while `marquee launch`
+   runs.
+8. **Archive intake:** an entry limit that takes a game the size of Demon's Souls
+   (242,951 entries).
+
+### Waits for the owner
+
+- **Play and judgement:** Demon's Souls stutter and progress (save files last
+  changed 17:19 on 2026-11-29 during a longer session, cause unknown); sound in
+  The Order, The Last Guardian, Demon's Souls and TMNT.
+- **Hands or hardware:** Stop on a frozen game (STOP1), a DriveClub race through
+  Install and Play (DC1), Shipwright's first launch (PATCH3), Pacific Rift add-on
+  licences, any controller check.
+- **Decisions:** the Trash (72 GB, including the owner's own files and the old
+  game archives moved there); a second copy of Demon's Souls (87 GB) as a
+  package; accounts and licence agreements.
 
 ### Parked
 
