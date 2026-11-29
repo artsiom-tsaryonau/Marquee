@@ -11,12 +11,12 @@ import { artKey } from './http';
 /** Cartridge/disc systems run by a catalogue emulator (mirrors `catalog/systems/*.json`). */
 const SYSTEM_EMULATOR: Record<string, string> = {
   vita: 'vita3k', windows: 'windows', renpy: 'renpy',
-  xbox360: 'xenia', ps3: 'rpcs3', genesis: 'blastem', ds: 'melonds', neogeo: 'fbneo', dreamcast: 'flycast', nes: 'mesen', snes: 'mesen', gb: 'mesen', gbc: 'mesen', pce: 'mesen', n64: 'rmg', saturn: 'ymir', '3ds': 'azahar', wiiu: 'cemu', xbox: 'xemu', psp: 'ppsspp', gamecube: 'dolphin', switch: 'eden', ps4: 'shadps4',
+  xbox360: 'xenia', ps3: 'rpcs3', genesis: 'blastem', ds: 'melonds', neogeo: 'fbneo', dreamcast: 'flycast', nes: 'mesen', snes: 'mesen', gb: 'mesen', gbc: 'mesen', pce: 'mesen', n64: 'rmg', saturn: 'ymir', '3ds': 'azahar', wiiu: 'cemu', xbox: 'xemu', psp: 'ppsspp', gamecube: 'dolphin', switch: 'eden', ps4: 'shadps4', ps5: 'kyty-demons-souls',
 };
 /** Backend system id -> UI platform id. */
 const PLATFORM: Record<string, GameEntry['platform']> = {
   vita: 'vita', windows: 'windows', renpy: 'renpy',
-  ps1: 'ps1', ps2: 'ps2', ps3:'ps3', xbox360:'xbox360', genesis: 'genesis', ds: 'ds', neogeo: 'neogeo', dreamcast: 'dreamcast', nes: 'nes', snes: 'snes', gb: 'gb', gbc: 'gbc', pce: 'tg16', n64: 'n64', saturn: 'saturn', '3ds': '3ds', wiiu: 'wiiu', xbox: 'xbox', psp: 'psp', gamecube: 'gamecube', switch: 'switch', ps4: 'ps4',
+  ps1: 'ps1', ps2: 'ps2', ps3:'ps3', xbox360:'xbox360', genesis: 'genesis', ds: 'ds', neogeo: 'neogeo', dreamcast: 'dreamcast', nes: 'nes', snes: 'snes', gb: 'gb', gbc: 'gbc', pce: 'tg16', n64: 'n64', saturn: 'saturn', '3ds': '3ds', wiiu: 'wiiu', xbox: 'xbox', psp: 'psp', gamecube: 'gamecube', switch: 'switch', ps4: 'ps4', ps5: 'ps5',
 };
 
 export function runnerSupports(runner: Runner, system: string): boolean {

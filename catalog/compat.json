@@ -718,6 +718,15 @@
       "status": "boots",
       "checked": "2026-11-29",
       "note": "Automated boot check: stayed running and drew a window. No input sent; not played."
+    },
+    {
+      "system": "ps5",
+      "key": "PPSA01342",
+      "status": "menus",
+      "checked": "2026-11-29",
+      "runner": "kyty-demons-souls",
+      "note": "The owner started the fork by hand in the test sandbox and reached the language select (J confirms). Play from Marquee and gameplay are not checked yet.",
+      "upstream": "The fork names PPSA01341; one KytyPS5 Linux report on PPSA01342 with this fork is positive (AMD)."
     }
   ]
 }

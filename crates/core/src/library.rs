@@ -145,6 +145,16 @@ fn walk_dir(
             if descriptor.id == "ps4" && is_ps4_overlay(&path) {
                 continue; // shadPS4 loads it on top of its base game.
             }
+            // A PS5 game folder can hold hundreds of thousands of files: take
+            // its eboot.bin and look no further.
+            if descriptor.id == "ps5" {
+                let eboot = path.join("eboot.bin");
+                if let (Some(_), Ok(meta)) = (ps5_param(&eboot), fs::metadata(&eboot)) {
+                    report.scanned += 1;
+                    ingest_disc(db, &eboot, &meta, descriptor, MediaKind::Rom, report)?;
+                    continue;
+                }
+            }
             walk_dir(db, &path, descriptor, report, skip_map)?;
             continue;
         }
@@ -175,6 +185,10 @@ fn walk_dir(
         }
         if descriptor.id == "renpy" && !is_renpy_start_script(&path) {
             continue; // Libraries inside a game ship shell scripts of their own.
+        }
+        // Other .bin files outside a PS5 game folder's entry are data.
+        if descriptor.id == "ps5" && ps5_param(&path).is_none() {
+            continue;
         }
         let ext = path
             .extension()
@@ -243,6 +257,7 @@ fn ingest_disc(
     let ps4 = match descriptor.id.as_str() {
         "ps4" => ps4_param(path),
         "vita" => vita_installed_param(path),
+        "ps5" => ps5_param(path),
         _ => None,
     };
     let installed = (descriptor.id == "ps3" && kind == MediaKind::Rom)
@@ -438,6 +453,35 @@ fn vita_installed_param(path: &Path) -> Option<crate::ps3::Metadata> {
         return None;
     }
     ps4_param(path).filter(|m| game.file_name().is_some_and(|n| n == m.title_id.as_str()))
+}
+
+/// `sce_sys/param.json` of a decrypted PS5 game, read beside its eboot.bin.
+fn ps5_param(path: &Path) -> Option<crate::ps3::Metadata> {
+    if !path.file_name()?.eq_ignore_ascii_case("eboot.bin") {
+        return None;
+    }
+    let json = path.parent()?.join("sce_sys").join("param.json");
+    if fs::metadata(&json).ok()?.len() > 1024 * 1024 {
+        return None;
+    }
+    let value: serde_json::Value = serde_json::from_slice(&fs::read(json).ok()?).ok()?;
+    let title_id = value.get("titleId")?.as_str()?;
+    if title_id.len() != 9 || !title_id.bytes().all(|b| b.is_ascii_alphanumeric()) {
+        return None;
+    }
+    let names = value.get("localizedParameters")?;
+    let language = names
+        .get("defaultLanguage")
+        .and_then(|v| v.as_str())
+        .unwrap_or("en-US");
+    let title = names.get(language)?.get("titleName")?.as_str()?;
+    Some(crate::ps3::Metadata {
+        title: title.to_owned(),
+        title_id: title_id.to_owned(),
+        category: "gd".into(),
+        app_version: None,
+        system_version: None,
+    })
 }
 
 /// PARAM.SFO of a prepared PS4 game, read beside its eboot.bin.
@@ -676,5 +720,26 @@ mod tests {
         let overlay = |name: &str| is_ps4_overlay(&dir.path().join(name));
         assert!(overlay("Game-UPDATE") && overlay("Game-patch") && overlay("Game-mods"));
         assert!(!overlay("Game") && !overlay("Alone-UPDATE"));
+    }
+
+    #[test]
+    fn a_ps5_folder_is_named_by_param_json_beside_its_eboot() {
+        let dir = tempfile::tempdir().unwrap();
+        let game = dir.path().join("Game [PPSA00000]");
+        fs::create_dir_all(game.join("sce_sys")).unwrap();
+        fs::write(game.join("eboot.bin"), b"x").unwrap();
+        fs::write(
+            game.join("sce_sys/param.json"),
+            br#"{"titleId":"PPSA00000","localizedParameters":{"defaultLanguage":"de-DE","de-DE":{"titleName":"Spiel"}}}"#,
+        )
+        .unwrap();
+        let found = ps5_param(&game.join("eboot.bin")).unwrap();
+        assert_eq!(
+            (found.title.as_str(), found.title_id.as_str()),
+            ("Spiel", "PPSA00000")
+        );
+        assert!(ps5_param(&game.join("data.bin")).is_none());
+        fs::write(game.join("sce_sys/param.json"), br#"{"titleId":"../x"}"#).unwrap();
+        assert!(ps5_param(&game.join("eboot.bin")).is_none());
     }
 }

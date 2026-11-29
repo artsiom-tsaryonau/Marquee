@@ -1,0 +1,29 @@
+{
+  "id": "kyty-demons-souls",
+  "name": "KytyPS5 for Demon's Souls (chenxiao07)",
+  "kind": "emulator",
+  "systems": [
+    "ps5"
+  ],
+  "titles": [
+    "PPSA01342",
+    "PPSA01341"
+  ],
+  "github": "chenxiao07/KytyPS5",
+  "download": {
+    "url": "https://github.com/chenxiao07/KytyPS5/releases/download/v20261121/KytyPS5-linux-v20261121.zip",
+    "sha256": "25625b85ff144b57dfec8aded625faf20a9dcd7a02c8cc85db054c41a49fddff",
+    "version": "v20261121",
+    "archive_root": "KytyPS5-linux-v20261121"
+  },
+  "binary": "marquee-run.sh",
+  "launcher": "kyty-demons-souls",
+  "config_subdir": "kyty-demons-souls",
+  "launch": [
+    "{rom}"
+  ],
+  "fullscreen_args": [
+    "--fullscreen"
+  ],
+  "requirement": "Third-party KytyPS5 fork for Demon's Souls only, run sandboxed (no network or home folder; game read-only; one-way sound). Needs bubblewrap, and PipeWire tools for sound. Keyboard: J Cross, L Circle, K Square, I Triangle, WASD move, T F G H camera, Q/E L1/R1, Enter Options, F7 mouse camera, F11 fullscreen. Space pauses the emulator."
+}

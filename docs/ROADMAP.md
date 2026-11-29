@@ -35,6 +35,11 @@ for a while, not completed, and play checks do not judge sound by themselves.
 - **The Last Guardian** plays with sound through the
   [audio-patched build](../catalog/source-builds/shadps4/README.md). Open: the
   owner hearing it; offering the submixer patch upstream is not planned.
+- **Demon's Souls (PS5)** is in the library with the runner `kyty-demons-souls`
+  ([console preparation](CONSOLE_PREPARATION.md#demons-souls-ps5-kytyps5-fork-2026-11-29)).
+  The owner's manual run reached the language select. Open: Play from Marquee,
+  gameplay, sound, saves, controller, speed on this NVIDIA card; then its package
+  and the source archive.
 - **Xbox 360:** the only entry still stopping before gameplay is the Dreamcast
   Collection disc menu: it receives A and Start (logging build, 2026-11-29) and
   ignores them; upstream `1650ca7` behaves the same. Its games are separate
@@ -68,7 +73,7 @@ Steam first, then Epic, then GOG ([store milestones](#store-milestones-retained)
 
 ### Parked
 
-- **PS5.** Not wired. AnyPS5 (a relinker, not an emulator: it turns a
+- **PS5, AnyPS5.** Not wired. AnyPS5 (a relinker, not an emulator: it turns a
   decrypted PS5 program into a Linux program) was read, not run (2026-11-29,
   commit `06f1bef`). The owner's Demon's Souls (PPSA01342 1.005) has a
   decrypted program and modules, and this PC meets the stated requirements.
@@ -86,16 +91,7 @@ Steam first, then Epic, then GOG ([store milestones](#store-milestones-retained)
   a patch making the game's own busy-waiting job threads sleep (one tester on
   a 6-core CPU, another version and unmerged changes: about 1.1 to 2.4 fps).
   Trying any of it needs the owner's go-ahead to run AnyPS5.
-- **PS5, KytyPS5 route (owner asked, 2026-11-29).** The owner's Demon's Souls is
-  unpacked to `~/Games/Marquee/library/ps5/` (223,257 files, 87,221,552,511
-  bytes, matching the archive listing). The Demon's Souls fork
-  `chenxiao07/KytyPS5` v20261121 (Linux asset SHA-256 verified; tuned and named
-  for PPSA01341, the owner's copy is PPSA01342; start it through `run_ds.sh`) is
-  in `~/.cache/marquee-ds/` with a no-network, read-only-game sandbox
-  (`sandbox.sh`, checked without running the emulator). **It has not been run:**
-  Claude Code's auto-mode permission check refused the launch. It needs the
-  owner's permission. One Linux report (AMD, this fork) is positive; reports on
-  other builds crash.
+- **PS5, KytyPS5 route.** No longer parked: see Demon's Souls below.
 - **Streaming and phone play** (HL1, HL2, ST5, ST6). What works today is in
   [headless streaming](HEADLESS_STREAMING.md) and [streaming](STREAMING.md);
   controller acceptance also waits for hardware.

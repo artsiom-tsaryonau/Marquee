@@ -390,7 +390,13 @@ fn plan_export(db: &Db, paths: &Paths, edition_id: &str) -> Result<Plan> {
     let runtime = runtime_id(&system)?;
     let mut version = installed_version(db, &runtime)?;
     let mut sources = Vec::new();
-    let folder = if system == "ps4" {
+    let folder = if system == "ps5" {
+        if !entry.eq_ignore_ascii_case("eboot.bin") {
+            return Err(invalid("expected a PS5 game folder"));
+        }
+        collect(&parent, "game", &mut sources)?;
+        Some(file_name(&parent)?)
+    } else if system == "ps4" {
         if !entry.eq_ignore_ascii_case("eboot.bin") {
             return Err(invalid("expected a prepared PS4 game folder"));
         }

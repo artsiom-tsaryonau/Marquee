@@ -381,3 +381,26 @@ passed. The next live gate is gameplay, followed by native save and relaunch.
   presses). Whether trial mode would also pass with the longer press was not
   tested.
 
+## Demon's Souls (PS5): KytyPS5 fork (2026-11-29)
+
+- **Game.** `sce_sys/param.json` beside `eboot.bin` makes a folder a `ps5` library
+  game; the scanner does not walk inside it (223,257 files). The owner's copy is
+  PPSA01342 1.005, unpacked to `~/Games/Marquee/library/ps5/` (87,221,552,511
+  bytes, matching the archive listing).
+- **Runner.** `catalog/emulators/kyty-demons-souls.json` pins
+  `chenxiao07/KytyPS5` v20261121 by SHA-256. It is a third-party fork tuned for
+  this game (it names PPSA01341). The launcher
+  (`catalog/launchers/kyty-demons-souls.sh`) uses the package's own `run_ds.sh`
+  settings inside the same sandbox as The Order: no network or home folder, game
+  read-only, one-way sound. Saves, shader cache and logs are in
+  `<data>/kyty-demons-souls/user/`. Game controllers are passed in through
+  `/dev/input` (untested). Tested with a stand-in program: isolation, saves,
+  private audio. Not yet run with the emulator.
+- **Keyboard.** J Cross, L Circle, K Square, I Triangle, WASD move, T F G H
+  camera, Q/E L1/R1, Enter Options, arrows D-pad, F7 mouse camera, F8 frame rate,
+  F11 fullscreen. Space pauses the emulator. No L2/R2 on the keyboard.
+- **Known upstream limits** (its README): occasional crashes, graphics card hangs
+  on some PCs, no reverb or direction for 3D sound, stutter while new shaders
+  compile (`kyty_shader_precompile` can do them ahead, hours the first time).
+  DLSS needs a bridge built on this PC (`get-dlss-linux.sh`), not done.
+

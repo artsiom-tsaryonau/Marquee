@@ -1,0 +1,11 @@
+{
+  "id": "ps5",
+  "display_name": "PlayStation 5",
+  "supported_extensions": [
+    "bin"
+  ],
+  "skipped_extensions": [],
+  "runner_kind": "emulator",
+  "emulator": "kyty-demons-souls",
+  "notes": "Decrypted game folders: the eboot.bin beside sce_sys/param.json is the entry and names the game. Only titles with their own runner play (Demon's Souls)."
+}
