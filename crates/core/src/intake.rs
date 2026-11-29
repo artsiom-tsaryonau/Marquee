@@ -788,6 +788,16 @@ mod tests {
     }
 
     #[test]
+    fn a_long_rar_name_is_read_whole() {
+        use marquee_media::archive::{list_entries, Kind};
+        let archive =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/rar/longname5.rar");
+        let entries = list_entries(&archive, Kind::Rar).unwrap();
+        // A cut name would be a different path.
+        assert_eq!(entries[0].raw, vec!["a".repeat(200); 6].join("/"));
+    }
+
+    #[test]
     fn one_volume_of_a_set_is_refused_even_when_its_file_is_whole() {
         let tmp = tempfile::tempdir().unwrap();
         let c = core(&tmp.path().join("data"));

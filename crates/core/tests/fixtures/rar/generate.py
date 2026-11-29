@@ -65,6 +65,8 @@ fixtures = {
     "filecopy5.rar": rar5("Game.nds", b"", redirect=5),
     "directory-link5.rar": rar5("games", b"", redirect=1, directory=True),
     "traversal5.rar": rar5("../outside.nds", PAYLOAD),
+    # Longer than the 1,024 characters UnRAR silently cut names to.
+    "longname5.rar": rar5("/".join(["a" * 200] * 6), PAYLOAD),
     # A redirection type that does not exist yet: still not an ordinary file.
     "unknown-link5.rar": rar5("Game.nds", PAYLOAD, redirect=99),
     # Marked as one volume of a set, although its one file is whole.
