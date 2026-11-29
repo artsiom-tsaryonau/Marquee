@@ -123,9 +123,9 @@
     {
       "system": "switch",
       "key": "Nightshade [010042300C4F6000]",
-      "status": "menus",
-      "checked": "2026-11-28",
-      "note": "Reaches name entry."
+      "status": "gameplay",
+      "checked": "2026-11-29",
+      "note": "Story scenes at 60 FPS (visual novel). No fix; the earlier check stopped at name entry. A is C. Confirm the name by clicking OK on the on-screen keyboard."
     },
     {
       "system": "wiiu",
