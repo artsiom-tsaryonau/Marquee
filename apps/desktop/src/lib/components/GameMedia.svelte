@@ -31,5 +31,5 @@
   .thumbnails button { flex: 0 0 100px; height: 64px; position: relative; border: 2px solid transparent; padding: 0; background: var(--field); border-radius: 4px; overflow: hidden; cursor: pointer; }
   .thumbnails button.active { border-color: var(--text-soft); } .thumbnails img { width: 100%; height: 100%; object-fit: contain; } .thumbnails button:disabled { opacity: .3; }
   .thumbnails span { position: absolute; bottom: 0; left: 0; right: 0; padding: 2px; background: #000b; color: white; font-size: 9px; }
-  .caption { font-size: 11px; color: var(--text-dim); margin: 10px 0 0; line-height: 1.5; } .caption span { display: block; }
+  .caption { font-size: var(--font-caption); color: var(--text-dim); margin: 10px 0 0; line-height: 1.5; } .caption span { display: block; }
 </style>

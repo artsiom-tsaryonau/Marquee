@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { app } from '../state.svelte';
   import { music, trackTitle, musicTime } from '../music.svelte';
   import Icon from './Icon.svelte';
@@ -20,6 +20,8 @@
   let discovering = $state(false);
   let albumId = $state<string | null>(null);
   let title = $state('');
+  let titleInput = $state<HTMLInputElement>();
+  let addAlbumButton = $state<HTMLButtonElement>();
   let artist = $state('');
   let source = $state('');
   let existing = $state('');
@@ -44,7 +46,7 @@
     try { await action(); await refresh(); } catch (err) { error = asError(err).message; } finally { busy = false; }
   }
   onMount(() => { void run(async () => {}); });
-  function edit(album?: MusicAlbum) { albumId = album?.id ?? null; title = album?.title ?? (library ? '' : `${gameTitle} — Original soundtrack`); artist = album?.artist ?? ''; source = album?.source_url ?? ''; editing = true; }
+  async function edit(album?: MusicAlbum) { albumId = album?.id ?? null; title = album?.title ?? (library ? '' : `${gameTitle} — Original soundtrack`); artist = album?.artist ?? ''; source = album?.source_url ?? ''; editing = true; await tick(); titleInput?.focus(); }
   function openSearch(event: MouseEvent) {
     if (app.api.kind === 'desktop') { event.preventDefault(); void run(() => app.api.musicFind(gameTitle)); }
   }
@@ -70,8 +72,19 @@
 </script>
 
 <section class="soundtrack" aria-label={library ? 'Music library' : 'Game original soundtracks'}>
-  <header><div><span class="eyebrow">{library ? 'YOUR MEDIA LIBRARY' : 'MUSIC FOR THIS GAME'}</span><h2>{library ? 'Music' : 'Soundtracks'}</h2><p>{library ? 'Your albums and soundtracks, together. Keep listening while you browse.' : 'Original, remastered or arranged albums, linked to this game.'}</p></div><div class="actions">{#if !library}<button class="btn glass" data-nav aria-expanded={discovering} onclick={() => discovering = !discovering}><Icon name="search" size={16} />Find soundtrack</button><a class="btn glass" data-nav href={findUrl} onclick={openSearch} target="_blank" rel="noreferrer">YouTube ↗</a>{/if}<button class="btn primary" data-nav disabled={busy} onclick={() => edit()}>{library ? 'Add album' : 'Add soundtrack'}</button></div></header>
+  <header><div><span class="eyebrow">{library ? 'YOUR MEDIA LIBRARY' : 'MUSIC FOR THIS GAME'}</span><h2>{library ? 'Music' : 'Soundtracks'}</h2><p>{library ? 'Your albums and soundtracks, together. Keep listening while you browse.' : 'Original, remastered or arranged albums, linked to this game.'}</p></div><div class="actions">{#if !library}<button class="btn glass" data-nav aria-expanded={discovering} onclick={() => discovering = !discovering}><Icon name="search" size={16} />Find soundtrack</button><a class="btn glass" data-nav href={findUrl} onclick={openSearch} target="_blank" rel="noreferrer">YouTube ↗</a>{/if}<button class="btn primary" data-nav bind:this={addAlbumButton} disabled={busy} onclick={() => edit()}>{library ? 'Add album' : 'Add soundtrack'}</button></div></header>
   {#if discovering}<YoutubeSearch {gameKey} {gameTitle} onlinked={refresh} />{/if}
+  {#if error}<p class="error" role="alert">{error}</p><button class="btn glass small" data-nav disabled={busy} onclick={() => run(async () => {})}>Retry</button>{/if}
+  {#if note}<p role="status">{note}</p>{/if}
+  {#if busy}<p class="hint" role="status">Updating soundtracks…</p>{/if}
+  {#if editing}<form class="glass-panel editor" onsubmit={save}>
+    <h3>{albumId ? 'Edit soundtrack details' : 'Add a soundtrack'}</h3>
+    <label>Album title<input data-nav bind:this={titleInput} bind:value={title} maxlength="300" required disabled={busy} /></label>
+    <label>Composer / artist<input data-nav bind:value={artist} maxlength="300" disabled={busy} /></label>
+    <label>Source page (optional)<input data-nav type="url" bind:value={source} maxlength="2048" placeholder="https://…" disabled={busy} /></label>
+    <p class="hint">A source link records attribution; it does not download or play that page. Shared albums keep the same details across linked games.</p>
+    <div class="actions"><button class="btn primary" data-nav disabled={busy}>Save soundtrack</button><button type="button" class="btn glass" data-nav disabled={busy} onclick={() => { editing = false; addAlbumButton?.focus(); }}>Cancel</button></div>
+  </form>{/if}
   {#if library && selected}<button class="back-albums" data-nav onclick={() => selected = null}><Icon name="back" size={16} />All albums</button>{/if}
   {#if library && !selected}
     <label class="music-search"><Icon name="search" size={18} /><input data-nav type="search" bind:value={query} placeholder="Search albums, artists or tracks" aria-label="Search music" /></label>
@@ -79,18 +92,7 @@
     <div class="album-grid">{#each matches as album (album.id)}<button class="album-card" data-nav onclick={() => selected = album.id}><span class="library-art" aria-hidden="true">{#if albumArtwork(album, app.games)}<img src={albumArtwork(album, app.games)!.url} alt="" loading="lazy" />{:else}<Icon name="music" size={44} />{/if}</span><strong>{album.title}</strong><span>{album.artist || 'Soundtrack'} · {albumAvailability(album)}</span></button>{/each}</div>
     {#if albums.length && !matches.length}<p>No music matches “{query}”. Try an album, artist or track name.</p>{/if}
   {/if}
-  {#if error}<p class="error" role="alert">{error}</p><button class="btn glass small" data-nav disabled={busy} onclick={() => run(async () => {})}>Retry</button>{/if}
-  {#if note}<p role="status">{note}</p>{/if}
-  {#if busy}<p class="hint" role="status">Updating soundtracks…</p>{/if}
-  {#if editing}<form class="glass-panel editor" onsubmit={save}>
-    <h3>{albumId ? 'Edit soundtrack details' : 'Add a soundtrack'}</h3>
-    <label>Album title<input data-nav bind:value={title} maxlength="300" required disabled={busy} /></label>
-    <label>Composer / artist<input data-nav bind:value={artist} maxlength="300" disabled={busy} /></label>
-    <label>Source page (optional)<input data-nav type="url" bind:value={source} maxlength="2048" placeholder="https://…" disabled={busy} /></label>
-    <p class="hint">A source link records attribution; it does not download or play that page. Shared albums keep the same details across linked games.</p>
-    <div class="actions"><button class="btn primary" data-nav disabled={busy}>Save soundtrack</button><button type="button" class="btn glass" data-nav disabled={busy} onclick={() => editing = false}>Cancel</button></div>
-  </form>{/if}
-  {#if !albums.length && !busy && !error && !editing}<div class="glass-panel empty"><span class="disc" aria-hidden="true">♫</span><h3>{library ? 'Build your music library' : 'Give this game a soundtrack'}</h3><p>Add an album, then choose its local audio files. Music keeps playing while you browse Marquee.</p><p class="hint">MP3, FLAC, OGG and WAV are accepted for import; playback depends on the decoder available in your browser or desktop runtime.</p></div>{/if}
+{#if !albums.length && !busy && !error && !editing}<div class="glass-panel empty"><span class="disc" aria-hidden="true">♫</span><h3>{library ? 'Build your music library' : 'Give this game a soundtrack'}</h3><p>Add an album, then choose its local audio files. Music keeps playing while you browse Marquee.</p><p class="hint">MP3, FLAC, OGG and WAV are accepted for import; playback depends on the decoder available in your browser or desktop runtime.</p></div>{/if}
   {#if !library && unlinked.length}<form class="reuse" onsubmit={(e) => { e.preventDefault(); if (existing) void run(async () => { await app.api.musicLink(gameKey, existing, true); existing = ''; }); }}><label>Link an existing soundtrack<select data-nav bind:value={existing} disabled={busy}><option value="">Choose album</option>{#each unlinked as album}<option value={album.id}>{album.title}{album.artist ? ` · ${album.artist}` : ''}</option>{/each}</select></label><button class="btn glass" data-nav disabled={busy || !existing}>Link album</button></form>{/if}
   {#each displayed as album (album.id)}<article class="glass-panel album">
     <div class="album-head"><div class="album-art" aria-hidden="true">{#if albumArtwork(album, app.games)}<img src={albumArtwork(album, app.games)!.url} alt="" />{:else}♫{/if}</div><div class="album-info"><span class="eyebrow">SOUNDTRACK · {albumAvailability(album)}</span><h3>{album.title}</h3>{#if albumArtwork(album, app.games)}<span class="art-credit">{albumArtwork(album, app.games)!.label}</span>{/if}{#if album.artist}<p>{album.artist}</p>{/if}{#if album.source_url}<a data-nav href={album.source_url} onclick={(event) => openSource(event, album)} target="_blank" rel="noreferrer">View source ↗</a>{/if}</div></div>
@@ -123,7 +125,7 @@
 <style>
   .album-art, .library-art { position: relative; overflow: hidden; flex-shrink: 0; }
   .album-art img, .library-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; border-radius: inherit; }
-  .art-credit { display: block; color: var(--text-dim); font-size: 11px; margin: 6px 0; }
+  .art-credit { display: block; color: var(--text-dim); font-size: var(--font-caption); margin: 6px 0; }
   .back-albums { display: flex; align-items: center; gap: 6px; justify-self: start; border: 0; background: transparent; color: var(--text-soft); font: inherit; cursor: pointer; padding: 8px 0; }
   .music-search { display: flex; align-items: center; gap: 10px; background: var(--field); padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; }
   .music-search input { flex: 1; border: 0; background: transparent; }
@@ -132,15 +134,15 @@
   .album-card:hover { background: var(--field); } .album-card > span:last-child { color: var(--text-dim); font-size: 12px; }
   .library-art { width: 100%; aspect-ratio: 1; display: grid; place-items: center; border-radius: 10px; color: var(--music-text); background: radial-gradient(circle, color-mix(in srgb,var(--music-accent) 30%,var(--surface)),var(--bg)); }
 
-  .soundtrack { display: grid; gap: 22px; max-width: 1100px; margin: 0 auto; padding: 24px var(--gutter) 0; }
+  .soundtrack { display: grid; gap: 22px; max-width: var(--media-width); margin: 0 auto; padding: var(--page-spacing) var(--gutter) 0; }
   header, .album-head { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; } header { justify-content: space-between; }
-  h2 { margin: 8px 0; font-size: 28px; } h3 { margin: 6px 0 12px; } p { line-height: 1.65; margin: 8px 0; color: var(--text-soft); }
-  .eyebrow { color: var(--text-dim); font-size: 11px; letter-spacing: .1em; } .actions { display: flex; gap: 10px; flex-wrap: wrap; }
+  h2 { margin: 8px 0; font-size: var(--font-page-title); } h3 { margin: 6px 0 12px; } p { line-height: 1.65; margin: 8px 0; color: var(--text-soft); }
+  .eyebrow { color: var(--text-dim); font-size: var(--font-caption); letter-spacing: .06em; } .actions { display: flex; gap: 10px; flex-wrap: wrap; }
   .editor, .album, .empty { border-radius: 18px; padding: 24px; } .editor { display: grid; gap: 16px; max-width: 680px; }
-  label { display: grid; gap: 8px; font-size: 13px; } input, select { padding: 11px; color: var(--text); background: var(--field); border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
+  label { display: grid; gap: 8px; font-size: var(--font-small); } input, select { padding: 11px; color: var(--text); background: var(--field); border: 1px solid var(--line); border-radius: 8px; min-width: 0; }
   .empty { text-align: center; padding: 44px 24px; } .disc { font-size: 48px; color: var(--music-text); }
   .album-art { width: 108px; height: 108px; border-radius: 16px; background: radial-gradient(circle, var(--bg) 9%, var(--music-accent) 10%, var(--surface) 65%); border: 1px solid var(--line); display: grid; place-items: center; font-size: 32px; }
-  .album-head { margin-bottom: 24px; } .album-info { flex: 1; min-width: 180px; } .album-info h3 { font-size: 22px; } a { color: var(--text-soft); }
+  .album-head { margin-bottom: 24px; } .album-info { flex: 1; min-width: 180px; } .album-info h3 { font-size: 22px; overflow-wrap: anywhere; } a { color: var(--text-soft); }
   .album-actions { display: flex; align-items: center; gap: 18px; }
   .album-play { width: var(--music-play-size); height: var(--music-play-size); display: grid; place-items: center; flex: 0 0 auto; border: 0; border-radius: 50%; color: var(--music-ink); background: var(--music-accent); cursor: pointer; }
   .album-play:hover:not(:disabled) { filter: brightness(1.12); transform: scale(1.04); } .album-play:disabled { opacity: .35; cursor: default; }
@@ -153,7 +155,7 @@
   .tracks li:hover, .tracks li:focus-within { background: var(--field); } .tracks li.current { background: color-mix(in srgb, var(--music-accent) 8%, transparent); }
   .track { flex: 1; display: grid; grid-template-columns: 36px minmax(0, 1fr) minmax(0,.7fr) 56px; align-items: center; gap: 12px; min-width: 0; min-height: 48px; text-align: left; color: var(--text-soft); background: none; border: 0; padding: 4px; cursor: pointer; border-radius: 4px; font: inherit; }
   .track-control { position: relative; display: grid; place-items: center; width: 36px; height: 30px; color: var(--text-dim); font-size: 12px; font-variant-numeric: tabular-nums; }
-  .row-icon { position: absolute; display: none; } .track-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+  .row-icon { position: absolute; display: none; } .track-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-small); }
   .track-name { display: grid; gap: 3px; min-width: 0; } .track-artist { font-size: 12px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .album-column { color: var(--text-dim); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .duration-column { display: flex; justify-content: end; color: var(--text-dim); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -171,7 +173,7 @@
   .tracks li:hover :global(.music-menu > summary), .tracks li:focus-within :global(.music-menu > summary), .tracks li :global(.music-menu[open] > summary) { opacity: 1; }
   .track:disabled { opacity: .45; cursor: default; }
   @media(hover:none) { .row-icon { display: flex; } .ordinal { visibility: hidden; } .tracks li :global(.music-menu > summary) { opacity: 1; } }
-  @media(max-width:700px) { .album-column { display: none; } .track, .list-heading { grid-template-columns: 36px minmax(0,1fr) 56px; } }
+  @media(max-width:700px) { .album-head { align-items: start; flex-wrap: nowrap; gap: 16px; } .album-art { width: 72px; height: 72px; border-radius: 10px; } .album-info { min-width: 0; } .album-info h3 { font-size: 20px; } .album, .editor { padding: 20px; } .album-column { display: none; } .track, .list-heading { grid-template-columns: 36px minmax(0,1fr) 56px; } }
   @media(prefers-reduced-motion:reduce) { .album-play:hover:not(:disabled) { transform: none; } }
   :global(:root[data-motion='reduce']) .album-play:hover:not(:disabled) { transform: none; }
   @media(prefers-reduced-motion:reduce) { .equalizer i { animation: none; } }

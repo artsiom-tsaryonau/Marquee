@@ -249,7 +249,7 @@
     transition: margin-left 220ms var(--ease);
   }
   :global([data-mode='big']) main { margin-left: 0; }
-  .desktop-toolbar { position: sticky; top: 0; z-index: 19; display: flex; justify-content: space-between; align-items: center; min-height: 52px; width: 100%; box-sizing: border-box; padding: 0 var(--gutter); background: var(--bg); border-bottom: 1px solid var(--line); color: var(--text-dim); font-size: 12px; }
+  .desktop-toolbar { position: sticky; top: 0; z-index: 19; display: flex; justify-content: space-between; align-items: center; min-height: 52px; width: 100%; box-sizing: border-box; padding: 0 var(--gutter); background: var(--bg); border-bottom: 1px solid var(--line); color: var(--text-dim); font-size: var(--font-caption); }
   .screen-mode { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 0; border-radius: 8px; color: var(--text-soft); background: transparent; font: inherit; cursor: pointer; }
   .screen-mode:hover { background: var(--field); }
   .screen {

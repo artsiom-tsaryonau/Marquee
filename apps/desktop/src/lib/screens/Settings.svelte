@@ -239,7 +239,7 @@
   .custom-music-color { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-soft); }
   .custom-music-color input { width: 38px; height: 36px; padding: 3px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); cursor: pointer; }
   .settings {
-    padding: 36px var(--gutter);
+    padding: var(--page-spacing) var(--gutter);
     max-width: 1400px;
     width:100%;
     margin:auto;
@@ -254,7 +254,7 @@
   section[hidden] { display:none; }
   @media(max-width:900px) { .settings-layout { grid-template-columns:1fr; gap:18px; } .settings-nav { display:flex; flex-wrap:wrap; position:static; } }
   h1 {
-    font-size: 32px;
+    font-size: var(--font-page-title);
     margin: 0 0 4px;
   }
   section {

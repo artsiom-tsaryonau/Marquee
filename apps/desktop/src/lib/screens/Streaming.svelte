@@ -134,9 +134,9 @@
 </div>
 
 <style>
-  .streaming { max-width: 1120px; margin: 0 auto; padding: 28px 32px 64px; display: grid; gap: 22px; }
+  .streaming { max-width: 1120px; margin: 0 auto; padding: var(--page-spacing) var(--gutter) 64px; display: grid; gap: 22px; }
   header, .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-  h1 { margin: 0 0 8px; } h2 { font-size: 18px; margin: 0 0 12px; } h3 { margin: 0 0 18px; }
+  h1 { margin: 0 0 8px; font-size: var(--font-page-title); } h2 { font-size: 18px; margin: 0 0 12px; } h3 { margin: 0 0 18px; }
   p { line-height: 1.6; margin: 8px 0 14px; } header p, .hint { color: var(--text-dim); font-size: 13px; }
   .panel { padding: 22px; border-radius: 16px; } .columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
   .games { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }

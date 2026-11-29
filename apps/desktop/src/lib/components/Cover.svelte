@@ -73,7 +73,7 @@
 <style>
   .fallback-symbols { display: flex; align-items: center; justify-content: center; gap: 12px; }
   .game-initials { font-size: 25px; font-weight: 750; letter-spacing: -.04em; color: #eaf1ff; }
-  .missing-label { font-size: 9px; letter-spacing: .08em; text-transform: uppercase; color: #c4d0e4; }
+  .missing-label { font-size: var(--font-caption); letter-spacing: .04em; text-transform: uppercase; color: #c4d0e4; }
   .wrap {
     --art-h: calc(var(--cover-w) / var(--slot-ratio, .6666667));
     flex: none;
@@ -146,7 +146,7 @@
   .status {
     position: absolute;
     top: 10px;
-    font-size: 10.5px;
+    font-size: var(--font-caption); line-height: 1.25;
     font-weight: 700;
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -166,7 +166,7 @@
     top: auto;
     bottom: 8px;
     max-width: calc(100% - 16px);
-    font-size: 10px;
+    font-size: var(--font-caption);
     text-transform: none;
     letter-spacing: 0;
   }
@@ -201,14 +201,14 @@
   .caption {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    padding: 10px 2px 0;
+    gap: 4px;
+    padding: 12px 2px 0;
   }
   .caption .t {
     font-weight: 650;
     font-size: 14px;
-    line-height: 1.25;
-    min-height: 2.5em;
+    line-height: 1.4;
+    min-height: 2.8em;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     line-clamp: 2;

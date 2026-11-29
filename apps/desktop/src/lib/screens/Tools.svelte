@@ -326,9 +326,9 @@
   .compact .tool-grid { grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr)); }
   .compact :global(.tile) { height:80px; }
   .compact :global(.pic) { width:48px; height:48px; }
-  .tools { padding:32px var(--gutter) 64px; display:grid; gap:30px; max-width:1600px; margin:auto; }
+  .tools { padding:var(--page-spacing) var(--gutter) 64px; display:grid; gap:30px; max-width:1600px; margin:auto; }
   .tool-hero { display:flex; flex-wrap:wrap; align-items:center; gap:22px; }
-  .hero-copy { flex:1; min-width:240px; } h1 { margin:5px 0 8px; font-size:clamp(28px, 3vw, 40px); letter-spacing:-1px; } h2 { margin:0; font-size:21px; letter-spacing:-.4px; } h3 { margin:0 0 8px; font-size:17px; }
+  .hero-copy { flex:1; min-width:240px; } h1 { margin:5px 0 8px; font-size:var(--font-page-title); letter-spacing:-.02em; } h2 { margin:0; font-size:21px; letter-spacing:-.4px; } h3 { margin:0 0 8px; font-size:17px; }
   p { color:var(--text-soft); margin:5px 0; line-height:1.6; }
   .filters { display:flex; flex-wrap:wrap; gap:8px; margin-top:-14px; } .filters .chip span { opacity:.6; margin-left:4px; } .source-dialog { position:relative; } .source-dialog .close { position:absolute; top:14px; right:14px; z-index:1; }
   .toolbar { display:flex; flex-wrap:wrap; gap:12px; padding:12px; border-radius:16px; align-items:center; } .search { display:flex; align-items:center; gap:10px; flex:1; min-width:220px; color:var(--text-dim); padding:0 8px; } .search input { background:transparent; border:0; padding:10px 0; }

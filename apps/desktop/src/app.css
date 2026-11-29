@@ -42,9 +42,17 @@
   --hero-h: min(58vh, 560px);
   --row-title: 18px;
   --tagline: 17px;
+  --font-caption: .75rem;
+  --font-small: .875rem;
+  --font-body: .9375rem;
+  --font-page-title: clamp(1.75rem, 2.4vw, 2.125rem);
+  --page-spacing: clamp(24px, 2vw, 32px);
+  --media-width: 1240px;
 
   color-scheme: dark;
   font-family: 'Manrope Variable', Manrope, Inter, system-ui, sans-serif;
+  font-size: 100%;
+  line-height: 1.5;
   color: var(--text);
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
@@ -119,7 +127,7 @@
 :root[data-style='aircloud'] .btn.primary { box-shadow: 0 5px 18px -9px hsl(var(--accent-h) 90% 60% / .65); }
 :root[data-style='aircloud'] .btn:hover { transform: translateY(-1px); }
 :root[data-style='aircloud'] .side { border-radius: 0; }
-:root[data-style='aircloud'] .nav { border-radius: 8px; font-size: 13px; }
+:root[data-style='aircloud'] .nav { border-radius: 8px; font-size: var(--font-small); }
 :root[data-style='aircloud'] .desktop-toolbar { background: var(--surface); }
 :root[data-style='aircloud'] .row h2 { font-size: var(--row-title); letter-spacing: .01em; }
 :root[data-style='aircloud'] .chip { border-radius: 7px; }
@@ -187,6 +195,10 @@ body {
 button {
   -webkit-tap-highlight-color: transparent;
 }
+/* Native form defaults otherwise fall back to Arial inside the media editors. */
+button, input, select, textarea { font-family: inherit; font-size: inherit; line-height: inherit; }
+input, textarea { font-size: var(--font-body); }
+h1, h2, h3, h4 { line-height: 1.25; }
 
 .glass-panel {
   background: var(--surface);
@@ -208,6 +220,7 @@ button {
   font: inherit;
   font-weight: 700;
   font-size: var(--button-font-size, 15px);
+  line-height: 1.25;
   cursor: pointer;
   color: var(--text);
   background: var(--field-strong);
@@ -294,7 +307,7 @@ button {
   transform: none;
 }
 .btn.small {
-  height: 34px;
+  height: 40px;
   padding: 0 14px;
   font-size: 13px;
   border-radius: 10px;
@@ -303,7 +316,7 @@ button {
 /* Native selects on Linux/WebKit ignore translucent fills unless appearance is cleared. */
 select[data-nav],
 .ui-select {
-  height: 38px;
+  height: 40px;
   min-width: 0;
   max-width: 100%;
   padding: 0 34px 0 12px;
@@ -326,6 +339,8 @@ select[data-nav],
     box-shadow 0.15s var(--ease),
     background-color 0.15s var(--ease);
 }
+/* Component field padding must not squeeze text inside fixed-height selects. */
+:root select[data-nav] { padding-block: 0; }
 :root[data-theme='light'] select[data-nav],
 :root[data-theme='light'] .ui-select {
   color-scheme: light;

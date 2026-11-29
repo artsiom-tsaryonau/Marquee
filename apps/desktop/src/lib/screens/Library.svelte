@@ -332,13 +332,13 @@
   .add-item:hover, .add-item:focus-visible { background:var(--field); outline:none; }
   .load-more { display:flex; justify-content:center; margin-top:28px; }
   .library-heading { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:18px; margin:4px 0 26px; }
-  .library-heading h1 { font-size:34px; margin:5px 0 8px; letter-spacing:-.8px; }
+  .library-heading h1 { font-size:var(--font-page-title);line-height:1.25; margin:5px 0 8px; letter-spacing:-.8px; }
   .library-heading p { margin:0; font-size:14px; color:var(--text-dim); }
   .heading-actions { display:flex; flex-wrap:wrap; gap:8px; }
   .results { display:flex; justify-content:space-between; align-items:center; margin-top:10px; }
   .reset { color:var(--text-soft); border:0; background:none; padding:10px; font:inherit; font-size:12px; cursor:pointer; }
   .library {
-    padding: 28px var(--gutter) 40px;
+    padding: var(--page-spacing) var(--gutter) 40px;
   }
   .bar {
     position: sticky;
@@ -357,11 +357,12 @@
     align-items: center;
     gap: 10px;
     padding: 0 12px;
-    height: 42px;
+    height: 40px;
     border-radius: 12px;
     background: var(--field);
     color: var(--text-dim);
   }
+  .bar .chips .chip { height: 40px; }
   .search:focus-within {
     box-shadow: 0 0 0 2px var(--accent);
   }
