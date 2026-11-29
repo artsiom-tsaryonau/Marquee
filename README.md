@@ -26,9 +26,9 @@ browser UI share one Rust core and library.
   own adapters and acceptance. Streamed saves are separate from local profiles.
 
 Steam has read-only inventory and launches through its official client. Direct
-Epic/GOG installation, portable package export/import and library-wide streaming
-for every runtime remain unfinished. PS4/PS5 tool entries do not establish playable
-game compatibility. See the [roadmap](docs/ROADMAP.md) and [documentation index](docs/README.md).
+Epic/GOG installation, desktop controls for game packages (the CLI exports and
+imports them) and library-wide streaming remain unfinished. PS4 compatibility is
+per title ([play results](catalog/compat.json)); PS5 games do not play. See the [roadmap](docs/ROADMAP.md) and [documentation index](docs/README.md).
 
 ## What Marquee adds on top of the emulators
 
@@ -97,7 +97,7 @@ separate levels of support. The current emulator names and roles are:
 | Original Xbox | **xemu** | Library launch with the owner's BIOS, MCPX ROM and hard disk; XISO images (redump trimmed); Forza Motorsport starts |
 | PSP / PS Vita | **PPSSPP / Vita3K** | PSP library launch (ISO/CSO/CHD/PBP); Persona 3 Portable runs. Vita3K installed with firmware 3.74, games need their licence key |
 | GameCube / Switch | **Dolphin / Eden** | Library launch; Metroid Prime (CISO) and Nightshade / Breath of the Wild run; Switch keys and firmware placed by Marquee |
-| PS4 / PS5 | **shadPS4 / KytyPS5** | PS4 library launch of extracted games named from `param.sfo`, per-game fixes as config overrides; The Last Guardian and The King of Fighters XV reach their title screens. KytyPS5 setup only |
+| PS4 / PS5 | **shadPS4 / KytyPS5** | PS4 library launch of extracted games named from `param.sfo`, per-game fixes as config overrides; compatibility is per title. KytyPS5 setup only |
 
 Managed native-engine recipes include **Shipwright / Ship of Harkinian**,
 **2Ship2Harkinian**, **Zelda 64: Recompiled**, **sm64coopdx**, **Fallout 2 Community
@@ -114,7 +114,7 @@ Marquee owns the library and launch decisions. The hidden `marquee-manager` owns
 supported acquisition/preparation jobs; downloaded files become library entries
 only after validation. Emulator programs, original sources, firmware and writable
 profiles have separate lifecycles. See [storage design](docs/STORAGE_LAYOUT.md)
-and the [portable package proposal](docs/PORTABLE_PACKAGES.md).
+and the [game packages](docs/PORTABLE_PACKAGES.md).
 
 The [offline storage relocation tool](docs/STORAGE_LAYOUT.md#offline-relocation-tool)
 moves collection trees onto a chosen root with SHA-256 inventories, interruption

@@ -1,4 +1,4 @@
-# Portable Marquee installations — proposal
+# Portable Marquee installations
 
 Updated 2026-11-28. **Game packages work** (MP1, CLI only): export, verify and
 import of `.marquee` files. Runtime (emulator) packages, a desktop UI and network transfer

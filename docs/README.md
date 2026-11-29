@@ -1,6 +1,6 @@
 # Marquee documentation
 
-Updated 2026-10-25. Marquee is the library and launcher; the hidden
+Updated 2026-11-29. Marquee is the library and launcher; the hidden
 `marquee-manager` runs local-archive preparation, torrent transport and the
 browser-job bridge as a separate background process. Remaining M3/M4 gates are
 live-provider, package and packaging work, not the first worker cutover. Steam
@@ -11,7 +11,7 @@ ready games must remain launchable without the manager.
 
 | Document | Owns |
 | --- | --- |
-| [Roadmap](ROADMAP.md) | Product priority, current status and milestone summary |
+| [Roadmap](ROADMAP.md) | Product priority and open work |
 | [Marquee manager](MARQUEE_MANAGER.md) | Acquisition flow, architecture, process/data ownership, M0–M6 gates, migration and recovery |
 | [Console preparation](CONSOLE_PREPARATION.md) | Added Switch/PS3/PS4/Xbox/Xbox 360 collection: inventory, format/recipe work and per-platform acceptance |
 | [PS3](PS3.md) | Verified ISO registration/direct RPCS3 launch; menu/video/audio and clean exit accepted |
@@ -22,9 +22,12 @@ ready games must remain launchable without the manager.
 | [Connector priorities](MEDIA_CONNECTOR_PRIORITIES.md) | Provider scope and source-specific constraints |
 | [Expansion catalogue](EXPANSION_CATALOGUE.md) | Future platform/port/collection ideas; not implemented capability or a competing work order |
 | [Quiver integration](QUIVER_INTEGRATION.md) | Pinned schema/license review and implemented local app-list discovery; Q2 native recipes next |
-| [Portable packages](PORTABLE_PACKAGES.md) | Proposed manifest/receipt export and import across instances; no package format implemented |
+| [Portable packages](PORTABLE_PACKAGES.md) | `.marquee` game packages: CLI export, verify and import work; desktop controls and transfer are open |
 | [Hardening plan](HARDENING_PLAN.md) | Agent-executable security, trust-boundary and maintenance items with verified baseline, decisions and tracker; does not reorder the roadmap |
 | [Feature plan](FEATURE_PLAN.md) | Agent-executable slicing of ports, consoles, streaming, stores, collection and new features, with anchors, decisions, schema allocation and tracker; links to owning guides and does not reorder the roadmap |
+
+Current priority (2026-11-29) is in the [roadmap](ROADMAP.md#current-priority-owner-2026-11-29)
+and overrides older work orders in feature guides.
 
 The 2026-10-22 manager decision supersedes launcher-owned universal jobs and puts
 the common preparation foundation ahead of completing direct stores. It does
