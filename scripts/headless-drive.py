@@ -32,7 +32,9 @@ and writes shots into DIR:
 
 XTest key events reach X clients here; XTest pointer events do not, so pointer
 input goes through Gamescope's EIS socket, whose absolute coordinates are those
-of the focused window. Needs python-xlib and Pillow (for example in a venv);
+of the focused window. They are unscaled: when Gamescope scales a small window up
+(gamescopectl screenshots show the output), subtract the black bars and divide by
+the scale. Needs python-xlib and Pillow (for example in a venv);
 pointer input needs libei.so.1. Nothing here touches the physical desktop.
 """
 import ctypes
