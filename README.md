@@ -81,6 +81,7 @@ it runs without stutter. Results are from one Fedora PC with an NVIDIA RTX
 | PlayStation 4 | The Order: 1886 | Playable |
 | PlayStation 5 | Demon's Souls | Playable |
 | PlayStation 5 | Guilty Gear -Strive- | Playable |
+| PlayStation 5 | PRAGMATA | Menus only |
 | PlayStation 5 | Teenage Mutant Ninja Turtles: Shredder's Revenge | Playable |
 | PSP | Persona 3 Portable | Playable |
 | PS Vita | MOTORSTORM RC | Playable |

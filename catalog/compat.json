@@ -797,6 +797,16 @@
       "note": "Official KytyPS5 2026-11-26-61db2f8, hidden check: title, offline notice, guide pop-ups, then the first-run tutorial fight (Sol Badguy against Ky Kiske): moved and attacked, damaged the opponent and reached the next lesson. 60 fps by the window title. Sound recorded (not listened to). Network Mode needs PlayStation Network and was not used. Not checked: a Versus or Arcade match, saving across a restart, a longer session. Stutter not measured.",
       "upstream": "No KytyPS5 report found on 2026-11-29.",
       "title": "Guilty Gear -Strive-"
+    },
+    {
+      "system": "ps5",
+      "key": "PPSA02530",
+      "title": "PRAGMATA",
+      "status": "menus",
+      "checked": "2026-11-29",
+      "runner": "kytyps5",
+      "note": "Official KytyPS5 2026-11-26-61db2f8, two hidden checks: first-run settings, brightness, age and the analytics notice (declined) drew and took input; then loading stopped both times: no new frames, one audio output thread at about 96% of a core, no other thread busy in the 10 s samples. The first time it ignored a normal stop and had to be killed. Cause unknown. Not played.",
+      "upstream": "Not searched."
     }
   ]
 }

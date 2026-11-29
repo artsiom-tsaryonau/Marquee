@@ -417,6 +417,13 @@ passed. The next live gate is gameplay, followed by native save and relaunch.
   CRC-checked while unpacking (66,972,345,782 bytes). It reached the tutorial
   fight on the first try with the general runner ([result](../catalog/compat.json)).
   Its program files carry the `4F153D1D` signature, which the loader accepts.
+- **PRAGMATA** (PPSA02530 1.200, required system software 12.70): unpacked from
+  RAR (29 files, 89,928,438,571 bytes). Setup screens work; loading hangs twice
+  of two tries with the audio output thread spinning ([result](../catalog/compat.json)).
+- **Check a dump before unpacking.** An owner's TEKKEN 8 zip (326 GB unpacked)
+  had program files and data indexes behind long runs of zeros, with matching
+  zip checksums on the files read in full, so it was made that way. Reading the
+  first bytes of `eboot.bin` shows it.
 - **TMNT: Shredder's Revenge** (PPSA06732): gameplay in the first level, 60 fps by
   the window title ([result](../catalog/compat.json)). Its title screen drops back
   to the intro if nothing is pressed.
