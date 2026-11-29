@@ -38,7 +38,7 @@ def block5(body):
     return struct.pack("<I", zlib.crc32(header)) + header
 
 
-def rar5(name, payload, redirect=0, directory=False):
+def rar5(name, payload, redirect=0, directory=False, volume=False):
     name = name.encode()
     extra = b""
     if redirect:
@@ -52,7 +52,7 @@ def rar5(name, payload, redirect=0, directory=False):
     body += v(0o40755 if directory else 0o100644)
     body += struct.pack("<I", zlib.crc32(payload))
     body += v(0) + v(1) + v(len(name)) + name + extra
-    return (b"Rar!\x1a\x07\x01\0" + block5(v(1) + v(0) + v(0)) +
+    return (b"Rar!\x1a\x07\x01\0" + block5(v(1) + v(0) + v(int(volume))) +
             block5(body) + payload + block5(v(5) + v(0) + v(0)))
 
 
@@ -65,6 +65,10 @@ fixtures = {
     "filecopy5.rar": rar5("Game.nds", b"", redirect=5),
     "directory-link5.rar": rar5("games", b"", redirect=1, directory=True),
     "traversal5.rar": rar5("../outside.nds", PAYLOAD),
+    # A redirection type that does not exist yet: still not an ordinary file.
+    "unknown-link5.rar": rar5("Game.nds", PAYLOAD, redirect=99),
+    # Marked as one volume of a set, although its one file is whole.
+    "volume5.rar": rar5("Game.nds", PAYLOAD, volume=True),
 }
 for name, data in fixtures.items():
     (ROOT / name).write_bytes(data)

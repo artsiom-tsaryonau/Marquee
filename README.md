@@ -137,7 +137,7 @@ behave like one console you just play.
 | --- | --- | --- |
 | Languages | **Rust**, **TypeScript / JavaScript**, **HTML / CSS**, **SQL**, **Python**, **Bash** | Core/CLI/manager; UI and styling; database schemas; media/build/streaming helpers; shell setup and runtime wrappers |
 | Desktop and web UI | **Tauri 2**, **Svelte 5**, **Vite**, **WebKitGTK** | Native Linux shell and shared browser interface |
-| Data and jobs | **SQLite / rusqlite**, JSON manifests, SHA-256, **librqbit**, UnRAR | Library/job state, verified preparation receipts and torrent transport |
+| Data and jobs | **SQLite / rusqlite**, JSON manifests, SHA-256, **librqbit**, **unrar-rs** | Library/job state, verified preparation receipts and torrent transport |
 | Builds and isolation | **Cargo**, **Node.js**, **pnpm**, rootless **Podman** | Application builds, selected source-built runtimes and isolated streaming hosts |
 | Streaming host | **Wolf**, **GStreamer**, **gst-wayland-display**, **PulseAudio** | Private virtual desktops, game audio, video encoding and transport |
 | Graphics bridge | **Wayland**, **Gamescope**, **XWayland**, **SDL**, **Vulkan**, NVIDIA **NVENC** | Native/private display paths, X11 emulator compatibility and hardware-assisted streaming where supported |
@@ -289,7 +289,11 @@ Keys (SteamGridDB, Steam Web API, SteamID, IGDB/Twitch, RAWG) are managed in **S
 
 ## License
 
-[MIT](LICENSE).
+[MIT](LICENSE) for Marquee's own code. The RAR reader,
+[unrar-rs](https://github.com/scryer-media/rarpar), is Apache-2.0 with one more
+condition: its engine was developed using unRAR source, whose licence forbids
+using that code to re-create the RAR compression algorithm. A binary
+distribution of Marquee must include unrar-rs's `LICENSE` file.
 
 ## Unified library and correction pass
 

@@ -1,77 +1,33 @@
-//! UnRAR adapter: inspect raw redirection metadata and stream bytes, never ask
-//! UnRAR to create filesystem entries. The high-level wrapper omits redir_type.
+//! RAR adapter over `unrar-rs`, a decoder written in Rust. It lists entries,
+//! refuses what Marquee will not unpack and streams one entry's bytes into a
+//! file the caller opened. The library never creates anything on disk here,
+//! and its cleaned names are not used: callers check the stored name.
 use crate::error::{AppError, Result};
-use std::ffi::CString;
 use std::fs::File;
-use std::io::Write;
+use std::io::{Cursor, Read, Write};
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
-use unrar_sys as ffi;
+use unrar_rs::types::IndexedMemberInfo;
+use unrar_rs::{Limits, RarArchive};
 
-// dll.hpp uses #pragma pack(push, 1). unrar_sys 0.5.8 uses repr(C),
-// which pads fields differently on 64-bit systems. Keep these wire structs
-// packed and zero their reserved/output-pointer fields before calling C.
-#[repr(C, packed)]
-struct OpenData {
-    archive_name: *const libc::c_char,
-    archive_name_w: *const libc::wchar_t,
-    open_mode: u32,
-    open_result: u32,
-    comment_buffer: *mut libc::c_char,
-    comment_buffer_size: u32,
-    comment_size: u32,
-    comment_state: u32,
-    flags: u32,
-    callback: Option<ffi::Callback>,
-    user_data: ffi::LPARAM,
-    op_flags: u32,
-    comment_buffer_w: *mut libc::wchar_t,
-    reserved: [u32; 25],
+/// Enough to hold the signature and the main header, which says whether the
+/// file is one volume of a set.
+const HEAD_BYTES: u64 = 64 * 1024;
+/// The largest dictionary an entry may ask the decoder to allocate.
+const MAX_DICTIONARY: u64 = 1 << 30;
+
+pub(crate) struct Archive {
+    inner: RarArchive,
+    entries: Vec<IndexedMemberInfo>,
+    /// The entry `next` returns after this one.
+    next: usize,
+    /// Entries before this one have been decoded. In a solid archive each entry
+    /// needs those before it, so skipping only decodes when a later one is read.
+    decoded: usize,
 }
-
-#[repr(C, packed)]
-struct HeaderData {
-    archive_name: [libc::c_char; 1024],
-    archive_name_w: [libc::wchar_t; 1024],
-    filename: [libc::c_char; 1024],
-    filename_w: [libc::wchar_t; 1024],
-    flags: u32,
-    pack_size: u32,
-    pack_size_high: u32,
-    unp_size: u32,
-    unp_size_high: u32,
-    host_os: u32,
-    file_crc: u32,
-    file_time: u32,
-    unp_ver: u32,
-    method: u32,
-    file_attr: u32,
-    comment_buffer: *mut libc::c_char,
-    comment_buffer_size: u32,
-    comment_size: u32,
-    comment_state: u32,
-    dict_size: u32,
-    hash_type: u32,
-    hash: [libc::c_char; 32],
-    redir_type: u32,
-    redir_name: *mut libc::wchar_t,
-    redir_name_size: u32,
-    dir_target: u32,
-    mtime_low: u32,
-    mtime_high: u32,
-    ctime_low: u32,
-    ctime_high: u32,
-    atime_low: u32,
-    atime_high: u32,
-    archive_name_ex: *mut libc::wchar_t,
-    archive_name_ex_size: u32,
-    filename_ex: *mut libc::wchar_t,
-    filename_ex_size: u32,
-    reserved: [u32; 982],
-}
-
-pub(crate) struct Archive(*const ffi::Handle);
 
 pub(crate) struct Header {
+    /// As stored in the archive, not cleaned.
     pub name: String,
     pub size: u64,
     pub directory: bool,
@@ -79,194 +35,174 @@ pub(crate) struct Header {
     pub crc32: Option<u32>,
 }
 
-fn error(code: i32) -> AppError {
+fn format_error(detail: impl std::fmt::Display) -> AppError {
+    AppError::new("INTAKE_FORMAT", format!("RAR read failed: {detail}"))
+}
+
+fn unsupported() -> AppError {
     AppError::new(
         "INTAKE_FORMAT",
-        format!("RAR read failed (UnRAR code {code})"),
+        "Encrypted or multi-volume RAR archives are not supported",
     )
 }
 
-// Refuse password and volume requests, including while opening an archive.
-extern "C" fn refuse_requests(_: ffi::UINT, _: ffi::LPARAM, _: ffi::LPARAM, _: ffi::LPARAM) -> i32 {
-    -1
+/// A fault inside the decoder on a malformed archive is a bad archive, not a
+/// reason to take the worker down.
+fn guard<T>(work: impl FnOnce() -> Result<T>) -> Result<T> {
+    catch_unwind(AssertUnwindSafe(work))
+        .unwrap_or_else(|_| Err(format_error("the decoder could not handle this archive")))
+}
+
+fn is_volume(path: &Path) -> Result<bool> {
+    let mut head = Vec::new();
+    File::open(path)?.take(HEAD_BYTES).read_to_end(&mut head)?;
+    let walk =
+        RarArchive::parse_volume_facts_walk(Cursor::new(head), None).map_err(format_error)?;
+    Ok(walk.facts.is_volume)
 }
 
 impl Archive {
     pub fn open(path: &Path) -> Result<Self> {
-        let name = CString::new(path.as_os_str().as_encoded_bytes())
-            .map_err(|_| AppError::new("INTAKE_FORMAT", "Invalid RAR path"))?;
-        #[cfg(windows)]
-        let wide: Vec<u16> = {
-            use std::os::windows::ffi::OsStrExt;
-            path.as_os_str().encode_wide().chain(Some(0)).collect()
-        };
-        let mut data = OpenData {
-            archive_name: name.as_ptr(),
-            #[cfg(windows)]
-            archive_name_w: wide.as_ptr(),
-            open_mode: ffi::RAR_OM_EXTRACT,
-            callback: Some(refuse_requests),
-            // SAFETY: all remaining fields are integers, nullable pointers,
-            // arrays, or an Option function pointer; zero is valid for each.
-            ..unsafe { std::mem::zeroed() }
-        };
-        // SAFETY: name and data remain alive throughout this synchronous call.
-        let handle = unsafe { ffi::RAROpenArchiveEx((&mut data as *mut OpenData).cast()) };
-        if handle.is_null() {
-            return Err(error(data.open_result as i32));
-        }
-        let archive = Self(handle);
-        if data.flags & (ffi::ROADF_ENCHEADERS | ffi::ROADF_VOLUME) != 0 {
-            return Err(AppError::new(
-                "INTAKE_FORMAT",
-                "Encrypted or multi-volume RAR archives are not supported",
-            ));
-        }
-        Ok(archive)
+        guard(|| {
+            let file = File::open(path)?;
+            let mut inner = RarArchive::open(file).map_err(format_error)?;
+            if is_volume(path)? || inner.metadata().is_encrypted {
+                return Err(unsupported());
+            }
+            let mut limits = Limits::default();
+            limits.max_dict_size = MAX_DICTIONARY;
+            inner.set_limits(limits);
+            let entries = inner.indexed_member_infos();
+            Ok(Self {
+                inner,
+                entries,
+                next: 0,
+                decoded: 0,
+            })
+        })
     }
 
     pub fn next(&mut self) -> Result<Option<Header>> {
-        // SAFETY: this C struct contains only scalar fields and nullable pointers.
-        let mut h: HeaderData = unsafe { std::mem::zeroed() };
-        // SAFETY: self owns a live handle; UnRAR fills the writable header.
-        let code = unsafe { ffi::RARReadHeaderEx(self.0, (&mut h as *mut HeaderData).cast()) };
-        if code == ffi::ERAR_END_ARCHIVE {
+        let Some(entry) = self.entries.get(self.next) else {
             return Ok(None);
+        };
+        let info = &entry.info;
+        if info.is_encrypted || !entry.extractable {
+            return Err(unsupported());
         }
-        if code != ffi::ERAR_SUCCESS {
-            return Err(error(code));
+        // An unknown redirection type sets no flag but still names a target.
+        // RAR4 Unix modes mark links in the low bits of the attributes.
+        if info.is_symlink
+            || info.is_hardlink
+            || info.is_file_copy
+            || info.link_target.is_some()
+            || info.attributes.0 & 0o170000 == 0o120000
+        {
+            return Err(AppError::new(
+                "INTAKE_UNSAFE",
+                "RAR links and redirection entries are not supported",
+            ));
         }
-        validate_header(&h)?;
-        let filename_w = h.filename_w;
-        let units: Vec<_> = filename_w.iter().copied().take_while(|c| *c != 0).collect();
-        #[cfg(windows)]
-        let name = String::from_utf16(&units).ok();
-        #[cfg(not(windows))]
-        let name: Option<String> = units
-            .into_iter()
-            .map(|c| char::from_u32(c as u32))
-            .collect();
-        let name = name
-            .ok_or_else(|| AppError::new("INTAKE_UNSAFE", "RAR filename is not valid Unicode"))?;
+        // A replacement character means the stored name could not be decoded.
+        if info.raw_name.contains('\u{fffd}') {
+            return Err(AppError::new(
+                "INTAKE_UNSAFE",
+                "RAR filename is not valid Unicode",
+            ));
+        }
+        let size = match info.unpacked_size {
+            Some(size) => size,
+            None if info.is_directory => 0,
+            None => return Err(format_error("an entry does not declare its size")),
+        };
+        self.next += 1;
         Ok(Some(Header {
-            name,
-            size: (u64::from(h.unp_size_high) << 32) | u64::from(h.unp_size),
-            directory: h.flags & ffi::RHDF_DIRECTORY != 0,
-            // RAR_HASH_CRC32
-            crc32: (h.hash_type == 1).then_some(h.file_crc),
+            name: info.raw_name.clone(),
+            size,
+            directory: info.is_directory,
+            crc32: info.crc32,
         }))
     }
 
+    /// Leave the entry `next` just returned unread.
     pub fn skip(&mut self) -> Result<()> {
-        self.process(ffi::RAR_SKIP)
-    }
-
-    fn process(&mut self, operation: i32) -> Result<()> {
-        // SAFETY: live handle; null destinations since we never use RAR_EXTRACT.
-        let code =
-            unsafe { ffi::RARProcessFile(self.0, operation, std::ptr::null(), std::ptr::null()) };
-        if code == ffi::ERAR_SUCCESS {
-            Ok(())
-        } else {
-            Err(error(code))
-        }
-    }
-
-    pub fn write(&mut self, file: &mut File, size: u64) -> Result<()> {
-        let mut output = Output {
-            file,
-            remaining: size,
-            failure: None,
-        };
-        // SAFETY: callback runs synchronously in process(); output lives until
-        // after callback removal. It is never accessed concurrently by Rust.
-        unsafe {
-            ffi::RARSetCallback(
-                self.0,
-                Some(write_data),
-                &mut output as *mut Output<'_> as ffi::LPARAM,
-            )
-        };
-        let result = self.process(ffi::RAR_TEST);
-        unsafe { ffi::RARSetCallback(self.0, Some(refuse_requests), 0) };
-        if let Some(failure) = output.failure {
-            return Err(failure);
-        }
-        result?;
-        if output.remaining != 0 {
-            return Err(AppError::new(
-                "INTAKE_FORMAT",
-                "RAR entry ended before its declared size",
-            ));
-        }
-        file.flush()?;
         Ok(())
     }
-}
 
-impl Drop for Archive {
-    fn drop(&mut self) {
-        // SAFETY: this handle is owned and closed exactly once.
-        unsafe { ffi::RARCloseArchive(self.0) };
+    /// Stream the entry `next` just returned into `file`: exactly `size` bytes,
+    /// checked against the archive's checksum.
+    pub fn write(&mut self, file: &mut File, size: u64) -> Result<()> {
+        let index = self
+            .next
+            .checked_sub(1)
+            .ok_or_else(|| format_error("no entry is selected"))?;
+        guard(|| {
+            while self.decoded < index {
+                let earlier = self.decoded;
+                if !self.entries[earlier].info.is_directory {
+                    self.inner
+                        .by_index(earlier)
+                        .and_then(|entry| entry.skip())
+                        .map_err(format_error)?;
+                }
+                self.decoded += 1;
+            }
+            let mut output = Limited {
+                file,
+                remaining: size,
+                exceeded: false,
+                io: None,
+            };
+            let result = self
+                .inner
+                .by_index(index)
+                .and_then(|entry| entry.copy_to(&mut output));
+            self.decoded = index + 1;
+            if output.exceeded {
+                return Err(AppError::new(
+                    "INTAKE_LIMIT",
+                    "An entry unpacked to more than its declared size",
+                ));
+            }
+            if let Some(err) = output.io {
+                return Err(err.into());
+            }
+            result.map_err(format_error)?;
+            if output.remaining != 0 {
+                return Err(format_error("an entry ended before its declared size"));
+            }
+            output.file.flush()?;
+            Ok(())
+        })
     }
 }
 
-fn validate_header(h: &HeaderData) -> Result<()> {
-    if h.flags & (ffi::RHDF_ENCRYPTED | ffi::RHDF_SPLITBEFORE | ffi::RHDF_SPLITAFTER) != 0 {
-        return Err(AppError::new(
-            "INTAKE_FORMAT",
-            "Encrypted or multi-volume RAR archives are not supported",
-        ));
-    }
-    // RAR4 Unix modes use the low bits. UnRAR reports both RAR4 symlinks
-    // and RAR5 symlinks, hardlinks, junctions and file copies as redirections.
-    if h.redir_type != 0 || h.file_attr & 0o170000 == 0o120000 {
-        return Err(AppError::new(
-            "INTAKE_UNSAFE",
-            "RAR links and redirection entries are not supported",
-        ));
-    }
-    Ok(())
-}
-
-struct Output<'a> {
+/// Writes at most the declared number of bytes.
+struct Limited<'a> {
     file: &'a mut File,
     remaining: u64,
-    failure: Option<AppError>,
+    exceeded: bool,
+    io: Option<std::io::Error>,
 }
 
-extern "C" fn write_data(
-    message: ffi::UINT,
-    user: ffi::LPARAM,
-    data: ffi::LPARAM,
-    len: ffi::LPARAM,
-) -> i32 {
-    if message != ffi::UCM_PROCESSDATA || len < 0 || (len > 0 && data == 0) {
-        return -1;
+impl Write for Limited<'_> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        if bytes.len() as u64 > self.remaining {
+            self.exceeded = true;
+            return Err(std::io::Error::other("over the declared size"));
+        }
+        if let Err(err) = self.file.write_all(bytes) {
+            let kind = err.kind();
+            self.io = Some(err);
+            return Err(kind.into());
+        }
+        self.remaining -= bytes.len() as u64;
+        Ok(bytes.len())
     }
-    // SAFETY: UnRAR returns the state pointer registered by write(), with a
-    // readable decompressed buffer valid only for this callback invocation.
-    let out = unsafe { &mut *(user as *mut Output<'_>) };
-    if out.failure.is_some() {
-        return -1;
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.file.flush()
     }
-    if len as u64 > out.remaining {
-        out.failure = Some(AppError::new(
-            "INTAKE_LIMIT",
-            "An entry unpacked to more than its declared size",
-        ));
-        return -1;
-    }
-    if len == 0 {
-        return 1;
-    }
-    let bytes = unsafe { std::slice::from_raw_parts(data as *const u8, len as usize) };
-    if let Err(e) = out.file.write_all(bytes) {
-        out.failure = Some(e.into());
-        return -1;
-    }
-    out.remaining -= len as u64;
-    1
 }
 
 #[cfg(test)]
@@ -274,22 +210,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn callback_refuses_oversized_data_before_writing() {
+    fn nothing_is_written_past_the_declared_size() {
         let mut file = tempfile::tempfile().unwrap();
-        let mut output = Output {
+        let mut output = Limited {
             file: &mut file,
             remaining: 2,
-            failure: None,
+            exceeded: false,
+            io: None,
         };
-        let bytes = b"abc";
-        let result = write_data(
-            ffi::UCM_PROCESSDATA,
-            &mut output as *mut Output<'_> as ffi::LPARAM,
-            bytes.as_ptr() as ffi::LPARAM,
-            3,
-        );
-        assert_eq!(result, -1);
-        assert_eq!(output.failure.unwrap().code, "INTAKE_LIMIT");
+        assert!(output.write(b"abc").is_err());
+        assert!(output.exceeded);
         assert_eq!(file.metadata().unwrap().len(), 0);
     }
 }

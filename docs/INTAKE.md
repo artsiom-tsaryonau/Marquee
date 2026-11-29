@@ -158,8 +158,21 @@ Documents and images in the archive (`.txt`, `.nfo`, `.jpg`, ...) are ignored. A
 
 ### Legacy limits
 
-- RAR4/RAR5 link and redirection entries (including hardlinks and file copies) are rejected from packed native headers. UnRAR only decompresses bytes through a bounded callback; Marquee creates regular staging files itself, checks CRC errors and refuses short/oversized output. Synthetic RAR fixtures cover both versions and hostile links/paths.
-- `.rar` is read through the bundled UnRAR library (extraction only; encrypted headers/files and multi-volume sets are refused); the format is detected by content, not file name.
+- RAR4/RAR5 link and redirection entries (symlinks, hardlinks, junctions, file
+  copies, and any redirection type not yet known) are rejected before staging.
+  The reader only streams bytes into files Marquee creates, up to each declared
+  size, and checks stored names itself rather than using cleaned ones.
+- `.rar` is read with [unrar-rs](https://github.com/scryer-media/rarpar) 0.16.9,
+  a decoder written in Rust (since 2026-11-29; before it, RARLAB's UnRAR C++
+  through `unrar_sys`). Encrypted headers or files and multi-volume sets are
+  refused; a dictionary over 1 GiB is refused. The format is detected by content,
+  not file name. Checked before the switch: identical lists on six real archives,
+  all 223,286 files of two of them (about 177 GB) identical to what UnRAR had
+  unpacked, identical output on one compressed 6 GB and three smaller archives,
+  two solid samples including a last-file-only read, and 6,000 corrupted inputs
+  with no crash or hang (a quick test, not fuzzing). UnRAR cut names over 1,023
+  characters without saying so; this reader returns them whole. Listing a
+  223,257-file archive takes about 530 MB of memory (UnRAR about 115 MB).
 - Desktop drop/file picking and browser host-path UI are implemented. Watched inbox folders and restart-persistent jobs remain open.
 - System detection is by extension and size; it does not read the disc image to tell PS1 from PS2, and does not verify ROM hashes.
 - Whether a Neo Geo set actually runs depends on its BIOS and parent sets (see `neogeo.rs`).

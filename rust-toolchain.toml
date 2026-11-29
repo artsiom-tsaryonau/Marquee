@@ -1,0 +1,5 @@
+# unrar-rs (the RAR reader) needs this version or newer. rustup picks it up in
+# this folder only; your default toolchain is unchanged.
+[toolchain]
+channel = "1.97.1"
+components = ["rustfmt", "clippy"]

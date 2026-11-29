@@ -770,6 +770,7 @@ mod tests {
             "filecopy5.rar",
             "directory-link5.rar",
             "traversal5.rar",
+            "unknown-link5.rar",
         ] {
             let tmp = tempfile::tempdir().unwrap();
             let c = core(&tmp.path().join("data"));
@@ -784,6 +785,17 @@ mod tests {
             assert!(!tmp.path().join("outside.nds").exists());
             assert!(!c.paths.data_dir.join("roms").exists());
         }
+    }
+
+    #[test]
+    fn one_volume_of_a_set_is_refused_even_when_its_file_is_whole() {
+        let tmp = tempfile::tempdir().unwrap();
+        let c = core(&tmp.path().join("data"));
+        let source = tmp.path().join("part.rar");
+        fs::write(&source, include_bytes!("../tests/fixtures/rar/volume5.rar")).unwrap();
+        let error = c.intake_archive(&source, true).unwrap_err();
+        assert_eq!(error.code, "INTAKE_FORMAT", "{error}");
+        assert!(error.message.contains("multi-volume"), "{error}");
     }
 
     #[test]
