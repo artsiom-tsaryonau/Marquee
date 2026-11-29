@@ -15,6 +15,7 @@ stutter after switching. While a game runs, build with
 | --- | --- |
 | Keys are matched by the character typed, so under a Russian (or other non-Latin) layout letter bindings do nothing | A key that types a non-ASCII character is matched by its place, as a US layout names it. ASCII layouts and typed text are unchanged |
 
-**Status 2026-11-29:** builds; **not yet run**, so not installed. Check before
-installing: physical J confirms under `ru` and `us` on a hidden display
-(`BUILD_ONLY=1` builds without installing).
+**Status 2026-11-29:** built and installed after a hidden check: physical J
+opens and L closes the game's Settings under `ru`, and J opens it under `us`.
+After changing the patch or the commit, build with `BUILD_ONLY=1` and repeat that
+check before installing.

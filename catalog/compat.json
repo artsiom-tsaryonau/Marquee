@@ -725,8 +725,17 @@
       "status": "menus",
       "checked": "2026-11-29",
       "runner": "kyty-demons-souls",
-      "note": "Play from Marquee: 60 fps on an RTX 5090; J confirms into the opening movie; sound recorded (not listened to). The owner then played on and the game wrote option and player saves. Needs the English keyboard layout. Gameplay not yet confirmed by the owner or a check.",
+      "note": "Play from Marquee: 60 fps by the window title on an RTX 5090, with dips while shaders compile (owner: drops to 29 fps). J confirms; sound recorded (not listened to). The owner played on and the game wrote option and player saves. With Marquee's patched build, J opens and L closes Settings under the Russian layout and J opens it under US (hidden check). Gameplay not yet confirmed by the owner or a check.",
       "upstream": "The fork names PPSA01341; one KytyPS5 Linux report on PPSA01342 with this fork is positive (AMD)."
+    },
+    {
+      "system": "ps5",
+      "key": "PPSA06732",
+      "status": "gameplay",
+      "checked": "2026-11-29",
+      "runner": "kytyps5",
+      "note": "Official KytyPS5 2026-11-26-61db2f8, hidden check: Story, new game, character select, first level; walked, attacked, defeated enemies and scored. 60 fps by the window title. Sound recorded (not listened to). The title screen times out into the intro. Unpacked from a debug (unencrypted) package. Online features are unavailable (no network). Saving and loading across restarts not checked.",
+      "upstream": "No KytyPS5 report found on 2026-11-29."
     }
   ]
 }

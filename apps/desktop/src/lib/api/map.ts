@@ -11,7 +11,7 @@ import { artKey } from './http';
 /** Cartridge/disc systems run by a catalogue emulator (mirrors `catalog/systems/*.json`). */
 const SYSTEM_EMULATOR: Record<string, string> = {
   vita: 'vita3k', windows: 'windows', renpy: 'renpy',
-  xbox360: 'xenia', ps3: 'rpcs3', genesis: 'blastem', ds: 'melonds', neogeo: 'fbneo', dreamcast: 'flycast', nes: 'mesen', snes: 'mesen', gb: 'mesen', gbc: 'mesen', pce: 'mesen', n64: 'rmg', saturn: 'ymir', '3ds': 'azahar', wiiu: 'cemu', xbox: 'xemu', psp: 'ppsspp', gamecube: 'dolphin', switch: 'eden', ps4: 'shadps4', ps5: 'kyty-demons-souls',
+  xbox360: 'xenia', ps3: 'rpcs3', genesis: 'blastem', ds: 'melonds', neogeo: 'fbneo', dreamcast: 'flycast', nes: 'mesen', snes: 'mesen', gb: 'mesen', gbc: 'mesen', pce: 'mesen', n64: 'rmg', saturn: 'ymir', '3ds': 'azahar', wiiu: 'cemu', xbox: 'xemu', psp: 'ppsspp', gamecube: 'dolphin', switch: 'eden', ps4: 'shadps4', ps5: 'kytyps5',
 };
 /** Backend system id -> UI platform id. */
 const PLATFORM: Record<string, GameEntry['platform']> = {

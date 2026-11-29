@@ -53,8 +53,8 @@ Play waits for the save and a fresh snapshot. If confirmation fails, launch rema
 blocked until selection is retried. Selections cannot change during a game session.
 The TurboGrafx UI alias resolves to backend PC Engine capabilities correctly.
 This exposes existing library adapters; it does not add arbitrary emulator builds.
-PS4/shadPS4 build selection and PS5 library launch remain pending their adapters,
-profile/save isolation and compatibility validation.
+PS4/shadPS4 build selection remains pending its adapter, profile/save isolation
+and compatibility validation.
 
 ## Manager and added collection (planned)
 
@@ -103,7 +103,7 @@ streamed/controller acceptance.
 | melonDS | Nintendo DS | Pinned source build, `.nds` folder scanning and library Play; saves/states isolated |
 | FinalBurn Neo | Neo Geo | Pinned SDL2 source build, intact ZIP scanning, BIOS/legacy-set diagnostics and library adapter; complete matching sets required |
 | shadPS4 | PS4 | Managed lifecycle, Big Picture open, and Library Play via `-g` on a prepared eboot/folder (experimental). No PS4 system descriptor yet |
-| KytyPS5 | PS5 | Managed lifecycle and standalone opening of the pinned `KytyPS5-2026-10-25-83f8bfd` Linux tarball. No library runner yet |
+| KytyPS5 | PS5 | Library Play of decrypted game folders on the pinned official build, sandboxed; Demon's Souls uses its own fork ([console preparation](CONSOLE_PREPARATION.md#ps5-games-kytyps5-2026-11-29)). Most games untested |
 
 PCSX2 is a normal catalogue entry (`catalog/emulators/pcsx2.json`, runner `runner.pcsx2.marquee`): the same verified-download-and-unpack path as every other emulator. The old dedicated installer (`tools.rs`) is gone. An install made by it is adopted as-is on the next refresh (recorded as version `adopted`), and its old `runner.pcsx2.unpacked` row is disabled, so nothing is downloaded twice (checked on this host). The install command `install_pcsx2` remains for the install dialog and delegates to the catalogue. A catalogue entry is implementation of acquisition/opening, not proof of a successful current upstream install, complete configuration isolation, firmware readiness or a playable game. Binary installation requires a matching upstream artifact with a published checksum; source recipes instead verify their pinned commit and record image/recipe receipts. Missing or changed packaging produces an error. Additional platforms still need system descriptors, media import, launch flags, prerequisite checks, save behavior and live acceptance before their games appear as playable library entries. Standalone emulator lifetime is not recorded as game playtime.
 

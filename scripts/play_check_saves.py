@@ -34,6 +34,7 @@ SAVES = [
     "eden/xdg-data/eden/nand/user/save",
     "eden/xdg-data/eden/nand/system/save",
     "kyty-demons-souls/user/_SaveData",
+    "kytyps5/user/_SaveData",
     "melonds/xdg-config/melonDS",
     "melonds/xdg-data/saves",
     "melonds/xdg-data/states",

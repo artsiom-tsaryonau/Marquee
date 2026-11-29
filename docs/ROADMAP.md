@@ -38,8 +38,8 @@ for a while, not completed, and play checks do not judge sound by themselves.
 - **Demon's Souls (PS5)** is in the library with the runner `kyty-demons-souls`
   ([console preparation](CONSOLE_PREPARATION.md#demons-souls-ps5-kytyps5-fork-2026-11-29)).
   The owner is playing it through Marquee (2026-11-29): saves written, about
-  60 fps by the window title. Open: a recorded gameplay result, controller,
-  the keyboard-layout patch (built, untested), stutter
+  60 fps by the window title. The keyboard-layout patch is installed. Open: a
+  recorded gameplay result, controller, stutter
   ([performance](CONSOLE_PREPARATION.md#performance-measured-2026-11-29-rtx-5090-9950x3d-unpatched-fork):
   precompile and parallel mode untried), its package and source archive.
 - **Xbox 360:** the only entry still stopping before gameplay is the Dreamcast
@@ -93,11 +93,14 @@ Steam first, then Epic, then GOG ([store milestones](#store-milestones-retained)
   a patch making the game's own busy-waiting job threads sleep (one tester on
   a 6-core CPU, another version and unmerged changes: about 1.1 to 2.4 fps).
   Trying any of it needs the owner's go-ahead to run AnyPS5.
-- **PS5 in general.** Only Demon's Souls has a runner. KytyPS5's own list on
+- **PS5 in general.** Besides the Demon's Souls fork, the official KytyPS5 is
+  the default PS5 runner (2026-11-29); TMNT: Shredder's Revenge reached gameplay
+  on it ([console preparation](CONSOLE_PREPARATION.md#ps5-games-kytyps5-2026-11-29)).
+  Games need a decrypted folder. KytyPS5's own list on
   2026-11-29: 550 reports of 528 titles, about 62% "in game" on Windows (488) and
   on Linux (59); testers' reports, mostly not saying how well it plays. The
-  Demon's Souls fork is tuned for that game alone. Another game needs the
-  official build, a decrypted dump and its own test; no generic PS5 runner yet.
+  Demon's Souls fork is tuned for that game alone. Each other game needs its own
+  test.
 - **Streaming and phone play** (HL1, HL2, ST5, ST6). What works today is in
   [headless streaming](HEADLESS_STREAMING.md) and [streaming](STREAMING.md);
   controller acceptance also waits for hardware.

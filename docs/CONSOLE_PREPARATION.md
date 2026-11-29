@@ -381,6 +381,26 @@ passed. The next live gate is gameplay, followed by native save and relaunch.
   presses). Whether trial mode would also pass with the longer press was not
   tested.
 
+## PS5 games: KytyPS5 (2026-11-29)
+
+- **Runner.** `kytyps5`, the PS5 default, pins the official `KytyPS5/KytyPS5`
+  build `2026-11-26-61db2f8` by SHA-256 and uses the same sandboxed launcher as
+  the Demon's Souls fork, with `--shader-cache` (off by default upstream). State
+  is in `<data>/kytyps5/user/`. Demon's Souls keeps its title runner.
+- **Input needed.** A decrypted game folder (`eboot.bin` beside
+  `sce_sys/param.json`). Marquee does not unpack PS5 `.pkg` files.
+- **Debug packages.** The owner's TMNT package is a `FIH Debug` package with an
+  unencrypted image (its high entropy is compression, not encryption). It was unpacked once with the third-party
+  [PSVIETHOA FPKG Builder](https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder)
+  3.3.0 (`fpkg-cli pkg-info`, `pkg-extract`; SHA-256 checked), run with no network
+  or home folder, the package read-only. It needs the standard all-zero passcode
+  and no console keys. The tool has no repository licence and its release bundles
+  Sony publishing tools, so Marquee neither ships nor calls it. Retail-encrypted
+  packages are a different thing and are not handled.
+- **TMNT: Shredder's Revenge** (PPSA06732): gameplay in the first level, 60 fps by
+  the window title ([result](../catalog/compat.json)). Its title screen drops back
+  to the intro if nothing is pressed.
+
 ## Demon's Souls (PS5): KytyPS5 fork (2026-11-29)
 
 - **Game.** `sce_sys/param.json` beside `eboot.bin` makes a folder a `ps5` library
@@ -401,12 +421,11 @@ passed. The next live gate is gameplay, followed by native save and relaunch.
   camera, Q/E L1/R1, Enter Options, arrows D-pad, F7 mouse camera, F8 frame rate,
   F11 fullscreen. Space pauses the emulator. No L2/R2 on the keyboard.
 - **Keyboard layout.** The fork matches SDL key codes (the letter typed), not key
-  positions (`hostInput.cpp`, `DefaultKeyboardButton`). With a Russian layout
-  active only layout-independent keys (arrows, Enter) work; reproduced
-  2026-11-29 (physical J: ignored under `ru`, confirms under `us`). Switch to
-  English (GNOME: Super+Space). A patch binds such keys by their place
-  ([source build](../catalog/source-builds/kyty-demons-souls/README.md)): built,
-  not yet run or installed.
+  positions (`hostInput.cpp`, `DefaultKeyboardButton`), so under a Russian layout
+  only arrows and Enter worked (reproduced 2026-11-29). Marquee's
+  [patched build](../catalog/source-builds/kyty-demons-souls/README.md) binds such
+  keys by their place. Installed after a hidden check: physical J opens and L
+  closes Settings under `ru`, and J opens it under `us`.
 - **Known upstream limits** (its README): occasional crashes, graphics card hangs
   on some PCs, no reverb or direction for 3D sound, stutter while new shaders
   compile (`kyty_shader_precompile` can do them ahead, hours the first time).
@@ -422,10 +441,16 @@ passed. The next live gate is gameplay, followed by native save and relaunch.
   it may have been a pause).
 - **Render priority never worked here:** the fork raises its render thread with
   `setpriority(-10)` against its own 35-50 ms area-loading frames, which Linux
-  refuses at `RLIMIT_NICE` 0. The launcher now lowers the game's `BPE JobWorker`
+  refuses at `RLIMIT_NICE` 0. The launcher lowers the game's `BPE JobWorker`
   threads to nice 5 instead. Done by hand mid-session: 2 slow seconds of 60,
   against 7 and 6 of about 50 before. One short run, scene not controlled: not
   proof.
+- **Launcher copies.** Marquee wrote a bundled launcher only at install, so the
+  priority change, `options.env`, frame recording and the patched build never
+  reached the installed copy: the owner's later sessions ran without them. Found
+  and fixed 2026-11-29: runner sync now rewrites an installed launcher that
+  differs from the running build's. A hidden run then showed 13 job threads at
+  nice 5 and recorded frame times.
 - **Not yet tried:** the full shader precompile (upstream: shader stutter is
   "essentially gone" afterwards; under an hour on 22 threads, about 2 GB; tied to
   the program, driver and card, so install the patched build first; the sandbox

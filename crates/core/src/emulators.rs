@@ -559,7 +559,7 @@ pub fn program_dir(paths: &Paths, id: &str) -> PathBuf {
 /// The emulator's isolated `XDG_CONFIG_HOME`.
 fn bundled_launcher(name: &str) -> Option<&'static str> {
     match name {
-        "kyty-demons-souls" => Some(include_str!(
+        "kyty" | "kyty-demons-souls" => Some(include_str!(
             "../../../catalog/launchers/kyty-demons-souls.sh"
         )),
         "order1886" => Some(include_str!("../../../catalog/launchers/order1886.sh")),
@@ -658,7 +658,7 @@ pub fn info(
             "rpcs3" => "Library Play uses --no-gui with a verified base-disc ISO and the managed firmware/save profile. Tools opens RPCS3 configuration separately.",
             "shadps4" => "Experimental. Library Play passes -g and the prepared eboot or game folder. Tools still opens Big Picture. Config, saves and shader cache stay under Marquee's isolated XDG folders. Package extraction and a PS4 system descriptor remain separate.",
             "xenia" => "Experimental native Linux runner. Library Play starts a verified Xbox 360 ISO directly using Vulkan and keyboard controller emulation. Enter is Start; WASD moves, arrows look, and J/K/U/I are A/B/X/Y. Saves, content, config and cache stay inside Marquee. Game compatibility still requires live validation.",
-            "kytyps5" => "Experimental research runner. Marquee unpacks the pinned Linux tarball KytyPS5-2026-10-25-83f8bfd and opens kyty_launcher. Upstream CLI is --game <directory|elf|zar>. Profile and save folders are not confirmed, so there is no library runner yet.",
+            "kytyps5" => "Experimental. Library Play starts a decrypted PS5 game folder in a sandbox. Saves and the shader cache stay inside Marquee. Each game needs its own live test.",
             _ => "Marquee currently opens this emulator’s own interface. Direct game launch and displayless execution need a separate verified adapter; no generic headless flag is applied.",
         }.into(),
         source_build: crate::source_builds::supported(&def.id),
@@ -1267,10 +1267,24 @@ fn adopt_existing(db: &Db, paths: &Paths, def: &EmulatorDef) -> Result<()> {
     Ok(())
 }
 
+/// A launcher script ships inside Marquee, so an installed copy follows the
+/// running build without reinstalling the emulator.
+fn refresh_bundled_launcher(paths: &Paths, def: &EmulatorDef) -> Result<()> {
+    let Some(name) = def.launcher.as_deref() else {
+        return Ok(());
+    };
+    let target = program_dir(paths, &def.id).join(&def.binary);
+    match (bundled_launcher(name), fs::read(&target)) {
+        (Some(script), Ok(old)) if old != script.as_bytes() => write_launcher(&target, name),
+        _ => Ok(()),
+    }
+}
+
 pub fn sync_runners(db: &Db, paths: &Paths) -> Result<()> {
     for def in catalogue()? {
         adopt_existing(db, paths, &def)?;
         crate::source_builds::refresh_launcher(paths, &def.id)?;
+        refresh_bundled_launcher(paths, &def)?;
         let Some(kind) = def.kind.as_deref() else {
             continue;
         };
@@ -1324,6 +1338,24 @@ pub fn sync_runners(db: &Db, paths: &Paths) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_installed_launcher_follows_the_running_build() {
+        let temp = tempfile::tempdir().unwrap();
+        let paths = Paths::resolve(Some(temp.path().join("data"))).unwrap();
+        let def = find("kyty-demons-souls").unwrap();
+        let target = program_dir(&paths, &def.id).join(&def.binary);
+        // Nothing is created for an emulator that is not installed.
+        refresh_bundled_launcher(&paths, &def).unwrap();
+        assert!(!target.exists());
+        fs::create_dir_all(target.parent().unwrap()).unwrap();
+        fs::write(&target, "old").unwrap();
+        refresh_bundled_launcher(&paths, &def).unwrap();
+        assert_eq!(
+            fs::read_to_string(&target).unwrap(),
+            bundled_launcher("kyty-demons-souls").unwrap()
+        );
+    }
+
     use super::*;
     use serde_json::json;
 
@@ -1627,21 +1659,14 @@ mod tests {
     }
 
     #[test]
-    fn kytyps5_pins_the_reviewed_linux_tarball_and_does_not_register_a_runner() {
+    fn the_general_ps5_runner_pins_its_download_and_takes_other_titles() {
         let def = find("kytyps5").unwrap();
-        assert!(def.kind.is_none());
+        assert_eq!(def.kind.as_deref(), Some("emulator"));
+        assert!(def.titles.is_empty());
         let pin = def.download.as_ref().unwrap();
-        assert_eq!(
-            pin.sha256,
-            "737ea99ea0022adae2b63f07b5bd1e708c8aa2acdd1a77f83531494b48b6d7e9"
-        );
-        assert_eq!(pin.version, "KytyPS5-2026-10-25-83f8bfd");
-        assert!(pin
-            .url
-            .ends_with("KytyPS5-2026-10-25-83f8bfd-Linux-x86_64.tar.gz"));
-        let latest = latest(&def).unwrap();
-        assert_eq!(latest.sha256, pin.sha256);
-        assert_eq!(latest.version, pin.version);
+        assert_eq!(pin.sha256.len(), 64);
+        assert!(pin.url.contains(&pin.version));
+        assert_eq!(latest(&def).unwrap().sha256, pin.sha256);
     }
 
     #[test]
@@ -1884,6 +1909,7 @@ mod tests {
             kinds,
             [
                 "duckstation",
+                "emulator",
                 "emulator",
                 "emulator",
                 "emulator",

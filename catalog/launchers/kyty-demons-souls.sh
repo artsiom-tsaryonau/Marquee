@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Starts the third-party KytyPS5 fork for Demon's Souls (chenxiao07/KytyPS5) for
-# Marquee. Marquee copies this file beside the downloaded program.
+# Starts a KytyPS5 PlayStation 5 emulator for Marquee: the official build
+# (KytyPS5/KytyPS5), or for Demon's Souls the third-party fork
+# (chenxiao07/KytyPS5). Marquee copies this file beside the downloaded program.
 #
 #   marquee-run.sh [--fullscreen] <game folder>/eboot.bin
 #
@@ -22,10 +23,23 @@ game=$(cd "$(dirname "$eboot")" && pwd)
 config=${XDG_CONFIG_HOME:?Marquee must set XDG_CONFIG_HOME}
 state=${config%/*}/user
 
-if ! grep -a -q -E '"titleId": *"(PPSA01341|PPSA01342)"' "$game/sce_sys/param.json" 2>/dev/null; then
-    echo "This runner only starts Demon's Souls (PPSA01341, PPSA01342)" >&2
-    exit 2
-fi
+# Marquee's folder for the emulator says which one this copy serves.
+case $config in
+    */kyty-demons-souls/xdg-config)
+        if ! grep -a -q -E '"titleId": *"(PPSA01341|PPSA01342)"' "$game/sce_sys/param.json" 2>/dev/null; then
+            echo "This runner only starts Demon's Souls (PPSA01341, PPSA01342)" >&2
+            exit 2
+        fi
+        # Switches only the fork knows.
+        build=(--shader-validation false)
+        forkenv=(--setenv KYTY_RENDER_CPUS "1,2,3,4,5,6,7")
+        ;;
+    *)
+        # The official build keeps no compiled shaders unless asked to.
+        build=(--shader-cache)
+        forkenv=()
+        ;;
+esac
 mkdir -p "$state/home"
 # A downloaded zip may lose the execute bit.
 [ -x "$app/kyty_emulator" ] || chmod +x "$app/kyty_emulator"
@@ -152,11 +166,11 @@ bwrap --unshare-all --die-with-parent --new-session \
     --ro-bind "$game" /game \
     --clearenv --setenv HOME /state/home --setenv PATH /usr/bin \
     --setenv XDG_RUNTIME_DIR /tmp --setenv SDL_VIDEODRIVER x11 \
-    --setenv SDL_JOYSTICK_DISABLE_UDEV 1 --setenv KYTY_RENDER_CPUS "1,2,3,4,5,6,7" \
+    --setenv SDL_JOYSTICK_DISABLE_UDEV 1 "${forkenv[@]}" \
     "${display[@]}" "${sound[@]}" "${options[@]}" \
     --chdir /state /app/kyty_emulator --game /game "${screen[@]}" \
     --screen-width 1920 --screen-height 1080 --console-language 1 \
-    --shader-validation false --shader-log-direction Silent --printf-direction Silent \
+    "${build[@]}" --shader-log-direction Silent --printf-direction Silent \
     --vblank-frequency 60 --present-mode Mailbox &
 child=$!
 pids+=($child)
