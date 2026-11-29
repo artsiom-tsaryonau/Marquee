@@ -315,8 +315,8 @@
       "system": "ps4",
       "key": "CUSA03173",
       "status": "gameplay",
-      "checked": "2026-11-28",
-      "note": "Walking in the clinic; no exploding geometry seen. Seeded relaxed readbacks. Choose Play Offline; click the on-screen keyboard to type a name. Sound present.",
+      "checked": "2026-11-29",
+      "note": "Rechecked 2026-11-29: new game through character creation, walking in the clinic; no exploding geometry seen. Seeded relaxed readbacks. Choose Play Offline; confirm with N (Cross), walk with WASD; click Done on the on-screen keyboard.",
       "runner": "shadps4"
     },
     {
