@@ -364,13 +364,20 @@ judged by play checks.
    program into a Linux program) was read, not run (2026-11-29, commit `06f1bef`).
    The owner's Demon's Souls (PPSA01342 1.005) has a decrypted program and
    modules, and this PC meets the stated requirements. The project's own thread
-   (discussion 1283) does not report it playable: for that exact version, a
+   (discussion 1283) does not report it playable. On the same CPU and GPU as
+   this PC and the same version, a Windows report with its author's fork
+   (2026-10-11) had about 38 fps in the opening video and 37 fps in the menu at
+   4K, then hung at New Game, Continue Offline. For the same version, a
    Windows RTX 3080 user needed `ANYPS5_PRESENT_MODE=immediate` to get past two
    frames, then saw 9-14 fps in menus and under 1 fps in character creation;
    other versions and unmerged builds report about 1 fps in play. A converted
    game runs unsandboxed with the user's permissions (their documentation), so
    any runner here would need a sandbox like `order1886.sh` with no network.
-   Revisit when the thread reports play on a release.
+   Speed leads, unmeasured here: thread priority (about 15% in one Linux test),
+   lower render resolution, background shader compilation, and a patch making
+   the game's own busy-waiting job threads sleep (one tester on a 6-core CPU,
+   another version and unmerged changes: about 1.1 to 2.4 fps). Trying any of it
+   waits for the owner's go-ahead to run AnyPS5.
 6. **Packaging:** emulator games export, verify and import
    ([packages](PORTABLE_PACKAGES.md)); MP2 (launch an imported game in a second
    library) and the desktop UI are open. Windows and Ren'Py games are not packaged

@@ -248,6 +248,20 @@
     },
     {
       "system": "saturn",
+      "key": "Daytona USA - Championship Circuit Edition (Europe) (Rev A)",
+      "status": "gameplay",
+      "checked": "2026-11-29",
+      "note": "Arcade race: accelerated with traffic around; sound. No fix. Start is F, accelerate K."
+    },
+    {
+      "system": "saturn",
+      "key": "Highway 2000 (Europe)",
+      "status": "gameplay",
+      "checked": "2026-11-29",
+      "note": "Tournament race: drove through a bend and steered; sound. No fix. Start is F, accelerate L."
+    },
+    {
+      "system": "saturn",
       "key": "UEFA Euro 96 - England   (axekin.com)",
       "status": "menus",
       "checked": "2026-11-28",
