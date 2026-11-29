@@ -159,7 +159,15 @@ fn invalid(message: impl Into<String>) -> AppError {
     AppError::new("PORTABLE", message.into())
 }
 
-fn runtime_id(system: &str) -> Result<String> {
+/// The runtime a game needs: its title's own runner when the catalogue has one,
+/// else the system's.
+fn runtime_id(system: &str, title_id: &str) -> Result<String> {
+    if let Some(own) = crate::emulators::catalogue()?
+        .into_iter()
+        .find(|d| d.systems.iter().any(|s| s == system) && d.titles.iter().any(|t| t == title_id))
+    {
+        return Ok(own.id);
+    }
     let descriptor = crate::catalog::by_id(system)?;
     Ok(descriptor.emulator.unwrap_or(descriptor.runner_kind))
 }
@@ -387,7 +395,7 @@ fn plan_export(db: &Db, paths: &Paths, edition_id: &str) -> Result<Plan> {
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    let runtime = runtime_id(&system)?;
+    let runtime = runtime_id(&system, &title_id)?;
     let mut version = installed_version(db, &runtime)?;
     let mut sources = Vec::new();
     let folder = if system == "ps5" {
@@ -932,7 +940,7 @@ fn import_into(
     dry_run: bool,
 ) -> Result<ImportReport> {
     let (mut zip, manifest) = open_package(package)?;
-    let runtime = runtime_id(&manifest.platform)?;
+    let runtime = runtime_id(&manifest.platform, &manifest.title_id)?;
     let moves = layout(paths, &manifest, root);
     let creates: Vec<PathBuf> = moves.iter().map(|m| m.to.clone()).collect();
     if let Some(taken) = creates.iter().find(|p| p.symlink_metadata().is_ok()) {
@@ -1137,6 +1145,14 @@ impl Core {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_package_records_the_runtime_its_title_needs() {
+        let id = |system, title| runtime_id(system, title).unwrap();
+        assert_eq!(id("ps5", "PPSA01342"), "kyty-demons-souls");
+        assert_eq!(id("ps5", "PPSA06732"), "kytyps5");
+        assert_eq!(id("ps5", ""), "kytyps5");
+    }
+
     use super::*;
 
     fn put(path: &Path, contents: &[u8]) {

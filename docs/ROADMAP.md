@@ -43,8 +43,7 @@ for a while, not completed, and play checks do not judge sound by themselves.
   load ([performance](CONSOLE_PREPARATION.md#performance-measured-2026-11-29-rtx-5090-9950x3d-unpatched-fork);
   parallel mode untried), its package and source archive.
 - **TMNT: Shredder's Revenge (PS5)** reached gameplay on the general `kytyps5`
-  runner in a hidden check. Open: saves across a restart, sound heard, its
-  package.
+  runner in a hidden check. Open: saves across a restart, sound heard.
 - **Xbox 360:** the only entry still stopping before gameplay is the Dreamcast
   Collection disc menu: it receives A and Start (logging build, 2026-11-29) and
   ignores them; upstream `1650ca7` behaves the same. Its games are separate
@@ -78,7 +77,7 @@ Steam first, then Epic, then GOG ([store milestones](#store-milestones-retained)
 Checked with hidden play checks, tests and builds. Finished items leave this list;
 their result goes to the registry or the owning guide.
 
-1. **TMNT:** save, restart and load; a `.marquee` package, verified.
+1. **TMNT:** save, restart and load (its package is exported and verified).
 2. **Untested console games:** the newly added NES, SNES, Game Boy Color and
    other entries without a result.
 3. **Keyboard under a Russian layout** on the other emulators.
