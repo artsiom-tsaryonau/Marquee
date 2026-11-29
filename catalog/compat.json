@@ -235,9 +235,9 @@
     {
       "system": "3ds",
       "key": "Driver - Renegade (axekin.com)",
-      "status": "menus",
-      "checked": "2026-11-28",
-      "note": "Mission cinematic."
+      "status": "gameplay",
+      "checked": "2026-11-29",
+      "note": "Mission 1: drove and steered. No fix; the earlier check stopped in the cinematic. Start (M) at the title, A skips scenes and accelerates."
     },
     {
       "system": "ds",
