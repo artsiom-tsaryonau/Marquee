@@ -452,9 +452,13 @@ passed. The next live gate is gameplay, followed by native save and relaunch.
   differs from the running build's. A hidden run then showed 13 job threads at
   nice 5 and recorded frame times.
 - **Shader precompile.** The owner still saw drops from 60 to 29 fps with the
-  "compiling shaders" message. The full precompile now runs in a sandbox
-  ([precompile.sh](../catalog/source-builds/kyty-demons-souls/README.md#shader-precompile));
-  first run started 2026-11-29. Its effect on stutter is not measured yet.
+  "compiling shaders" message. The full precompile runs in a sandbox
+  ([precompile.sh](../catalog/source-builds/kyty-demons-souls/README.md#shader-precompile)),
+  18 minutes and 3.6 GB on this PC. **The first run was unusable:** that sandbox
+  had no display, NVIDIA's driver then reports another `pipelineCacheUUID`, and
+  the game silently ignored the cache (no `Static pipeline binaries:` line in its
+  log). With the display and its login file passed in, the cache header matches
+  the one the game writes. Effect on stutter is not measured yet.
 - **Not yet tried:** `KYTY_SPECULATE=4` (parallel command translation, the fork's
   experimental option); `KYTY_UFFD_WP=1`.
 - **Tools:** `<state>/options.env` takes `KYTY_NAME=value` lines. While

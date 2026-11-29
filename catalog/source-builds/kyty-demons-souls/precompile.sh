@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Prepare Demon's Souls' shaders ahead of play, to remove most "compiling
 # shaders" stutter. Runs the fork's precompile-linux.sh in a sandbox that can
-# write only the game's Marquee state folder. Close the game first. It uses the
-# processor and graphics card for a long while; run it again to resume.
+# write only the game's Marquee state folder. Close the game first, and run it
+# from the desktop session. It uses the processor and graphics card for a long
+# while; run it again to resume.
 #
 #   catalog/source-builds/kyty-demons-souls/precompile.sh <game folder> [options]
 #
@@ -23,6 +24,12 @@ else
     program=$app/kyty_shader_precompile
 fi
 [ -x "$program" ] || { echo "Missing $program (run build.sh)" >&2; exit 1; }
+# NVIDIA's driver reports another pipeline cache identity to a program that
+# cannot reach a display, and the game then ignores everything compiled here.
+display=(--ro-bind /tmp/.X11-unix /tmp/.X11-unix --setenv DISPLAY "${DISPLAY:?run from the desktop session}")
+if [ -n "${XAUTHORITY:-}" ] && [ -f "$XAUTHORITY" ]; then
+    display+=(--ro-bind "$XAUTHORITY" /tmp/Xauthority --setenv XAUTHORITY /tmp/Xauthority)
+fi
 mkdir -p "$state/home" "$state/tmp"
 ln -sfn /app/tools "$state/tools"
 devices=()
@@ -37,6 +44,6 @@ exec bwrap --unshare-all --die-with-parent --new-session \
     --ro-bind "$app/precompile-linux.sh" /state/precompile-linux.sh \
     --ro-bind "$program" /tmp/kyty_shader_precompile \
     --clearenv --setenv HOME /state/home --setenv PATH /usr/bin \
-    --setenv XDG_RUNTIME_DIR /tmp --setenv TMPDIR /state/tmp \
+    --setenv XDG_RUNTIME_DIR /tmp --setenv TMPDIR /state/tmp "${display[@]}" \
     --chdir /state bash /state/precompile-linux.sh --game /game \
     --exe /tmp/kyty_shader_precompile "$@"
