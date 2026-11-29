@@ -395,10 +395,16 @@ passed. The next live gate is gameplay, followed by native save and relaunch.
   read-only, one-way sound. Saves, shader cache and logs are in
   `<data>/kyty-demons-souls/user/`. Game controllers are passed in through
   `/dev/input` (untested). Tested with a stand-in program: isolation, saves,
-  private audio. Not yet run with the emulator.
+  private audio. With the emulator through Marquee Play: 60 fps at the menus,
+  through setup into the opening movie, sound recorded.
 - **Keyboard.** J Cross, L Circle, K Square, I Triangle, WASD move, T F G H
   camera, Q/E L1/R1, Enter Options, arrows D-pad, F7 mouse camera, F8 frame rate,
   F11 fullscreen. Space pauses the emulator. No L2/R2 on the keyboard.
+- **Keyboard layout.** The fork matches SDL key codes (the letter typed), not key
+  positions (`hostInput.cpp`, `DefaultKeyboardButton`). With a Russian layout
+  active only layout-independent keys (arrows, Enter) work; reproduced
+  2026-11-29 (physical J: ignored under `ru`, confirms under `us`). Switch to
+  English (GNOME: Super+Space). Not patched.
 - **Known upstream limits** (its README): occasional crashes, graphics card hangs
   on some PCs, no reverb or direction for 3D sound, stutter while new shaders
   compile (`kyty_shader_precompile` can do them ahead, hours the first time).

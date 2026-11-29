@@ -725,7 +725,7 @@
       "status": "menus",
       "checked": "2026-11-29",
       "runner": "kyty-demons-souls",
-      "note": "The owner started the fork by hand in the test sandbox and reached the language select (J confirms). Play from Marquee and gameplay are not checked yet.",
+      "note": "Play from Marquee: 60 fps on an RTX 5090, J confirms through setup into the opening movie; sound recorded (not listened to). Needs the English keyboard layout: the fork matches typed letters. Gameplay not reached by a check yet.",
       "upstream": "The fork names PPSA01341; one KytyPS5 Linux report on PPSA01342 with this fork is positive (AMD)."
     }
   ]

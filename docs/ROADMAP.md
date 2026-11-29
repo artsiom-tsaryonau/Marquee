@@ -37,9 +37,9 @@ for a while, not completed, and play checks do not judge sound by themselves.
   owner hearing it; offering the submixer patch upstream is not planned.
 - **Demon's Souls (PS5)** is in the library with the runner `kyty-demons-souls`
   ([console preparation](CONSOLE_PREPARATION.md#demons-souls-ps5-kytyps5-fork-2026-11-29)).
-  The owner's manual run reached the language select. Open: Play from Marquee,
-  gameplay, sound, saves, controller, speed on this NVIDIA card; then its package
-  and the source archive.
+  Play from Marquee reaches the opening movie with sound. Open: gameplay, saves,
+  controller, speed in play on this NVIDIA card, keys under non-English layouts;
+  then its package and the source archive.
 - **Xbox 360:** the only entry still stopping before gameplay is the Dreamcast
   Collection disc menu: it receives A and Start (logging build, 2026-11-29) and
   ignores them; upstream `1650ca7` behaves the same. Its games are separate
