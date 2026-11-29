@@ -151,9 +151,9 @@
     {
       "system": "ps2",
       "key": "SLUS_208.11",
-      "status": "boots",
-      "checked": "2026-11-28",
-      "note": "Intro video only."
+      "status": "gameplay",
+      "checked": "2026-11-29",
+      "note": "Quick race: accelerated and steered. No fix; the earlier check stopped at the intro. Decline the driver profile. Cross is K."
     },
     {
       "system": "ps1",
