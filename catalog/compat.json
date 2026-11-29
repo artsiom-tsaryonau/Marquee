@@ -172,9 +172,9 @@
     {
       "system": "ps1",
       "key": "SLES_040.95",
-      "status": "menus",
-      "checked": "2026-11-28",
-      "note": "Race loading screen."
+      "status": "gameplay",
+      "checked": "2026-11-29",
+      "note": "Practice session: pulled away to 38 mph. No fix; the earlier check stopped at the loading screen. J shifts up from neutral, the right stick (T) is the throttle."
     },
     {
       "system": "xbox360",
