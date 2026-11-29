@@ -228,9 +228,9 @@
     {
       "system": "3ds",
       "key": "Pokemon Moon (axekin.com)",
-      "status": "menus",
-      "checked": "2026-11-28",
-      "note": "Story dialogue."
+      "status": "gameplay",
+      "checked": "2026-11-29",
+      "note": "Walking in the bedroom. No fix; the earlier check stopped in the story dialogue. A is the A key, circle pad is the arrows."
     },
     {
       "system": "3ds",
