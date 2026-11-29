@@ -41,6 +41,11 @@
     background: radial-gradient(ellipse at 70% 15%, hsl(var(--h2) 50% 22%), transparent 65%),
       linear-gradient(145deg, hsl(var(--h) 40% 12%), var(--bg) 85%);
   }
+  :global(:root[data-theme='light']) .atmosphere {
+    background: radial-gradient(ellipse at 70% 15%, hsl(var(--h2) 50% 92%), transparent 65%),
+      linear-gradient(145deg, hsl(var(--h) 40% 96%), var(--bg) 85%);
+  }
+  :global(:root[data-theme='light']) .layer { opacity: .1; }
   .sharp .layer {
     filter: saturate(1.1);
   }

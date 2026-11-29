@@ -339,8 +339,17 @@ select[data-nav],
     box-shadow 0.15s var(--ease),
     background-color 0.15s var(--ease);
 }
-/* Component field padding must not squeeze text inside fixed-height selects. */
-:root select[data-nav] { padding-block: 0; }
+/* Scoped field `background` shorthands reset repeat/position while the more
+   specific light-theme arrow image survives. Keep the arrow's geometry and
+   text clearance together, above component field styles, in both themes. */
+:root select[data-nav],
+:root .ui-select {
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 16px 16px;
+  padding-block: 0;
+  padding-inline: 12px 34px;
+}
 :root[data-theme='light'] select[data-nav],
 :root[data-theme='light'] .ui-select {
   color-scheme: light;

@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { metadataCoverage } from '../metadataCoverage';
+  const coverage = $derived(metadataCoverage(app.games));
   import { app } from '../state.svelte';
   import type { KeyInfo } from '../api/contracts';
   import Icon from '../components/Icon.svelte';
@@ -76,6 +78,7 @@
   </section>
   <section class="glass-panel" hidden={category !== 'library'}>
     <h2>Disc library maintenance</h2>
+    {#if coverage.total}<div class="metadata-coverage"><h3>Artwork and detail coverage</h3><p>Known details across {coverage.total} library entries. Open a game's Metadata tab to review a provider match and choose which missing fields to add.</p><dl>{#each coverage.fields as field}<div><dt>{field.label}</dt><dd>{field.count} / {coverage.total}<span> · {coverage.total - field.count} missing</span></dd></div>{/each}</dl></div>{/if}
     <div class="item"><div><strong>Last import</strong><span>{app.lastScan ? `${app.lastScan.added} added · ${app.lastScan.skipped_unsupported} companion or unsupported files` : 'No scan results available in this session'}</span></div><button class="btn glass small" data-nav onclick={() => app.rescan()} disabled={app.scanning}>{app.scanning ? 'Scanning…' : 'Rescan folders'}</button></div>
     <div class="item"><div><strong>Emulator detection</strong><span>Refresh after installing or moving an emulator.</span></div><button class="btn glass small" data-nav onclick={() => app.refreshRunners()}>Refresh emulators</button></div>
     <div class="item"><div><strong>Images and game details</strong><span>Fill missing covers, screenshots, backgrounds and game details. Existing covers and facts are kept; downloaded images appear in each game’s Media tab.</span></div><button class="btn glass small" data-nav onclick={() => app.refreshArtwork()} disabled={app.fetchingArt || !app.games.length}>{app.fetchingArt ? 'Refreshing…' : 'Refresh images and details'}</button></div>
@@ -408,4 +411,12 @@
     padding: 6px 10px;
     border-radius: 8px;
   }
+
+.metadata-coverage { padding-block: 12px; }
+.metadata-coverage p { color: var(--text-soft); font-size: var(--font-small); line-height: 1.6; }
+.metadata-coverage dl { display: grid; grid-template-columns: repeat(auto-fit,minmax(160px,1fr)); gap: 12px; }
+.metadata-coverage dl div { padding: 12px; background: var(--field); border-radius: 8px; }
+.metadata-coverage dt { color: var(--text-soft); font-size: var(--font-small); }
+.metadata-coverage dd { margin: 6px 0 0; font-weight: 650; }
+.metadata-coverage dd span { font-weight: 400; font-size: var(--font-caption); color: var(--text-dim); }
 </style>

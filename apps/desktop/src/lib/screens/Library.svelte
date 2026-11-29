@@ -11,7 +11,7 @@
   import type { Platform } from '../types';
   import Cover from '../components/Cover.svelte';
   import Row from '../components/Row.svelte';
-  import { caseRatio, platformShelves } from '../coverLayout';
+  import { platformShelves } from '../coverLayout';
   import GhostCover from '../components/GhostCover.svelte';
   import Icon from '../components/Icon.svelte';
   import InstallMenu from '../components/InstallMenu.svelte';
@@ -259,7 +259,7 @@
   {#if showShelves}
     <div class="platform-shelves">{#each shelves as [platform, games] (platform)}<Row title={platformLabel[platform]} {platform} {games} initialCount={12} onViewAll={() => view.platform = platform} />{/each}</div>
   {:else}
-  <div class="grid" style="--slot-ratio:{view.platform ? caseRatio(view.platform) : 2 / 3}">
+  <div class="grid">
     {#each grouped.slice(0, view.visibleCount) as group (group.game.id)}
       {@const platformTags = [...new Set(group.entries.map((e) => e.platform))]}
       <div class="grid-cell" animate:flip={{ duration: dur }} in:scale={{ start: 0.92, duration: dur }}>
@@ -416,7 +416,7 @@
   }
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(var(--cover-w), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--cover-w)), var(--cover-w)));
     gap: 26px var(--card-gap);
     padding-top: 12px;
   }

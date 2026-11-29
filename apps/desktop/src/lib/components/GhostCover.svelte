@@ -26,9 +26,7 @@
     flex: none;
     width: var(--cover-w);
   }
-  .wrap.wide {
-    width: calc(var(--cover-w) * 2.1);
-  }
+
   .card {
     display: grid;
     place-items: center;

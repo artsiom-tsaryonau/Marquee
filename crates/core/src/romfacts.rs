@@ -188,6 +188,8 @@ pub(crate) fn tgdb_platform(system: &str) -> Option<u32> {
         "ps2" => 11,
         "ps3" => 12,
         "ps4" => 4919,
+        // https://thegamesdb.net/platform.php?id=4980
+        "ps5" => 4980,
         "psp" => 13,
         "vita" => 39,
         "xbox" => 14,
@@ -781,6 +783,7 @@ mod tests {
     fn recent_console_platforms_have_distinct_provider_identities() {
         for (system, expected) in [
             ("ps4", 4919),
+            ("ps5", 4980),
             ("vita", 39),
             ("psp", 13),
             ("xbox", 14),

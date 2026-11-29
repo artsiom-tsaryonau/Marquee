@@ -716,6 +716,44 @@ pub(crate) fn now_secs() -> u64 {
         .unwrap_or(0)
 }
 
+/// Use only conventional artwork beside an installed game, never arbitrary
+/// gameplay images. Cache a validated copy so both surfaces serve the same file.
+fn local_artwork(system: &str, launch: &Path) -> Option<(Vec<u8>, &'static str)> {
+    let root = launch.parent()?;
+    let candidates: &[(&str, &str)] = match system {
+        "renpy" => &[
+            ("cover.png", "local-cover"),
+            ("cover.jpg", "local-cover"),
+            ("game/gui/window_icon.png", "local-icon"),
+            ("game/gui/window_icon.webp", "local-icon"),
+        ],
+        "windows" => &[("cover.png", "local-cover"), ("cover.jpg", "local-cover")],
+        "ps5" => &[("sce_sys/icon0.png", "local-icon")],
+        _ => return None,
+    };
+    for (relative, source) in candidates {
+        let path = root.join(relative);
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if !meta.is_file() || meta.len() > http::COVER_MAX_BYTES {
+            continue;
+        }
+        let mut bytes = Vec::new();
+        if File::open(path)
+            .ok()?
+            .take(http::COVER_MAX_BYTES + 1)
+            .read_to_end(&mut bytes)
+            .is_ok()
+            && bytes.len() as u64 <= http::COVER_MAX_BYTES
+            && validate_image(&bytes).is_ok()
+        {
+            return Some((bytes, source));
+        }
+    }
+    None
+}
+
 fn lookup(task: &Task, cache: &Path, key: Option<&str>) -> Option<(Vec<u8>, &'static str)> {
     thumbnail(task.src, &task.name)
         .or_else(|| {
@@ -758,6 +796,21 @@ pub fn run(core: &Core, edition_id: Option<&str>, report: &mut ArtworkReport) {
     let now = now_secs();
 
     for e in wanted {
+        // Local assets need no provider key and must not be suppressed by a
+        // previous failed online search.
+        if let Some((bytes, source)) = snap
+            .media
+            .iter()
+            .find(|media| Some(&media.id) == e.media_id.as_ref() && media.available)
+            .and_then(|media| local_artwork(&e.system, &media.path))
+        {
+            match store_missing(core, &art_dir, e, &bytes, source) {
+                Ok(true) => report.fetched += 1,
+                Ok(false) => report.skipped += 1,
+                Err(_) => report.failed += 1,
+            }
+            continue;
+        }
         if edition_id.is_none()
             && misses
                 .get(&e.id)
@@ -880,6 +933,31 @@ pub fn run(core: &Core, edition_id: Option<&str>, report: &mut ArtworkReport) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_artwork_is_validated_platform_scoped_and_never_uses_gameplay() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        fs::create_dir_all(root.join("game/gui")).unwrap();
+        let icon = root.join("game/gui/window_icon.png");
+        let mut png = std::io::Cursor::new(vec![]);
+        image::DynamicImage::new_rgb8(32, 32)
+            .write_to(&mut png, image::ImageFormat::Png)
+            .unwrap();
+        fs::write(&icon, png.get_ref()).unwrap();
+        fs::write(root.join("cover.png"), b"invalid image").unwrap();
+        let launch = root.join("Game.sh");
+        let (bytes, source) = local_artwork("renpy", &launch).unwrap();
+        assert_eq!(source, "local-icon");
+        assert_eq!(bytes, *png.get_ref());
+        assert!(local_artwork("windows", &launch).is_none());
+        assert!(local_artwork("ps1", &launch).is_none());
+        fs::remove_file(&icon).unwrap();
+        fs::write(root.join("game/gui/main_menu.png"), png.get_ref()).unwrap();
+        assert!(local_artwork("renpy", &launch).is_none());
+        fs::write(root.join("cover.jpg"), png.get_ref()).unwrap();
+        assert_eq!(local_artwork("windows", &launch).unwrap().1, "local-cover");
+    }
 
     #[test]
     fn dat_maps_crc_to_game_name() {

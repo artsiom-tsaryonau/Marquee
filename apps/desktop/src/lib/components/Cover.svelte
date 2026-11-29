@@ -75,27 +75,23 @@
   .game-initials { font-size: 25px; font-weight: 750; letter-spacing: -.04em; color: #eaf1ff; }
   .missing-label { font-size: var(--font-caption); letter-spacing: .04em; text-transform: uppercase; color: #c4d0e4; }
   .wrap {
-    --art-h: calc(var(--cover-w) / var(--slot-ratio, .6666667));
+    --art-h: calc(var(--cover-w) * 1.5);
     flex: none;
     width: var(--cover-w);
   }
-  .wrap.wide {
-    --art-h: calc(var(--cover-w) * 1.25);
-    width: calc(var(--art-h) * clamp(0.55, var(--art-ratio), 2.2));
-  }
+
   .stage {
     height: var(--art-h);
     display: flex;
-    align-items: flex-end;
+    align-items: center;
     justify-content: center;
   }
-  .wrap.shelf { --art-h: calc(var(--cover-w) * 1.35); width: calc(var(--art-h) * clamp(0.55, var(--art-ratio), 2.2)); }
-  .shelf .card { width: 100%; height: 100%; aspect-ratio: auto; }
+
   .card {
     position: relative;
     display: block;
-    width: min(100%, calc(var(--art-h) * var(--art-ratio)));
-    aspect-ratio: var(--art-ratio);
+    width: 100%;
+    height: 100%;
     max-height: 100%;
     flex: none;
     border: 0;
@@ -116,7 +112,7 @@
     outline: 3px solid var(--text);
     outline-offset: 4px;
   }
-  .art { position: absolute; inset: 0; }
+  .art { position: absolute; width: min(100%, calc(var(--art-h) * var(--art-ratio))); aspect-ratio: var(--art-ratio); max-height: 100%; top: 50%; left: 50%; transform: translate(-50%, -50%); overflow: hidden; border-radius: var(--radius); }
   .cover-img { width: 100%; height: 100%; object-fit: contain; display: block; }
   .art.generated {
     background: linear-gradient(150deg, hsl(var(--accent-h) 12% 19%), hsl(var(--accent-h) 10% 10%));
@@ -223,6 +219,10 @@
     color: rgb(255 255 255 / 0.65);
   }
   .caption .m {
+    height: 1.5em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     color: var(--text-dim);
     font-size: 12px;
   }

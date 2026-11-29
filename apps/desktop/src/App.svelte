@@ -1,6 +1,7 @@
 <script lang="ts">
   import { fade, fly, scale } from 'svelte/transition';
   import { onMount } from 'svelte';
+  import SelectPopup from './lib/components/SelectPopup.svelte';
   import { emulatorName } from './lib/presentation';
   import { uiIsStale } from './lib/build';
   import { app, type Route } from './lib/state.svelte';
@@ -648,3 +649,5 @@
     }
   }
 </style>
+
+<SelectPopup />

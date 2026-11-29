@@ -2,6 +2,36 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { canPlay, gameStatus, portAction, portReviewNote, emulatorName } from '../src/lib/presentation';
 
+test('dropdown positioning fits both viewport edges and opens upward when needed', async () => {
+  const {popupPosition,nextOption}=await import('../src/lib/selectPopup');
+  const view={width:800,height:600};
+  const top=popupPosition({left:20,top:20,bottom:60,width:300},view,200);
+  assert.equal(top.top,66);assert.equal(top.width,300);assert.equal(top.height,200);
+  const bottom=popupPosition({left:700,top:530,bottom:570,width:200},view,200);
+  assert.equal(bottom.top,324);assert.equal(bottom.left+bottom.width,788);
+  const narrow=popupPosition({left:20,top:100,bottom:140,width:320},{width:240,height:400},100);
+  assert.equal(narrow.width,216);assert.equal(narrow.left,12);
+  assert.equal(nextOption([false,true,false],0,'ArrowDown'),2);
+  assert.equal(nextOption([false,true,false],0,'ArrowUp'),2);
+  assert.equal(nextOption([false,true,false],2,'ArrowDown'),0);
+  assert.equal(nextOption([true,false,true],0,'Home'),1);
+  assert.equal(nextOption([false,true,false],0,'End'),2);
+  assert.equal(nextOption([true,true],0,'ArrowDown'),-1);
+});
+
+test('metadata coverage excludes discoveries and treats blank or unknown facts as missing', async () => {
+  const {metadataCoverage}=await import('../src/lib/metadataCoverage');
+  const result=metadataCoverage([
+    {source:'rom',coverUrl:'/cover.png',year:2001,genre:'Action',players:1},
+    {source:'port',year:0,genre:' ',description:'A description',publisher:'Studio'},
+    {source:'catalogue',coverUrl:'/discovery.png',year:2005,genre:'Puzzle'},
+  ]);
+  assert.equal(result.total,2);
+  assert.deepEqual(Object.fromEntries(result.fields.map(f=>[f.label,f.count])),{
+    Covers:1,'Release year':1,Genre:1,Developer:0,Publisher:1,Players:1,Description:1,
+  });
+});
+
 const game = (overrides = {}) => ({ source: 'rom', platform: 'ps2', installed: true, ...overrides });
 
 test('files on disk do not imply a playable installation', () => {

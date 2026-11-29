@@ -190,6 +190,9 @@
      keep the sharp version for the poster. */
   .hero-art.blurred .hero-layer { filter: blur(36px) saturate(0.7) brightness(0.3); transform: scale(1.25); }
   .hero-art.blurred { -webkit-mask-image: linear-gradient(180deg, #000 20%, transparent 95%); mask-image: linear-gradient(180deg, #000 20%, transparent 95%); }
+  /* Light-theme text needs a light surface even when the cover is very dark. */
+  :global(:root[data-theme='light']) .hero-art { opacity: .12; }
+  :global(:root[data-theme='light']) .hero-art.blurred .hero-layer { filter: blur(36px) saturate(.6); }
   .hero-cover {
     width: 100%;
     height: 100%;

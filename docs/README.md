@@ -46,6 +46,7 @@ and console-recipe gates are open.
 | [Emulators](EMULATORS.md) | Managed tool catalogue, adapter matrix, source recipes, firmware and live evidence |
 | [Mesen acceptance](MESEN_ACCEPTANCE.md), [emulator expansion](EMULATOR_EXPANSION.md) | NES/SNES live evidence and scheduled lightweight-runner gaps |
 | [Typography and spacing](TYPOGRAPHY_SPACING_REVIEW.md) | Font inheritance, text scale, aligned margins, responsive layout and editor placement |
+| [Library and surface audit, 29 November](LIBRARY_AUDIT_2026-11-29.md) | Uniform game slots, shared dropdowns, current metadata/artwork coverage and remaining visual acceptance |
 | [Asset and UX review](ASSET_UX_REVIEW.md) | New-game inventory, live artwork/OST coverage, implemented UX fixes and remaining gaps |
 | [Soundtracks](SOUNDTRACKS.md), [YouTube OST](YOUTUBE_OST.md) | Game OST tab, local player, storage/media access and companion acquisition notes |
 | [Media library](MEDIA_LIBRARY.md) | Global Music destination, local game extras and remote-media roadmap |

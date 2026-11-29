@@ -25,6 +25,12 @@
   :global(:root[data-effects='full']) .logo {
     filter: drop-shadow(0 4px 24px hsl(var(--h) 90% 40% / 0.55)) drop-shadow(0 2px 2px rgb(0 0 0 / 0.5));
   }
+  :global(:root[data-theme='light']) .logo {
+    color: var(--text);
+    background: none;
+    -webkit-text-fill-color: currentColor;
+    filter: none;
+  }
   .sm {
     font-size: 15px;
   }
