@@ -504,12 +504,15 @@ export interface PackageExported { package:string; files:number; bytes:number; s
 export interface PackageImportReport { title:string; platform:string; files:number; bytes:number; creates:string[]; warnings:string[]; imported:boolean; }
 export type PackageAction = 'export'|'inspect'|'import';
 export interface PackageJobStatus { running:boolean; action:PackageAction|null; subject:string|null; error:{code:string;message:string}|null; result:PackageExported|PackageImportReport|null; }
+export interface GameProton { proton:string; prefix:string; shared_with:number; builds:string[]; }
 export interface WindowsStatus { watched:string[]; protons:string[]; }
 export interface DownloadReport { windows:{name:string;program:string}[]; renpy:string[]; unclear:string[]; }
 export interface LibraryApi {
   uiPreferences(): Promise<Record<string, unknown> | null>;
   setUiPreferences(preferences: Record<string, unknown>): Promise<void>;
   windowsStatus(): Promise<WindowsStatus>;
+  windowsGameProton(editionId: string): Promise<GameProton>;
+  windowsSetGameProton(editionId: string, proton: string): Promise<GameProton>;
   windowsWatch(folder: string, on: boolean): Promise<string[]>;
   windowsCheckDownloads(): Promise<DownloadReport>;
   windowsAdd(exe: string, name: string, proton: string): Promise<string>;

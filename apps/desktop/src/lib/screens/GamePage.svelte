@@ -1,6 +1,7 @@
 <script lang="ts">
   import { fly } from 'svelte/transition';
   import GamePackages from '../components/GamePackages.svelte';
+  import ProtonChoice from '../components/ProtonChoice.svelte';
   import { tick } from 'svelte';
   import { gameDetailTabs, nextGameDetailTab, type GameDetailTab } from '../gameDetails';
   import { libraryView } from '../libraryView.svelte';
@@ -245,6 +246,7 @@
           <dd>Unknown · no verified report</dd>
         {/if}
       </dl>
+      {#if g.platform === 'windows' && offline}{#key g.id}<ProtonChoice editionId={g.id} />{/key}{/if}
       {#if (g.discCount ?? 0) > 1 && offline}<p class="media-credit">{g.discCount} discs. When the game asks for another disc, press F8, choose that disc and press Enter, then continue in the game.</p>{/if}
       {#if g.platform === 'xbox360' && offline}<p class="media-credit">Click the game to focus it. Keyboard: Enter is Start; Z is Back; WASD moves; arrows look; J/K/U/I are A/B/X/Y; Q/E are triggers and 1/3 are bumpers; Shift+WASD is the D-pad. Alt+F4 closes Xenia. Existing custom mappings are kept.</p>{/if}
       {#if offline || g.lutris || port}<div class="side-actions">

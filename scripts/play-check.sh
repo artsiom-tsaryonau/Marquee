@@ -18,6 +18,8 @@
 # Emulator saves are snapshotted first and restored afterwards (where they are kept
 # is recorded in OUT/saves.json); --keep-saves leaves them. See scripts/play_check_saves.py.
 #
+# A hidden check leaves no playtime or session history in the library.
+#
 # Needs gamescope (with gamescopectl), and for --record GStreamer pipewiresrc and
 # openh264enc. Uses target/release/marquee unless MARQUEE_BIN is set. Games get a
 # private silent audio server; scripts/play_check_audio_guard.py kills the game if a
@@ -131,6 +133,8 @@ else
 fi
 marker=$(mktemp)
 export MARQUEE_DISPLAY_MODE=window
+# A check is not the owner playing; a watched run (--visible) is.
+[ "$visible" = 1 ] || export MARQUEE_NO_HISTORY=1
 export MARQUEE_LAUNCH_PREFIX="[\"gamescope\",\"--backend\",\"$backend\",\"-W\",\"$w\",\"-H\",\"$h\",\"-w\",\"$w\",\"-h\",\"$h\",\"--\",$silence]"
 "$bin" launch "$id" > "$out/marquee.log" 2>&1 &
 launcher=$!

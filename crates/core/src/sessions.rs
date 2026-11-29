@@ -55,7 +55,7 @@ pub fn launch(
     data_dir: Option<&Path>,
     lease: Arc<crate::instance::InstanceLock>,
 ) -> Result<Session> {
-    let (session, argv, runner_kind, isolate, system) = {
+    let (session, argv, runner_kind, isolate, system, game_file) = {
         let db = db.lock().unwrap_or_else(|e| e.into_inner());
         if db.running_session()?.is_some() || crate::port_sessions::has_running(&db.conn)? {
             return Err(AppError::new("LAUNCH_BUSY", "a game is already running"));
@@ -186,7 +186,14 @@ pub fn launch(
                 crate::emulators::seed_config(&def, Path::new(home));
             }
         }
-        (session, argv, runner.kind, isolate, system)
+        (
+            session,
+            argv,
+            runner.kind,
+            isolate,
+            system,
+            media.path.clone(),
+        )
     };
 
     sink.emit(crate::model::CoreEvent::SessionStarted {
@@ -237,6 +244,9 @@ pub fn launch(
             let session_id = session.id.clone();
             let edition_id = session.edition_id.clone();
             let runner_id = session.runner_id.clone();
+            let windows_game = (system == "windows" && runner_kind == RunnerKind::Emulator)
+                .then(|| data_dir.map(|d| (d.join("windows"), game_file.clone())))
+                .flatten();
             thread::spawn(move || {
                 wait_and_finish(
                     db,
@@ -249,6 +259,7 @@ pub fn launch(
                     identity,
                     lease,
                     log,
+                    windows_game,
                 );
             });
             Ok(session)
@@ -344,6 +355,7 @@ fn wait_and_finish(
     identity: Option<ProcessIdentity>,
     _lease: Arc<crate::instance::InstanceLock>,
     log: Option<std::path::PathBuf>,
+    windows_game: Option<(std::path::PathBuf, std::path::PathBuf)>,
 ) {
     let watched = watch_child(
         child,
@@ -366,13 +378,34 @@ fn wait_and_finish(
 
     {
         let guard = db.lock().unwrap_or_else(|e| e.into_inner());
+        // A Windows game that has never run and did not start gets another Proton.
+        let error = match windows_game {
+            Some((windows_dir, game_file))
+                if state == "failed" && duration < PROTON_RETRY_SECS && !unrecorded() =>
+            {
+                let never_ran = guard
+                    .edition_by_id(&_edition_id)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|edition| {
+                        edition.play_count == 0 && edition.playtime_seconds == 0
+                    });
+                match never_ran
+                    .then(|| crate::windows::try_another_proton(&windows_dir, &game_file))
+                {
+                    Some(Ok(Some(note))) => Some(format!("{note} ({})", error.unwrap_or_default())),
+                    _ => error,
+                }
+            }
+            _ => error,
+        };
         if let Err(err) = guard.complete_session(
             &session_id,
             duration,
             exit_code,
             state,
             error.as_deref(),
-            state == "ended",
+            state == "ended" && !unrecorded(),
         ) {
             eprintln!("could not finalize session {session_id}: {err}");
             return;
@@ -387,7 +420,21 @@ fn wait_and_finish(
                 }
             }
         }
+        if unrecorded() {
+            if let Err(err) = guard.delete_session(&session_id) {
+                eprintln!("could not remove unrecorded session {session_id}: {err}");
+            }
+        }
     }
+}
+
+/// A failure later than this is treated as a crash in play, not a failed start.
+const PROTON_RETRY_SECS: i64 = 60;
+
+/// `MARQUEE_NO_HISTORY` is for automated play checks: what they run must not
+/// show up as the owner's playtime, "last played" or session history.
+fn unrecorded() -> bool {
+    std::env::var_os("MARQUEE_NO_HISTORY").is_some_and(|v| !v.is_empty())
 }
 
 /// `MARQUEE_LAUNCH_PREFIX` (a JSON array of strings) runs the game inside another

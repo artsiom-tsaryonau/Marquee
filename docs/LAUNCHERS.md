@@ -46,8 +46,19 @@ failed start shows its last line and that path (2026-11-29).
 **In the app (2026-11-29):** Settings → Library locations → Windows and Ren'Py
 games watches download folders, checks them on demand, lists folders whose program
 is unclear and adds one program with a chosen Proton build. Not in the app yet:
-per-game Proton choice after adding, `winecfg`/installers, and getting a first
-Proton build on a PC that has none from Steam or Lutris.
+`winecfg` and installers.
+
+**Proton is automatic (2026-11-29):**
+- A PC with no Proton build gets the pinned GE-Proton11-7 (checksum verified,
+  about 540 MB) when the first game is added; that add waits for the download.
+  Checked with an empty home folder.
+- A Windows game that **has never run** and fails within 60 seconds moves to the
+  next untried build, in a Windows folder of its own; Play again tries it. Each
+  build is tried once. A game with any playtime is never changed, and a shared
+  folder is never opened with another Proton. Covered by tests, not yet seen
+  with a real failing game. A game that dies while exiting successfully after 10
+  seconds is not detected.
+- The game page's **Proton** section overrides the choice.
 
 **Boot checks:** `scripts/smoke-check.py` starts games hidden and silent and
 records whether each stays running and draws a window. It sends no input and does

@@ -49,6 +49,8 @@ export function commands(call: Call): Omit<LibraryApi, 'kind' | 'pickRoot' | 'su
     uiPreferences: () => call('ui_preferences'),
     setUiPreferences: (preferences) => call('set_ui_preferences', { preferences }),
     windowsStatus: () => call('windows_status'),
+    windowsGameProton: (editionId) => call('windows_game_proton', { edition_id: editionId }),
+    windowsSetGameProton: (editionId, proton) => call('windows_set_game_proton', { edition_id: editionId, proton }),
     windowsWatch: (folder, on) => call('windows_watch', { folder, on }),
     windowsCheckDownloads: () => call('windows_check_downloads'),
     windowsAdd: (exe, name, proton) => call('windows_add', { exe, name, proton }),

@@ -371,9 +371,11 @@ impl Core {
                 builds.sort();
                 builds.pop()
             })
-            .ok_or_else(|| {
-                invalid("no Proton build yet; add one Windows game with `marquee windows add`")
-            })?;
+            .unwrap_or_else(|| crate::windows::PINNED_PROTON.to_owned());
+        // Nothing to download when the build is already here.
+        if let Some(home) = &home {
+            self.adopt_proton(&proton, home)?;
+        }
         // One shared prefix for downloads: Unity and Godot keep saves in it, so
         // a newer version of a game finds the saves of the older one.
         let watched = self.read_watch()?.folders;
@@ -401,6 +403,7 @@ impl Core {
                 proton,
                 env: BTreeMap::new(),
                 post_exit: None,
+                tried: Vec::new(),
             },
         )?;
         Ok(())

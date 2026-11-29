@@ -254,6 +254,15 @@ impl Db {
         Ok(())
     }
 
+    /// Forget a finished session. A running one is never removed.
+    pub fn delete_session(&self, id: &str) -> Result<()> {
+        self.conn.execute(
+            "DELETE FROM sessions WHERE id = ?1 AND state != 'running'",
+            [id],
+        )?;
+        Ok(())
+    }
+
     pub fn get_setting(&self, key: &str) -> Result<Option<String>> {
         Ok(self
             .conn

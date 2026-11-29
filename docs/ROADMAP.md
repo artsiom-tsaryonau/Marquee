@@ -65,8 +65,8 @@ copies, without Lutris ([Windows runner](LAUNCHERS.md#windows-games-without-lutr
 On 2026-11-29 all 8 Windows games checked and the first 5 Ren'Py games booted and
 drew a window ([boot checks](LAUNCHERS.md); EA App, Epic and Purple were left out
 because they sign in to accounts). Next: boot-check the other Ren'Py games, play
-past the menus, then per-game Proton choice, `winecfg`/installers in the app and
-a pinned Proton download for a PC without one. This work is the base for C1 in the
+past the menus, then `winecfg` and installers in the app. Proton selection is
+automatic ([Windows runner](LAUNCHERS.md)). This work is the base for C1 in the
 feature plan. Windows and Ren'Py games are not packaged (owner, 2026-11-28).
 
 ### 3. Stores, later

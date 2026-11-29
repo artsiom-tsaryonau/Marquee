@@ -113,6 +113,10 @@ fn run(core: &Arc<Core>, cmd: &str, args: Value) -> Result<Value> {
             out(core.set_ui_preferences(args.get("preferences").unwrap_or(&Value::Null))?)
         }
         "windows_status" => out(core.windows_status()?),
+        "windows_game_proton" => out(core.windows_game_proton(&text(&args, "edition_id")?)?),
+        "windows_set_game_proton" => {
+            out(core.set_windows_game_proton(&text(&args, "edition_id")?, &text(&args, "proton")?)?)
+        }
         "windows_watch" => {
             out(core.watch_downloads(&PathBuf::from(text(&args, "folder")?), flag(&args, "on")?)?)
         }
