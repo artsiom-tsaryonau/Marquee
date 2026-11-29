@@ -4,7 +4,7 @@
 #
 #   catalog/source-builds/shadps4/build.sh [Marquee data folder]
 set -eu
-commit=62434bde858c385dcae1d00661f02395509b4039
+commit=06bff4f21d8894a58db7b0205a1eb8f10e95835f
 recipe=$(cd "$(dirname "$0")" && pwd)
 data=${1:-${XDG_DATA_HOME:-$HOME/.local/share}/marquee}
 work=${MARQUEE_BUILD_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/marquee-builds/shadps4}

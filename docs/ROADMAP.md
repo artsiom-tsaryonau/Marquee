@@ -29,13 +29,12 @@ Make the games on working emulators play properly from Library Play. A play
 check goes past the menus with input; `gameplay` in the registry means controlled
 for a while, not completed, and play checks do not judge sound by themselves.
 
-- **Silent:** The Last Guardian reaches gameplay without sound on released
-  shadPS4. The [audio-patched build](../catalog/source-builds/shadps4/README.md)
-  (`shadps4-ngs2`) produces sound but has not passed the wake-up prompt through
-  Marquee, so the owner's library uses the released one for this game.
 - **Multi-disc PS1** games are one entry; F8 changes discs, and there is no
   automatic change ([PS1](PS1.md#multi-disc-games)). Open: a game's own disc
   prompt reached; other disc systems.
+- **The Last Guardian** plays with sound through the
+  [audio-patched build](../catalog/source-builds/shadps4/README.md). Open: the
+  owner hearing it; offering the submixer patch upstream is not planned.
 - **Xbox 360:** the only entry still stopping before gameplay is the Dreamcast
   Collection disc menu: it receives A and Start (logging build, 2026-11-29) and
   ignores them; upstream `1650ca7` behaves the same. Its games are separate
@@ -87,6 +86,16 @@ Steam first, then Epic, then GOG ([store milestones](#store-milestones-retained)
   a patch making the game's own busy-waiting job threads sleep (one tester on
   a 6-core CPU, another version and unmerged changes: about 1.1 to 2.4 fps).
   Trying any of it needs the owner's go-ahead to run AnyPS5.
+- **PS5, KytyPS5 route (owner asked, 2026-11-29).** The owner's Demon's Souls is
+  unpacked to `~/Games/Marquee/library/ps5/` (223,257 files, 87,221,552,511
+  bytes, matching the archive listing). The Demon's Souls fork
+  `chenxiao07/KytyPS5` v20261121 (Linux asset SHA-256 verified; tuned and named
+  for PPSA01341, the owner's copy is PPSA01342; start it through `run_ds.sh`) is
+  in `~/.cache/marquee-ds/` with a no-network, read-only-game sandbox
+  (`sandbox.sh`, checked without running the emulator). **It has not been run:**
+  Claude Code's auto-mode permission check refused the launch. It needs the
+  owner's permission. One Linux report (AMD, this fork) is positive; reports on
+  other builds crash.
 - **Streaming and phone play** (HL1, HL2, ST5, ST6). What works today is in
   [headless streaming](HEADLESS_STREAMING.md) and [streaming](STREAMING.md);
   controller acceptance also waits for hardware.

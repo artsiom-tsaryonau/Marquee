@@ -23,9 +23,9 @@
       "system": "ps4",
       "key": "CUSA03745",
       "status": "gameplay",
-      "checked": "2026-11-28",
-      "note": "Released shadPS4 0.21.0, silent: mash the wake-up prompt, then if a scene stays still press Enter, Yes (Skip); walked with Trico. The audio-patched build (runner shadps4-ngs2) plays sound in the opening but did not pass the wake-up prompt in its one run through Marquee.",
-      "runner": "shadps4",
+      "checked": "2026-11-29",
+      "note": "Sound and play on the audio-patched build (runner shadps4-ngs2, upstream 06bff4f), which Play now picks: past the wake-up prompt, Enter then Yes (Skip) on the still scene, walking in the first cave. Sound recorded in 400 of 452 s (measured, not listened to). Released shadPS4 stays silent.",
+      "runner": "shadps4-ngs2",
       "upstream": "shadPS4's Linux report: in-game. Its reports require the console's own firmware libraries."
     },
     {
