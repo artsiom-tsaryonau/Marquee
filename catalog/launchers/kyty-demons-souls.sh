@@ -114,6 +114,33 @@ program=()
 patched=${config%/kyty-demons-souls/xdg-config}/builds/kyty-demons-souls/kyty_emulator
 if [ -x "$patched" ]; then program=(--ro-bind "$patched" /app/kyty_emulator); fi
 
+# Extra emulator switches the owner chose: KYTY_NAME=value lines in options.env.
+options=()
+if [ -f "$state/options.env" ]; then
+    while IFS= read -r line || [ -n "$line" ]; do
+        [[ $line =~ ^(KYTY_[A-Z0-9_]+)=([^[:space:]]*)$ ]] || continue
+        options+=(--setenv "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}")
+    done < "$state/options.env"
+fi
+# While the file record-frames exists, save every frame's time, for finding
+# stutter: flips/*.txt, the last 3000 frames about every 12 s (as run_ds.sh does).
+if [ -e "$state/record-frames" ]; then
+    mkdir -p "$state/flips"
+    rm -f "$state/flips/"*.txt
+    printf 'id 0\n' > "$state/live-commands.txt"
+    (
+        sleep 6; n=0
+        while :; do
+            n=$((n + 1))
+            printf 'id %d\nflips 3000 flips/%05d.txt\n' "$n" "$n" > "$state/live-commands.tmp" \
+                && mv "$state/live-commands.tmp" "$state/live-commands.txt"
+            sleep 12
+        done
+    ) &
+    pids+=($!)
+    options+=(--setenv KYTY_LIVE_FILE /state/live-commands.txt)
+fi
+
 # KYTY_RENDER_CPUS and the arguments are the package's own run_ds.sh defaults.
 # Without udev in the sandbox SDL finds controllers by looking at /dev/input.
 bwrap --unshare-all --die-with-parent --new-session \
@@ -126,11 +153,40 @@ bwrap --unshare-all --die-with-parent --new-session \
     --clearenv --setenv HOME /state/home --setenv PATH /usr/bin \
     --setenv XDG_RUNTIME_DIR /tmp --setenv SDL_VIDEODRIVER x11 \
     --setenv SDL_JOYSTICK_DISABLE_UDEV 1 --setenv KYTY_RENDER_CPUS "1,2,3,4,5,6,7" \
-    "${display[@]}" "${sound[@]}" \
+    "${display[@]}" "${sound[@]}" "${options[@]}" \
     --chdir /state /app/kyty_emulator --game /game "${screen[@]}" \
     --screen-width 1920 --screen-height 1080 --console-language 1 \
     --shader-validation false --shader-log-direction Silent --printf-direction Silent \
     --vblank-frequency 60 --present-mode Mailbox &
 child=$!
 pids+=($child)
+
+# The emulator raises its render thread above the game's own threads, which
+# Linux refuses without a raised nice limit, so it fails without a word. Lowering
+# the game's job threads needs no permission and has the same relative effect.
+descendants() {
+    local kid
+    for kid in $(cat /proc/"$1"/task/*/children 2>/dev/null); do
+        echo "$kid"
+        descendants "$kid"
+    done
+}
+(
+    while sleep "${MARQUEE_PRIORITY_INTERVAL:-10}"; do
+        for pid in $(descendants "$child"); do
+            for thread in /proc/"$pid"/task/*; do
+                case $(cat "$thread/comm" 2>/dev/null) in
+                    "BPE JobWorker"*)
+                        # Field 19 of stat, counted after the name in brackets.
+                        stat=$(cat "$thread/stat" 2>/dev/null) || continue
+                        read -r -a field <<< "${stat##*) }"
+                        [ "${field[16]:-5}" -ge 5 ] \
+                            || renice -n 5 -p "${thread##*/}" > /dev/null 2>&1 || true
+                        ;;
+                esac
+            done
+        done
+    done
+) &
+pids+=($!)
 wait "$child"

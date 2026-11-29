@@ -39,7 +39,9 @@ for a while, not completed, and play checks do not judge sound by themselves.
   ([console preparation](CONSOLE_PREPARATION.md#demons-souls-ps5-kytyps5-fork-2026-11-29)).
   The owner is playing it through Marquee (2026-11-29): saves written, about
   60 fps by the window title. Open: a recorded gameplay result, controller,
-  the keyboard-layout patch (built, untested), its package and source archive.
+  the keyboard-layout patch (built, untested), stutter
+  ([performance](CONSOLE_PREPARATION.md#performance-measured-2026-11-29-rtx-5090-9950x3d-unpatched-fork):
+  precompile and parallel mode untried), its package and source archive.
 - **Xbox 360:** the only entry still stopping before gameplay is the Dreamcast
   Collection disc menu: it receives A and Start (logging build, 2026-11-29) and
   ignores them; upstream `1650ca7` behaves the same. Its games are separate
@@ -91,7 +93,11 @@ Steam first, then Epic, then GOG ([store milestones](#store-milestones-retained)
   a patch making the game's own busy-waiting job threads sleep (one tester on
   a 6-core CPU, another version and unmerged changes: about 1.1 to 2.4 fps).
   Trying any of it needs the owner's go-ahead to run AnyPS5.
-- **PS5, KytyPS5 route.** No longer parked: see Demon's Souls below.
+- **PS5 in general.** Only Demon's Souls has a runner. KytyPS5's own list on
+  2026-11-29: 550 reports of 528 titles, about 62% "in game" on Windows (488) and
+  on Linux (59); testers' reports, mostly not saying how well it plays. The
+  Demon's Souls fork is tuned for that game alone. Another game needs the
+  official build, a decrypted dump and its own test; no generic PS5 runner yet.
 - **Streaming and phone play** (HL1, HL2, ST5, ST6). What works today is in
   [headless streaming](HEADLESS_STREAMING.md) and [streaming](STREAMING.md);
   controller acceptance also waits for hardware.

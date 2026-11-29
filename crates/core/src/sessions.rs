@@ -201,9 +201,10 @@ pub fn launch(
     });
 
     // Windows and Ren'Py games have no window of their own to report a failed
-    // start in, so keep what the last launch printed.
+    // start in, so keep what the last launch printed. The experimental PS5
+    // runner's output is the only record of why it stuttered or stopped.
     let log = data_dir
-        .filter(|_| matches!(system.as_str(), "windows" | "renpy"))
+        .filter(|_| matches!(system.as_str(), "windows" | "renpy" | "ps5"))
         .map(|data| data.join("logs/launch").join(format!("{edition_id}.log")));
     let child = spawn(
         &argv,

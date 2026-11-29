@@ -412,3 +412,26 @@ passed. The next live gate is gameplay, followed by native save and relaunch.
   compile (`kyty_shader_precompile` can do them ahead, hours the first time).
   DLSS needs a bridge built on this PC (`get-dlss-linux.sh`), not done.
 
+### Performance (measured 2026-11-29, RTX 5090, 9950X3D, unpatched fork)
+
+- Steady scenes sit at the 60 fps cap (median 61, graphics card about 50% busy,
+  about 40 C). Stutter is short dips, about 1 second in 8 below 45 fps. In one
+  minute's slow seconds there was almost no shader cache growth, disk reading or
+  page faulting; in some the graphics card was nearly idle, so it was waiting on
+  the processor side. A 10 s stretch with no frames was also seen (cause unknown;
+  it may have been a pause).
+- **Render priority never worked here:** the fork raises its render thread with
+  `setpriority(-10)` against its own 35-50 ms area-loading frames, which Linux
+  refuses at `RLIMIT_NICE` 0. The launcher now lowers the game's `BPE JobWorker`
+  threads to nice 5 instead. Done by hand mid-session: 2 slow seconds of 60,
+  against 7 and 6 of about 50 before. One short run, scene not controlled: not
+  proof.
+- **Not yet tried:** the full shader precompile (upstream: shader stutter is
+  "essentially gone" afterwards; under an hour on 22 threads, about 2 GB; tied to
+  the program, driver and card, so install the patched build first; the sandbox
+  cannot run `precompile-linux.sh` yet); `KYTY_SPECULATE=4` (parallel command
+  translation, the fork's experimental option); `KYTY_UFFD_WP=1`.
+- **Tools:** `<state>/options.env` takes `KYTY_NAME=value` lines. While
+  `<state>/record-frames` exists, frame times go to `<state>/flips/` (on for the
+  owner from 2026-11-29). PS5 launch output is kept in `<data>/logs/launch/`.
+
