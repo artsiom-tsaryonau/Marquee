@@ -805,7 +805,7 @@
       "status": "menus",
       "checked": "2026-11-29",
       "runner": "kytyps5",
-      "note": "Official KytyPS5 2026-11-26-61db2f8: first-run setup draws and takes input (analytics declined), then loading hangs, 4 of 4 hidden checks. Each hang has a kernel 'NVRM: Xid 109, CTX SWITCH TIMEOUT' for the game: the graphics card stops on submitted work and its completion signal never arrives; the emulator waits forever. The spinning audio thread is a symptom. Not played.",
+      "note": "Official KytyPS5 2026-11-26-61db2f8: first-run setup draws and takes input (analytics declined), then loading hangs in every hidden check. The graphics card stops on submitted work (kernel NVRM Xid 109, CTX SWITCH TIMEOUT). With each task submitted alone, the hung one is compute shader 0x8556beb2a0abb67a (576 groups of 64 threads); with it skipped, 0xc9216bf2a1a89c28 of the same shape hangs. No Vulkan validation errors. Not fixed by marking buffer memory coherent, nor by reading unbacked pages as all ones. Not played.",
       "upstream": "KytyPS5 issue 292 (2026-08-24, Windows, older build): does not boot; a comment says modern Capcom titles are affected."
     }
   ]

@@ -429,10 +429,22 @@ passed. The next live gate is gameplay, followed by native save and relaunch.
   TIMEOUT` for each hung run: the card itself stopped, so the semaphore is never
   signalled. The game's audio thread then spins in its own code. The last log
   line before each hang is the first use of buffer-device-address shader memory
-  access. **Hypothesis, untested:** a translated shader loops on memory it reads
-  as zero. Next: a `--vulkan-validation` run, then find which submission hangs.
-  The debug build: `cmake ... -DKYTY_BUILD_LAUNCHER=OFF` with
-  `-gline-tables-only`, in the fork's build image plus `libXtst-devel`.
+  access.
+- **PRAGMATA, narrowed** ([debug patch](../catalog/source-builds/kytyps5-debug/README.md)):
+  Vulkan validation reports no error; exactly one submission never finishes.
+  Submitting each task alone names compute shader `0x8556beb2a0abb67a` (576
+  groups of 64 threads), confirmed with an empty cache. Skipping it moves the hang
+  to `0xc9216bf2a1a89c28`, the same shape; loading does not get further. Both pass
+  `spirv-val`. Each is one large outer loop (over 700 blocks) holding 18 atomic
+  compare-and-swaps and atomic counters, which looks like a shared work queue
+  (inference). The PS5 runs them as 64-lane waves; this card has 32 lanes, and
+  the emulator emulates them. **Ruled out as the sole cause:** missing
+  `Coherent`/`Volatile` on buffer access (forced; 48 volatile loads in the
+  rebuilt shader) and zeros from unbacked pages (forced to all ones). **Next:**
+  (1) a loop guard in the translator that leaves a loop after a large count and
+  records which loop and its exit values; (2) check the 64-lane emulation in
+  these loops against the guest code; (3) check the queue's starting counters,
+  written by earlier tasks.
 - **Check a dump before unpacking.** An owner's TEKKEN 8 zip (326 GB unpacked)
   had program files and data indexes behind long runs of zeros, with matching
   zip checksums on the files read in full, so it was made that way. Reading the

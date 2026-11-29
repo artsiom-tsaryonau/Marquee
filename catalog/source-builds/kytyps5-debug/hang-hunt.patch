@@ -1,0 +1,314 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 40a05c17..f370d09c 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1060,7 +1060,7 @@ endif()
+ 
+ if(LINUX)
+     target_link_options(kyty_emulator PRIVATE
+-        $<$<CONFIG:Release>:-Wl,--strip-all>
++        $<$<CONFIG:Release>:-Wl,--build-id>
+     )
+ endif()
+ 
+@@ -1081,8 +1081,8 @@ if(KYTY_BUILD_LAUNCHER)
+ 	add_subdirectory("${KYTY_SOURCE_DIR}/launcher" "${CMAKE_CURRENT_BINARY_DIR}/launcher")
+ 
+ 	if(LINUX)
+-		target_link_options(launcher PRIVATE $<$<CONFIG:Release>:-Wl,--strip-all>)
+-		target_link_options(kyty_updater PRIVATE $<$<CONFIG:Release>:-Wl,--strip-all>)
++		target_link_options(launcher PRIVATE $<$<CONFIG:Release>:-Wl,--build-id>)
++		target_link_options(kyty_updater PRIVATE $<$<CONFIG:Release>:-Wl,--build-id>)
+ 	endif()
+ endif()
+ if(KYTY_CLANG_CL)
+diff --git a/src/graphics/host_gpu/renderer/cache/faultManager.cpp b/src/graphics/host_gpu/renderer/cache/faultManager.cpp
+index bd6fe85b..e87124da 100644
+--- a/src/graphics/host_gpu/renderer/cache/faultManager.cpp
++++ b/src/graphics/host_gpu/renderer/cache/faultManager.cpp
+@@ -1,3 +1,4 @@
++#include "graphics/host_gpu/renderer/hangNotes.h"
+ #include "graphics/host_gpu/renderer/cache/faultManager.h"
+ 
+ #include "common/assert.h"
+@@ -113,6 +114,7 @@ void FaultManager::ProcessFaultBuffer() {
+ 	const auto num_threads    = BufferCache::CACHING_NUMPAGES / 128; // Four words per invocation.
+ 	const auto num_workgroups = (num_threads + 63) / 64;
+ 	command.dispatch(static_cast<uint32_t>(num_workgroups), 1, 1);
++	HangNotes::Add(m_scheduler.CurrentTick(), "emulator fault-buffer dispatch");
+ 	dependency.pBufferMemoryBarriers = &post_barrier;
+ 	command.pipelineBarrier2(dependency);
+ 
+diff --git a/src/graphics/host_gpu/renderer/hangNotes.h b/src/graphics/host_gpu/renderer/hangNotes.h
+new file mode 100644
+index 00000000..cfad4922
+--- /dev/null
++++ b/src/graphics/host_gpu/renderer/hangNotes.h
+@@ -0,0 +1,33 @@
++#pragma once
++// Debugging only: what each submission (tick) holds, printed when one hangs.
++#include <cstdint>
++#include <cstdio>
++#include <deque>
++#include <map>
++#include <mutex>
++#include <string>
++
++namespace Libs::Graphics::HangNotes {
++inline std::mutex                              mutex;
++inline std::map<uint64_t, std::deque<std::string>> ticks;
++inline std::map<uint64_t, uint32_t>            counts;
++inline void Add(uint64_t tick, std::string note) {
++	std::lock_guard lock(mutex);
++	auto& list = ticks[tick];
++	list.push_back(std::to_string(counts[tick]++) + " " + std::move(note));
++	if (list.size() > 400) list.pop_front();
++	while (ticks.size() > 20000) {
++		counts.erase(ticks.begin()->first);
++		ticks.erase(ticks.begin());
++	}
++}
++inline void Dump(uint64_t tick) {
++	std::lock_guard lock(mutex);
++	const auto      found = ticks.find(tick);
++	std::printf("HANG-NOTES tick %llu: %u entries\n", static_cast<unsigned long long>(tick),
++	            found == ticks.end() ? 0u : counts[tick]);
++	if (found != ticks.end())
++		for (const auto& line: found->second) std::printf("HANG-NOTE %s\n", line.c_str());
++	std::fflush(stdout);
++}
++} // namespace Libs::Graphics::HangNotes
+diff --git a/src/graphics/host_gpu/renderer/masterSemaphore.cpp b/src/graphics/host_gpu/renderer/masterSemaphore.cpp
+index fc7e8783..abf20396 100644
+--- a/src/graphics/host_gpu/renderer/masterSemaphore.cpp
++++ b/src/graphics/host_gpu/renderer/masterSemaphore.cpp
+@@ -1,6 +1,9 @@
++#include "graphics/host_gpu/renderer/hangNotes.h"
+ #include "graphics/host_gpu/renderer/masterSemaphore.h"
+ 
+ #include "common/assert.h"
++
++#include <cstdio>
+ #include "common/debugCounters.h"
+ #include "graphics/host_gpu/graphicContext.h"
+ 
+@@ -50,7 +53,19 @@ void MasterSemaphore::Wait(uint64_t tick) {
+ 
+ 	Common::DebugCounters::ScopedTimer timer(Common::DebugCounters::Counter::GpuWaits,
+ 	                                         Common::DebugCounters::Counter::GpuWaitNs);
+-	const auto result = m_graphics.device.waitSemaphores(&wait_info, UINT64_MAX);
++	// Debugging: say so when the card has not finished the work after 8 s.
++	auto result = m_graphics.device.waitSemaphores(&wait_info, 8'000'000'000ull);
++	if (result == vk::Result::eTimeout) {
++		uint64_t   done = 0;
++		const auto got  = m_graphics.device.getSemaphoreCounterValue(m_semaphore, &done);
++		std::printf("HANG-WAIT tick %llu not signalled after 8 s; completed %llu (query result %d)\n",
++		            static_cast<unsigned long long>(tick), static_cast<unsigned long long>(done),
++		            static_cast<int>(got));
++		HangNotes::Dump(done + 1);
++		result = m_graphics.device.waitSemaphores(&wait_info, UINT64_MAX);
++		std::printf("HANG-WAIT wait ended with result %d\n", static_cast<int>(result));
++		std::fflush(stdout);
++	}
+ 	EXIT_NOT_IMPLEMENTED(result != vk::Result::eSuccess);
+ 	Refresh();
+ }
+diff --git a/src/graphics/host_gpu/renderer/renderCompute.cpp b/src/graphics/host_gpu/renderer/renderCompute.cpp
+index e3aa8112..5bbc7a73 100644
+--- a/src/graphics/host_gpu/renderer/renderCompute.cpp
++++ b/src/graphics/host_gpu/renderer/renderCompute.cpp
+@@ -1,3 +1,4 @@
++#include "graphics/host_gpu/renderer/hangNotes.h"
+ #include "common/assert.h"
+ #include "common/common.h"
+ #include "common/debugCounters.h"
+@@ -461,6 +462,18 @@ void RenderExecutor::DispatchDirect(CommandBuffer& buffer, uint32_t thread_group
+ 		}
+ 	}
+ 
++	// Debugging: KYTY_SKIP_CS=<hex shader hash> leaves that compute shader out.
++	if (const char* skip = std::getenv("KYTY_SKIP_CS"); skip != nullptr && input_info.stage.module != nullptr &&
++	    input_info.stage.module->info.shader_hash == std::strtoull(skip, nullptr, 16)) {
++		static std::atomic<uint32_t> skipped {0};
++		if (skipped.fetch_add(1) < 5) {
++			std::printf("SKIPPED cs=0x%016llx\n",
++			            static_cast<unsigned long long>(input_info.stage.module->info.shader_hash));
++			std::fflush(stdout);
++		}
++		ResetBindings();
++		return;
++	}
+ 	vk_buffer.bindPipeline(vk::PipelineBindPoint::eCompute, pipeline.pipeline);
+ 	constexpr uint32_t DISPATCH_INITIATOR_ORDERED_APPEND_ENABLE = 1u << 3u;
+ 	const uint64_t     group_threads = uint64_t {std::max(input_info.threads_num[0], 1u)} *
+@@ -483,11 +496,21 @@ void RenderExecutor::DispatchDirect(CommandBuffer& buffer, uint32_t thread_group
+ 	} else {
+ 		vk_buffer.dispatch(thread_group_x, thread_group_y, thread_group_z);
+ 	}
++	HangNotes::Add(m_context.GetCommandScheduler().CurrentTick(),
++	               fmt::format("dispatch cs=0x{:016x} groups={}x{}x{} threads={}x{}x{} mode=0x{:x} gds={}",
++	                           input_info.stage.module != nullptr ? input_info.stage.module->info.shader_hash : 0,
++	                           thread_group_x, thread_group_y, thread_group_z, input_info.threads_num[0],
++	                           input_info.threads_num[1], input_info.threads_num[2], mode,
++	                           program.info.uses_gds ? 1 : 0));
+ 	Common::DebugCounters::Add(Common::DebugCounters::Counter::Dispatches);
+ 
+ 	// The removed host fence also ordered read-only dispatches before later writers.
+ 	ShaderAccessBarrier(vk_buffer, vk::PipelineStageFlagBits::eComputeShader);
+ 	ResetBindings();
++	// Debugging: KYTY_HANG_SPLIT=1 submits every task on its own, so a hung tick names one.
++	if (std::getenv("KYTY_HANG_SPLIT") != nullptr) {
++		m_context.GetCommandScheduler().Flush();
++	}
+ }
+ 
+ void RenderExecutor::DispatchIndirect(CommandBuffer& buffer, uint64_t args_addr, uint32_t mode,
+@@ -541,9 +564,20 @@ void RenderExecutor::DispatchIndirect(CommandBuffer& buffer, uint64_t args_addr,
+ 	}
+ 	vk_buffer.bindPipeline(vk::PipelineBindPoint::eCompute, pipeline.pipeline);
+ 	vk_buffer.dispatchIndirect(args_buffer->Handle(), args_offset);
++	{
++		HangNotes::Add(m_context.GetCommandScheduler().CurrentTick(),
++		               fmt::format("dispatchIndirect cs=0x{:016x} args=0x{:x} threads={}x{}x{}",
++		                           input_info.stage.module != nullptr ? input_info.stage.module->info.shader_hash : 0,
++		                           args_addr, input_info.threads_num[0], input_info.threads_num[1],
++		                           input_info.threads_num[2]));
++	}
+ 	Common::DebugCounters::Add(Common::DebugCounters::Counter::Dispatches);
+ 	ShaderAccessBarrier(vk_buffer, vk::PipelineStageFlagBits::eComputeShader);
+ 	ResetBindings();
++	// Debugging: KYTY_HANG_SPLIT=1 submits every task on its own, so a hung tick names one.
++	if (std::getenv("KYTY_HANG_SPLIT") != nullptr) {
++		m_context.GetCommandScheduler().Flush();
++	}
+ }
+ 
+ } // namespace Libs::Graphics
+diff --git a/src/graphics/host_gpu/renderer/renderDraw.cpp b/src/graphics/host_gpu/renderer/renderDraw.cpp
+index f9528212..696641d8 100644
+--- a/src/graphics/host_gpu/renderer/renderDraw.cpp
++++ b/src/graphics/host_gpu/renderer/renderDraw.cpp
+@@ -1,3 +1,4 @@
++#include "graphics/host_gpu/renderer/hangNotes.h"
+ #include "graphics/host_gpu/renderer/renderDraw.h"
+ 
+ #include "common/assert.h"
+@@ -1207,6 +1208,17 @@ void RenderExecutor::ExecutePreparedDraw(CommandBuffer& buffer, const DrawCallIn
+ 	}
+ 	buffer.BeginRendering(rendering);
+ 	vk_buffer.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline.pipeline);
++	{
++		const auto hash_of = [](const auto& runtime) -> uint64_t {
++			return runtime.module != nullptr ? runtime.module->info.shader_hash : 0;
++		};
++		HangNotes::Add(m_context.GetCommandScheduler().CurrentTick(),
++		               fmt::format("draw vs=0x{:016x} ps=0x{:016x} indices={} instances={} indirect={} mesh={}",
++		                           vertex_stages.empty() ? 0 : hash_of(vertex_stages[0].stage),
++		                           state.ps_active ? hash_of(state.ps_input_info.stage) : 0,
++		                           draw.index_count, draw.instance_count, args_buffer.first != nullptr ? 1 : 0,
++		                           mesh_active || mesh_task ? 1 : 0));
++	}
+ 	auto&         occlusion_queries = m_context.GetOcclusionQueries();
+ 	const int32_t occlusion_query   = occlusion_queries.Begin(vk_buffer);
+ 	if (mesh_task) {
+@@ -1230,6 +1242,11 @@ void RenderExecutor::ExecutePreparedDraw(CommandBuffer& buffer, const DrawCallIn
+ 		buffer.EndRendering();
+ 		ShaderWriteBarrier(vk_buffer, shader_write_stages);
+ 	}
++	// Debugging: KYTY_HANG_SPLIT=1 submits every task on its own, so a hung tick names one.
++	if (std::getenv("KYTY_HANG_SPLIT") != nullptr) {
++		buffer.EndRendering();
++		m_context.GetCommandScheduler().Flush();
++	}
+ }
+ 
+ // Vulkan offsets for a prepared draw, or nullopt when its indirect records need the CPU:
+diff --git a/src/graphics/presentation/window/vulkanWindow.cpp b/src/graphics/presentation/window/vulkanWindow.cpp
+index c3190ec1..55a2c19b 100644
+--- a/src/graphics/presentation/window/vulkanWindow.cpp
++++ b/src/graphics/presentation/window/vulkanWindow.cpp
+@@ -22,6 +22,9 @@
+ #include "libs/controller.h"
+ #include "loader/systemContent.h"
+ 
++#include <cstdlib>
++#include <map>
++#include <mutex>
+ #include <SDL3/SDL.h>
+ #include <SDL3/SDL_vulkan.h>
+ #include <algorithm>
+@@ -826,6 +829,23 @@ static VKAPI_ATTR vk::Bool32 VKAPI_CALL VulkanDebugMessengerCallback(
+ 		default: severity_str = "?";
+ 	}
+ 
++	// Debugging: KYTY_VALIDATION_KEEP_GOING=1 prints each distinct message once and goes on.
++	if (std::getenv("KYTY_VALIDATION_KEEP_GOING") != nullptr) {
++		if (!skip) {
++			static std::mutex                  mutex;
++			static std::map<std::string, int>  seen;
++			const std::string                  id =
++			    callback_data->pMessageIdName != nullptr ? callback_data->pMessageIdName : "?";
++			std::lock_guard lock(mutex);
++			if (seen[id]++ == 0) {
++				std::printf("VALIDATION [%s] %s: %.1500s\n", severity_str, id.c_str(),
++				            callback_data->pMessage);
++				std::fflush(stdout);
++			}
++		}
++		return VK_FALSE;
++	}
++
+ 	if (error) {
+ 		EXIT("[Vulkan][%s][%u]: %s\n", severity_str, static_cast<uint32_t>(message_types),
+ 		     callback_data->pMessage);
+diff --git a/src/graphics/shader/recompiler/backend/spirv/spirvEmitterMemory.cpp b/src/graphics/shader/recompiler/backend/spirv/spirvEmitterMemory.cpp
+index 9f3194ab..d539dfff 100644
+--- a/src/graphics/shader/recompiler/backend/spirv/spirvEmitterMemory.cpp
++++ b/src/graphics/shader/recompiler/backend/spirv/spirvEmitterMemory.cpp
+@@ -181,6 +181,7 @@ void RecordBdaFault(EmitterState& state, uint32_t page) {
+ }
+ 
+ uint32_t LoadBdaDword(ValueEmitContext& ctx, uint32_t address, bool coherent = false) {
++	coherent = coherent || std::getenv("KYTY_FORCE_COHERENT") != nullptr;
+ 	auto&      state   = ctx.state;
+ 	const auto bda     = GetBdaPointer(state, address);
+ 	const auto present =
+@@ -188,7 +189,9 @@ uint32_t LoadBdaDword(ValueEmitContext& ctx, uint32_t address, bool coherent = f
+ 	// A page that no buffer backs yet reads as zero, except in BVH traversal shaders: there it
+ 	// reads as all ones, the absent-node link bvh_intersect returns, because guest list walks end
+ 	// on negative links and would advance over zero entries forever.
+-	const auto missing = ConstantU32(state, state.program.info.bvh ? ~0u : 0u);
++	// Debugging experiment: KYTY_BDA_MISSING_ONES=1 makes every shader read a missing page as all ones.
++	const auto missing = ConstantU32(
++	    state, state.program.info.bvh || std::getenv("KYTY_BDA_MISSING_ONES") != nullptr ? ~0u : 0u);
+ 	return EmitValueOrDefaultIfCondition(state, present, TypeU32(state), missing, [&]() {
+ 		auto pointer = state.builder.AllocateId();
+ 		if (coherent) {
+diff --git a/src/graphics/shader/recompiler/backend/spirv/spirvEmitterMemoryHelpers.cpp b/src/graphics/shader/recompiler/backend/spirv/spirvEmitterMemoryHelpers.cpp
+index 801d6b75..bc3a88b7 100644
+--- a/src/graphics/shader/recompiler/backend/spirv/spirvEmitterMemoryHelpers.cpp
++++ b/src/graphics/shader/recompiler/backend/spirv/spirvEmitterMemoryHelpers.cpp
+@@ -250,7 +250,8 @@ MemoryResourceAccess PrepareStorageBufferResourceAccess(EmitterState& state,
+ 	MemoryResourceAccess access {.kind             = mem.kind,
+ 	                             .descriptor_index = array_index,
+ 	                             .non_uniform      = non_uniform,
+-	                             .memory_access    = mem.coherent ? spv::MemoryAccessVolatileMask
++	                             .memory_access    = mem.coherent || std::getenv("KYTY_FORCE_COHERENT") != nullptr
++	                                                     ? spv::MemoryAccessVolatileMask
+ 	                                                              : spv::MemoryAccessMaskNone};
+ 	access.object_pointer = state.builder.AllocateId();
+ 	state.builder.AddFunction(spv::OpAccessChain, buffer.pointer_type, access.object_pointer,
+diff --git a/src/graphics/shader/recompiler/backend/spirv/spirvEmitterModule.cpp b/src/graphics/shader/recompiler/backend/spirv/spirvEmitterModule.cpp
+index 1ba22cdd..d54512b5 100644
+--- a/src/graphics/shader/recompiler/backend/spirv/spirvEmitterModule.cpp
++++ b/src/graphics/shader/recompiler/backend/spirv/spirvEmitterModule.cpp
+@@ -312,7 +312,8 @@ void DefineDescriptors(EmitterState& state) {
+ 					}
+ 					// RDNA2 stores publish to L2 even without GLC; every alias of the buffer
+ 					// must participate in visibility for cache-bypassing polling loads.
+-					if (info.coherent_buffers) {
++					// Debugging experiment: KYTY_FORCE_COHERENT=1.
++					if (info.coherent_buffers || std::getenv("KYTY_FORCE_COHERENT") != nullptr) {
+ 						state.builder.AddAnnotation(spv::OpDecorate, buffer.variable, spv::DecorationCoherent);
+ 					}
+ 				}
