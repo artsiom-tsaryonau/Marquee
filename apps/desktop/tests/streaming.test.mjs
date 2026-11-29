@@ -2,6 +2,25 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { StreamingControls, probeSummary, runtimeSummary } from '../src/lib/streaming.svelte';
 import { commands } from '../src/lib/api/core';
+import { streamingOverview } from '../src/lib/streamingOverview';
+
+test('streaming overview prioritizes active sessions, pairing and the next supported setup step', () => {
+  const state={host:null,headless:null,pending:[],viewer:{running:false},receiver_installed:false};
+  assert.equal(streamingOverview(state,null).action,'install-viewer');
+  const installed={...state,receiver_installed:true};
+  assert.equal(streamingOverview(installed,null).action,'refresh','unknown runtime status is not a missing runtime');
+  assert.equal(streamingOverview(installed,{receipt:null,building:false}).action,'build-runtime');
+  assert.equal(streamingOverview(installed,{receipt:{built_at:'today'},building:false}).action,'library');
+  assert.equal(streamingOverview(installed,{error:{message:'Build failed'},building:false}).action,'runtime-diagnostics');
+  assert.equal(streamingOverview(installed,{building:true,job:'build'}).action,null);
+  const host={sessions:[],apps:[{id:'game'}],clients:[]};
+  assert.equal(streamingOverview({...installed,host},null).action,'host-games','an external host does not need a managed local runtime');
+  assert.equal(streamingOverview({...installed,host:{...host,apps:[]}},null).action,'library');
+  assert.equal(streamingOverview({...state,pending:[{client_ip:'127.0.0.1'}]},null).action,'pair-device');
+  assert.equal(streamingOverview({...state,host:{...host,sessions:[{}]}},null).action,'host-sessions');
+  assert.equal(streamingOverview({...state,headless:{game_running:true}},null).action,'library-streams');
+  assert.equal(streamingOverview({...installed,viewer:{running:true,app_id:'pairing'}},null).title,'Finish pairing in the viewer');
+});
 
 test('destructive actions require a second click on the same item', async () => {
   const calls = [];

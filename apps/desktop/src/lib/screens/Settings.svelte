@@ -10,7 +10,7 @@
   import StoragePanel from '../components/StoragePanel.svelte';
   import WindowsGames from '../components/WindowsGames.svelte';
 
-  const categories = [['appearance', 'Appearance'], ['games', 'Games and controls'], ['library', 'Library locations'], ['storage', 'Storage'], ['providers', 'Artwork and API keys'], ['devices', 'Local sharing']] as const;
+  const categories = [['appearance', 'Appearance'], ['games', 'Games and controls'], ['library', 'Library and import'], ['emulation', 'Emulators and firmware'], ['maintenance', 'Library maintenance'], ['storage', 'Storage'], ['providers', 'Artwork and API keys'], ['devices', 'Local sharing']] as const;
   let category = $state<string>('appearance');
   let drafts = $state<Record<string, string>>({});
   onMount(() => void app.loadKeys());
@@ -35,11 +35,12 @@
   <h1>Settings</h1>
   <div class="settings-layout">
     <nav class="settings-nav" aria-label="Settings categories">
-      {#each categories as [id, label]}<button data-nav class:on={category === id} aria-pressed={category === id} onclick={() => (category = id)}>{label}</button>{/each}
+      {#each categories as [id, label]}<button data-nav class:on={category === id} aria-pressed={category === id} onclick={() => {category = id;window.scrollTo(0,0);}}>{label}</button>{/each}
     </nav>
     <div class="settings-content">
   {#if category === 'storage'}<StoragePanel />{/if}
-  {#if category === 'library'}<WindowsGames />{/if}
+  {#if category === 'library'}<section class="glass-panel"><h2>Game folders and imports</h2><p class="hint">Choose where Marquee looks for game files. Emulator defaults and firmware are under Emulators and firmware; scans and artwork refresh are under Library maintenance.</p></section><WindowsGames />{/if}
+  {#if category === 'emulation'}<section class="glass-panel"><h2>Emulators and firmware</h2><p class="hint">Set platform defaults here. Individual games can override them. Install, update and configure emulators or import firmware in Tools.</p><button class="btn glass small" data-nav onclick={()=>app.go('tools')}>Manage software and firmware in Tools</button></section>{/if}
 
   {#each app.systems.filter(system => system.supported_extensions.length && system.id !== 'windows') as entry}
     {@const system = { id:entry.id, name:entry.display_name, emulator:entry.emulator ?? 'Emulator', kind:entry.id === 'ps1' ? 'duckstation' : entry.id === 'ps2' ? 'pcsx2' : 'emulator' }}
@@ -51,6 +52,10 @@
         {#each app.roots.filter((r) => r.system === system.id) as root}<span>{root.path} · {root.status}</span>{:else}<span>No folder selected</span>{/each}
         <span>{app.games.filter((g) => g.source === 'rom' && g.platform === system.id).length} games found · {entry.supported_extensions.join(', ')}</span>
       </div><button class="btn glass small" data-nav onclick={() => app.addSystemFolder(system.id)}><Icon name="folder" size={16} /> Add folder</button></div>
+    </section>
+    {#if !['gb','gbc'].includes(system.id)}
+    <section class="glass-panel" hidden={category !== 'emulation'}>
+      <h2>{system.name}</h2>
       <div class="item"><div><strong>{runner?.display_name ?? system.emulator}</strong><span>{runner ? `${runner.display_name} · ${runner.bios_state === 'launch_tested' ? 'previously started' : runner.bios_state === 'unverified' ? 'firmware not yet checked' : runner.bios_state === 'missing' ? 'firmware required' : runner.bios_state}` : 'No available emulator detected'}</span>
         {#if runner?.bios_hint}<span>{runner.bios_hint}</span>{/if}
         {#if system.id === 'ps2' && app.installingPcsx2}<span>{app.installProgress || 'Installing…'}</span>{/if}
@@ -60,8 +65,9 @@
       </div></div>
       {#if choices.length > 1}<div class="item"><div><strong>Default emulator</strong><span>Saved independently for {system.name}</span></div><select data-nav aria-label={`${system.name} default emulator`} value={app.runnerSettings.selected_runner_ids?.[system.id] ?? runner?.id ?? ''} onchange={(e) => app.chooseSystemRunner(system.id, e.currentTarget.value)}>{#each choices as choice}<option value={choice.id} disabled={!choice.available}>{choice.display_name}{choice.available ? '' : ' · unavailable'}</option>{/each}</select></div>{/if}
     </section>
+    {/if}
   {/each}
-  <section class="glass-panel" hidden={category !== 'games'}>
+  <section class="glass-panel" hidden={category !== 'emulation'}>
     <h2>Game Boy emulators</h2>
     <p class="hint">Mesen is the default. Choose an installed engine for each platform; individual games can override it. Saves and states stay separate for each emulator.</p>
     {#each [{id: 'gb', name: 'Game Boy'}, {id: 'gbc', name: 'Game Boy Color'}] as system}
@@ -76,8 +82,8 @@
     {/each}
     <div class="item"><div><strong>Mesen and mGBA</strong><span>Install or configure compatible engines in Tools. Changing engines does not convert existing saves.</span></div><button class="btn glass small" data-nav onclick={() => app.go('tools')}>Open Tools</button></div>
   </section>
-  <section class="glass-panel" hidden={category !== 'library'}>
-    <h2>Disc library maintenance</h2>
+  <section class="glass-panel" hidden={category !== 'maintenance'}>
+    <h2>Library maintenance</h2>
     {#if coverage.total}<div class="metadata-coverage"><h3>Artwork and detail coverage</h3><p>Known details across {coverage.total} library entries. Open a game's Metadata tab to review a provider match and choose which missing fields to add.</p><dl>{#each coverage.fields as field}<div><dt>{field.label}</dt><dd>{field.count} / {coverage.total}<span> · {coverage.total - field.count} missing</span></dd></div>{/each}</dl></div>{/if}
     <div class="item"><div><strong>Last import</strong><span>{app.lastScan ? `${app.lastScan.added} added · ${app.lastScan.skipped_unsupported} companion or unsupported files` : 'No scan results available in this session'}</span></div><button class="btn glass small" data-nav onclick={() => app.rescan()} disabled={app.scanning}>{app.scanning ? 'Scanning…' : 'Rescan folders'}</button></div>
     <div class="item"><div><strong>Emulator detection</strong><span>Refresh after installing or moving an emulator.</span></div><button class="btn glass small" data-nav onclick={() => app.refreshRunners()}>Refresh emulators</button></div>

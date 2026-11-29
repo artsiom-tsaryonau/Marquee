@@ -2,6 +2,57 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MediaUrls } from '../src/lib/mediaUrls.svelte';
 import { browseCollections, collectionPreview, collectionSummary, collectionTitle } from '../src/lib/mediaBrowser';
+import { mediaContext, toolsContext, BrowseScroll } from '../src/lib/browseContext';
+
+test('media browsing context survives remounts and separates tabs, games and Tools', () => {
+  const game=mediaContext(false,'context-game-a');
+  Object.assign(game.image,{query:'art',collectionId:'collection-a',visibleCount:72,assetVisible:96,scrollY:800});
+  game.section='images'; game.soundtrack.selected='album-a';
+  assert.equal(mediaContext(false,'context-game-a'),game);
+  assert.equal(mediaContext(false,'context-game-a').image.visibleCount,72);
+  assert.equal(mediaContext(false,'context-game-a').image.assetVisible,96);
+  assert.equal(game.video.query,'');
+  assert.equal(mediaContext(false,'context-game-b').image.collectionId,'');
+  assert.equal(mediaContext(true).section,'soundtrack');
+  assert.equal(mediaContext(true,'ignored-game'),mediaContext(true));
+  assert.equal(toolsContext.query,'');
+  assert.equal(game.soundtrack.selected,'album-a');
+});
+
+function scrollSession(run) {
+  const names=['window','requestAnimationFrame','cancelAnimationFrame'];
+  const previous=names.map(name=>Object.getOwnPropertyDescriptor(globalThis,name));
+  const listeners=new Map(),frames=new Map(),calls=[];let next=0;
+  try{
+    globalThis.window={scrollY:0,addEventListener:(name,handler)=>listeners.set(name,handler),removeEventListener:name=>listeners.delete(name),scrollTo:(_x,y)=>{calls.push(y);window.scrollY=y;listeners.get('scroll')?.();}};
+    globalThis.requestAnimationFrame=handler=>{frames.set(++next,handler);return next;};
+    globalThis.cancelAnimationFrame=id=>frames.delete(id);
+    run({listeners,frames,calls});
+  }finally{names.forEach((name,i)=>previous[i]?Object.defineProperty(globalThis,name,previous[i]):delete globalThis[name]);}
+}
+
+test('scroll restores once after content loads and cleanup prevents late frames moving another page', () => {
+  scrollSession(({listeners,frames,calls})=>{
+    const saved={scrollY:800},scroll=new BrowseScroll(saved);
+    scroll.restore();const frame=[...frames.values()][0];frames.clear();frame();
+    assert.deepEqual(calls,[800]);
+    window.scrollY=1200;listeners.get('scroll')();assert.equal(saved.scrollY,1200);
+    scroll.restore();assert.equal(frames.size,0);
+    scroll.dispose();assert.equal(listeners.size,0);
+    const next=new BrowseScroll({scrollY:400});next.restore();const late=[...frames.values()][0];
+    next.dispose();late();assert.deepEqual(calls,[800]);
+  });
+});
+
+test('user interaction during a slow load cancels automatic scroll restoration', () => {
+  scrollSession(({listeners,frames,calls})=>{
+    const saved={scrollY:800},scroll=new BrowseScroll(saved);
+    scroll.restore();const late=[...frames.values()][0];
+    window.scrollY=50;listeners.get('wheel')();late();
+    assert.equal(saved.scrollY,50);assert.equal(frames.size,0);assert.deepEqual(calls,[]);
+    scroll.dispose();
+  });
+});
 
 const item = (id, kind = 'image', overrides = {}) => ({ id, kind, title: id, available: true, spoiler: false, ...overrides });
 const collection = (id, assets, overrides = {}) => ({ id, title: `Downloaded images · ${id}`, assets, game_keys: [], ...overrides });

@@ -18,6 +18,15 @@ cover grids, card titles, metadata and header action sizes. **Add album** and
 **Add collection** use the same primary-button treatment. The underlying album,
 gallery and video behaviors are preserved.
 
+### Returning to Media — 2026-11-30
+
+The active Music/Images/Videos tab, each tab's search and selected album or
+collection, loaded card batches and scroll position survive navigation away and
+back in the current client session. Game media has separate context for each
+game. Restoring a collection does not reopen a video or resume playback; the
+persistent music player remains independent. Removed selections fall back to
+the browser. Reloading or closing the client clears this navigation memory.
+
 ### Collection browsing — 2026-11-29
 
 Images and Videos now open a searchable grid of visual collection cards, using

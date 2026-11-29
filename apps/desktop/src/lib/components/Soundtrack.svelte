@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, onDestroy, untrack, tick } from 'svelte';
   import { app } from '../state.svelte';
   import { music, trackTitle, musicTime } from '../music.svelte';
   import Icon from './Icon.svelte';
@@ -9,10 +9,13 @@
   import YoutubeSearch from './YoutubeSearch.svelte';
   import { asError } from '../api/core';
   import type { MusicAlbum } from '../api/contracts';
+  import { mediaContext, BrowseScroll } from '../browseContext';
   import { albumArtwork, albumAvailability } from '../musicArtwork';
   let { gameKey = '', gameTitle = '', library = false }: { gameKey?: string; gameTitle?: string; library?: boolean } = $props();
-  let query = $state('');
-  let selected = $state<string | null>(null);
+  const saved=untrack(()=>mediaContext(library,gameKey).soundtrack);
+  let scroll:BrowseScroll|undefined;
+  let query = $state(saved.query);
+  let selected = $state<string | null>(saved.selected);
   let albums = $state<MusicAlbum[]>([]);
   let all = $state<MusicAlbum[]>([]);
   let busy = $state(false);
@@ -41,13 +44,16 @@
   async function refresh() {
     if (library) { albums = await app.api.musicAlbums(); all = albums; }
     else [albums, all] = await Promise.all([app.api.musicAlbums(gameKey), app.api.musicAlbums()]);
+    if(selected&&!albums.some(album=>album.id===selected))selected=null;
+    await tick();scroll?.restore();
   }
   async function run(action: () => Promise<unknown>) {
     if (busy) return;
     busy = true; error = ''; note = '';
     try { await action(); await refresh(); } catch (err) { error = asError(err).message; } finally { busy = false; }
   }
-  onMount(() => { void run(async () => {}); });
+  onMount(() => { scroll=new BrowseScroll(saved);void run(async () => {}); });
+  onDestroy(()=>{saved.query=query;saved.selected=selected;scroll?.dispose();});
   async function edit(album?: MusicAlbum) { albumId = album?.id ?? null; title = album?.title ?? (library ? '' : `${gameTitle} — Original soundtrack`); artist = album?.artist ?? ''; source = album?.source_url ?? ''; editing = true; await tick(); titleInput?.focus(); }
   function openSearch(event: MouseEvent) {
     if (app.api.kind === 'desktop') { event.preventDefault(); void run(() => app.api.musicFind(gameTitle)); }

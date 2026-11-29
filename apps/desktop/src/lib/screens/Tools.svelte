@@ -3,7 +3,7 @@
   import type { PortEntry } from '../types';
   import { portAction, portStatusLabel } from '../presentation';
   import { modal } from '../modal';
-  import { onMount, tick } from 'svelte';
+  import { onMount, onDestroy, untrack, tick } from 'svelte';
   import { app } from '../state.svelte';
   import type { BiosFile, EmulatorInfo, LauncherConfig, LauncherInfo, Runner } from '../api/contracts';
   import { launcherDraft, launcherMatches, launcherTemplates } from '../launchers';
@@ -15,6 +15,7 @@
   import PurpleLauncher from '../components/PurpleLauncher.svelte';
   import ToolCard from '../components/ToolCard.svelte';
   import Icon from '../components/Icon.svelte';
+  import { toolsContext, BrowseScroll } from '../browseContext';
   import SearchField from '../components/MediaSearch.svelte';
   import ToolMenu from '../components/MusicMenu.svelte';
   import { toolMatchesFilters, toolNeedsAttention, toolPlatformCounts, type ToolAvailability } from '../toolBrowser';
@@ -33,15 +34,17 @@
     const labelOf = (id: string) => (id === 'pc' ? 'PC' : ((platformLabel as Record<string, string>)[id] ?? systemLabel(id)));
   const runnerSystem = (r: Runner) => (r.kind === 'duckstation' ? 'ps1' : 'ps2');
 
-  let query = $state('');
+  const saved=toolsContext;
+  let scroll:BrowseScroll|undefined;
+  let query = $state(untrack(()=>saved.query));
   let searchBox = $state<HTMLDivElement>();
-  let availability = $state<ToolAvailability>('all');
-  let filtersOpen = $state(false);
+  let availability = $state<ToolAvailability>(untrack(()=>saved.availability));
+  let filtersOpen = $state(untrack(()=>saved.filtersOpen));
   let appListsOpen = $state(false);
   let refreshing = $state(false);
-  let kind = $state('');
-  let compact = $state(false);
-  let platform = $state('');
+  let kind = $state(untrack(()=>saved.kind));
+  let compact = $state(untrack(()=>saved.compact));
+  let platform = $state(untrack(()=>saved.platform));
   let sourceDialog = $state<'purple' | 'lutris' | null>(null);
   let draft = $state<LauncherConfig | null>(null);
   let error = $state<string | null>(null);
@@ -115,8 +118,9 @@
   const filtering = $derived(!!query.trim()||filterCount>0);
   const kindLabels:Record<string,string>={emulator:'Emulators',launcher:'Launchers',port:'Native ports',source:'Library connections',bios:'Firmware',runner:'External emulators'};
   async function clearFilters(){query='';platform='';kind='';availability='all';await tick();searchBox?.querySelector('input')?.focus();}
-  async function refreshTools(){if(refreshing)return;refreshing=true;try{await Promise.all([app.loadLaunchers(),app.loadEmulators(),app.loadBios(),app.loadPorts()]);}finally{refreshing=false;}}
-  onMount(() => { void refreshTools(); });
+  async function refreshTools(){if(refreshing)return;refreshing=true;try{await Promise.all([app.loadLaunchers(),app.loadEmulators(),app.loadBios(),app.loadPorts()]);}finally{refreshing=false;await tick();scroll?.restore();}}
+  onMount(() => { scroll=new BrowseScroll(saved);void refreshTools(); });
+  onDestroy(()=>{Object.assign(saved,{query,availability,filtersOpen,kind,compact,platform});scroll?.dispose();});
 
   async function dropBios(system: string) {
     if (biosConfirm !== `bios:${system}`) {

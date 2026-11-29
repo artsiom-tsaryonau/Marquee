@@ -3,6 +3,7 @@
   import { app } from '../state.svelte';
   import { StreamingControls, probeSummary, runtimeSummary } from '../streaming.svelte';
   import type { RuntimeStatus } from '../api/contracts';
+  import { streamingOverview } from '../streamingOverview';
   import { asError } from '../api/core';
   import { music } from '../music.svelte';
   const controls = new StreamingControls(app.api);
@@ -13,23 +14,30 @@
   let pin = $state('');
   let client = $state('');
   let runtime = $state<RuntimeStatus | null>(null);
+  const overview=$derived(snapshot?streamingOverview(snapshot,runtime):null);
   let runtimeError = $state('');
   let rollback = $state(false);
+  let refreshing=$state(false);let stopped=false;
+  async function refreshAll(){
+    if(refreshing||stopped)return;refreshing=true;
+    try{await controls.refresh();try{const next=await app.api.streamingRuntimeStatus();if(!stopped){runtime=next;runtimeError='';}}catch(err){if(!stopped)runtimeError=asError(err).message;}}
+    finally{refreshing=false;}
+  }
+  async function runtimeAction(action:()=>Promise<unknown>){await controls.act(action);await refreshAll();}
+  async function nextStep(){
+    if(!overview)return;
+    if(overview.action==='install-viewer')await controls.act(()=>app.api.streamingInstallViewer());
+    else if(overview.action==='build-runtime')await runtimeAction(()=>app.api.streamingRuntimeBuild());
+    else if(overview.action==='library')app.go('library');
+    else if(overview.action==='refresh')await refreshAll();
+    else if(overview.action==='runtime-diagnostics'){const details=document.getElementById('runtime-diagnostics');if(details instanceof HTMLDetailsElement){details.open=true;details.scrollIntoView({block:'start'});details.querySelector<HTMLElement>('summary')?.focus();}}
+    else if(overview.action){const target=document.getElementById(`${overview.action}-heading`);target?.scrollIntoView({block:'start',behavior:app.motionReduced?'auto':'smooth'});target?.focus({preventScroll:true});}
+  }
   onMount(() => {
-    let stopped = false;
-    let timer: ReturnType<typeof setTimeout>;
-    async function poll() {
-      await controls.refresh();
-      try {
-        const next = await app.api.streamingRuntimeStatus();
-        if (!stopped) { runtime = next; runtimeError = ''; }
-      } catch (err) { if (!stopped) runtimeError = asError(err).message; }
-      if (stopped) return;
-      if (!folder && controls.state) { folder = controls.state.connection.data_dir; socket = controls.state.connection.socket; }
-      timer = setTimeout(poll, 3000);
-    }
+    let timer:ReturnType<typeof setTimeout>;
+    async function poll(){await refreshAll();if(stopped)return;if(!folder&&controls.state){folder=controls.state.connection.data_dir;socket=controls.state.connection.socket;}timer=setTimeout(poll,3000);}
     void poll();
-    return () => { stopped = true; clearTimeout(timer); controls.dispose(); };
+    return ()=>{stopped=true;clearTimeout(timer);controls.dispose();};
   });
   function submitPin(event: SubmitEvent) {
     event.preventDefault();
@@ -39,29 +47,20 @@
 </script>
 
 <div class="streaming">
-  <header><div><h1>Streaming</h1><p>Play games from your local host in a separate viewer.</p></div><button class="btn glass" data-nav disabled={controls.busy} onclick={() => controls.refresh()}>Refresh</button></header>
+  <header><div><h1>Streaming</h1><p>Play games from your local host in a separate viewer.</p></div><button class="btn glass" data-nav disabled={controls.busy||refreshing} onclick={refreshAll}>Refresh</button></header>
   {#if controls.refreshError}<p class="error" role="alert">{controls.refreshError}</p>{/if}
   {#if controls.error}<p class="error" role="alert">{controls.error}</p>{/if}
   {#if !snapshot}<p aria-live="polite">{controls.busy ? 'Checking streaming…' : 'Streaming status unavailable. Try Refresh.'}</p>
   {:else}
-    <section class="glass-panel panel">
-      <h2>Host runtime</h2>
-      <p aria-live="polite">{runtimeSummary(runtime)}</p>
+    {#if overview}<section class="glass-panel panel overview" aria-label="Streaming readiness">
+      <span class="eyebrow">STREAMING STATUS</span><h2 aria-live="polite">{overview.title}</h2><p>{overview.text}</p>
       {#if runtimeError}<p class="error" role="alert">{runtimeError}</p>{/if}
       {#if runtime?.error}<p class="error" role="alert">{runtime.error.message}</p>{/if}
-      {#if probeSummary(runtime?.probe)}<p class="hint">{probeSummary(runtime?.probe)}</p>{/if}
-      {#if runtime?.log}<p class="hint">{runtime.log}</p>{/if}
-      <div class="actions">
-        <button class="btn glass" data-nav disabled={!!runtime?.building || controls.busy} onclick={() => controls.act(() => app.api.streamingRuntimeBuild())}>Build runtime</button>
-        {#if runtime?.building}<button class="btn glass" data-nav onclick={() => void controls.act(() => app.api.streamingRuntimeCancel())}>Cancel {runtime.job === 'probe' ? 'probe' : 'build'}</button>{/if}
-        <button class="btn glass" data-nav disabled={!runtime?.receipt || !!runtime.building || controls.busy} onclick={() => controls.act(() => app.api.streamingRuntimeProbe(false))}>Probe</button>
-        <button class="btn glass" data-nav disabled={!runtime?.receipt || !!runtime.building || controls.busy} onclick={() => controls.act(() => app.api.streamingRuntimeProbe(true))}>Probe NVIDIA</button>
-        <button class="btn glass" data-nav disabled={!runtime?.previous || !!runtime.building || controls.busy} onclick={() => { if (!rollback) { rollback = true; return; } rollback = false; void controls.act(() => app.api.streamingRuntimeRollback()); }}>{rollback ? 'Confirm rollback' : 'Roll back'}</button>
-      </div>
-      <p class="hint">This builds the reviewed Wolf image used by library streaming. It does not start a host. Use Stream on a supported game for that.</p>
-    </section>
+      <div class="actions">{#if overview.action}<button class="btn primary" data-nav disabled={controls.busy||refreshing} onclick={nextStep}>{overview.label}</button>{/if}
+      {#if runtime?.building}<button class="btn glass" data-nav disabled={controls.busy} onclick={()=>runtimeAction(()=>app.api.streamingRuntimeCancel())}>Cancel {runtime.job==='probe'?'check':'preparation'}</button>{/if}</div>
+    </section>{/if}
     <section class="glass-panel panel">
-      <h2>Headless library games</h2>
+      <h2 tabindex="-1" id="library-streams-heading">Headless library games</h2>
       <p>Choose Stream beside Play for supported Genesis/BlastEm and Xbox 360/Xenia games. Games render on a private virtual display and keep separate streaming saves. Closing the viewer keeps the game running.</p>
       {#if snapshot.headless?.busy}<p role="status">Preparing the headless host…</p>{/if}
       {#if snapshot.headless?.reason}<p class="hint">{snapshot.headless.reason}</p>{/if}
@@ -88,7 +87,7 @@
     </section>
     <div class="columns">
       <section class="glass-panel panel">
-        <h2>Viewer</h2>
+        <h2 tabindex="-1" id="streaming-viewer-heading">Viewer</h2>
         <p aria-live="polite">{snapshot.operation === 'install' ? 'Installing reference viewer…' : snapshot.viewer.running ? (snapshot.viewer.app_id === 'pairing' ? 'Pairing window open' : 'Viewer open') : snapshot.operation ? 'Opening viewer…' : 'Viewer closed'}</p>
         <p class="hint">The Moonlight reference viewer opens on the computer running Marquee. Closing it leaves the host game running.</p>
         {#if snapshot.viewer_error}<p class="error">{snapshot.viewer_error.message}</p>{/if}
@@ -102,7 +101,7 @@
         <p class="hint">Alt+Tab switches windows. Ctrl+Alt+Shift+Z releases the mouse. Ctrl+Alt+Shift+Q disconnects.</p>
       </section>
       <section class="glass-panel panel">
-        <h2>Pair a device</h2>
+        <h2 tabindex="-1" id="pair-device-heading">Pair a device</h2>
         <p class="hint">Open pairing in Moonlight, then enter its four-digit PIN here. For this computer, use “Pair this viewer.” Close the pairing window before opening a game.</p>
         {#if snapshot.pending.length}
           <form onsubmit={submitPin}>
@@ -114,13 +113,13 @@
       </section>
     </div>
     <section>
-      <h2>Games offered by host</h2>
+      <h2 tabindex="-1" id="host-games-heading">Games offered by host</h2>
       <div class="games">{#each snapshot.host?.apps ?? [] as game (game.id)}
         <article class="glass-panel panel"><h3>{game.title}</h3><button class="btn primary" data-nav disabled={occupied || !snapshot.receiver_installed} onclick={() => { music.pauseForGame(); void controls.act(() => app.api.streamingOpenViewer(game.id)); }}>Open viewer</button></article>
       {:else}<p class="hint">{snapshot.host ? 'No games are configured on this host.' : 'Connect a local host to see its games.'}</p>{/each}</div>
       <p class="hint">Library Stream launches publish one selected game on the owned host. Other configured host apps remain available on external hosts. Additional emulator adapters and physical controller testing remain open.</p>
     </section>
-    <section class="glass-panel panel"><h2>Host sessions</h2><p class="hint">End game stops its host session and may lose unsaved progress. Use Close viewer to disconnect instead.</p>
+    <section class="glass-panel panel"><h2 tabindex="-1" id="host-sessions-heading">Host sessions</h2><p class="hint">End game stops its host session and may lose unsaved progress. Use Close viewer to disconnect instead.</p>
       {#each snapshot.host?.sessions ?? [] as session (session.session_id)}
         <div class="row"><div><strong>{snapshot.host?.apps.find(a => a.id === session.app_id)?.title ?? 'Host session'}</strong><p class="hint">{session.client_ip} · Requested {session.video_width} × {session.video_height} at {session.video_refresh_rate} FPS</p></div><div class="actions"><button class="btn glass" data-nav disabled={controls.busy} onclick={() => controls.confirm('end', session.session_id)}>{controls.confirmation === `end:${session.session_id}` ? 'Confirm end game' : 'End game'}</button>{#if controls.confirmation === `end:${session.session_id}`}<button class="btn glass" data-nav onclick={() => controls.confirmation = ''}>Cancel</button>{/if}</div></div>
       {:else}<p>No active host sessions reported.</p>{/each}
@@ -130,6 +129,21 @@
         <div class="row"><span class="device">Device {device.client_id}</span><div class="actions"><button class="btn glass" data-nav disabled={controls.busy} onclick={() => controls.confirm('revoke', device.client_id)}>{controls.confirmation === `revoke:${device.client_id}` ? 'Confirm revoke' : 'Revoke'}</button>{#if controls.confirmation === `revoke:${device.client_id}`}<button class="btn glass" data-nav onclick={() => controls.confirmation = ''}>Cancel</button>{/if}</div></div>
       {:else}<p>No paired devices reported.</p>{/each}
     </section>
+    <details class="advanced-runtime glass-panel" id="runtime-diagnostics"><summary data-nav>Runtime and advanced diagnostics · {runtimeSummary(runtime)}</summary>
+    <section class="glass-panel panel">
+      <h2>Host runtime</h2>
+      <p aria-live="polite">{runtimeSummary(runtime)}</p>
+      {#if probeSummary(runtime?.probe)}<p class="hint">{probeSummary(runtime?.probe)}</p>{/if}
+      {#if runtime?.log}<p class="hint">{runtime.log}</p>{/if}
+      <div class="actions">
+        <button class="btn glass" data-nav disabled={!!runtime?.building || controls.busy} onclick={() => runtimeAction(() => app.api.streamingRuntimeBuild())}>Build runtime</button>
+        <button class="btn glass" data-nav disabled={!runtime?.receipt || !!runtime.building || controls.busy} onclick={() => runtimeAction(() => app.api.streamingRuntimeProbe(false))}>Probe</button>
+        <button class="btn glass" data-nav disabled={!runtime?.receipt || !!runtime.building || controls.busy} onclick={() => runtimeAction(() => app.api.streamingRuntimeProbe(true))}>Probe NVIDIA</button>
+        <button class="btn glass" data-nav disabled={!runtime?.previous || !!runtime.building || controls.busy} onclick={() => { if (!rollback) { rollback = true; return; } rollback = false; void runtimeAction(() => app.api.streamingRuntimeRollback()); }}>{rollback ? 'Confirm rollback' : 'Roll back'}</button>
+      </div>
+      <p class="hint">This builds the reviewed Wolf image used by library streaming. It does not start a host. Use Stream on a supported game for that.</p>
+    </section>
+    </details>
   {/if}
 </div>
 
@@ -138,6 +152,13 @@
   header, .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
   h1 { margin: 0 0 8px; font-size: var(--font-page-title); } h2 { font-size: 18px; margin: 0 0 12px; } h3 { margin: 0 0 18px; }
   p { line-height: 1.6; margin: 8px 0 14px; } header p, .hint { color: var(--text-dim); font-size: 13px; }
+  .overview .eyebrow { font-size:var(--font-caption);color:var(--text-dim);letter-spacing:.06em; }
+  .overview h2 { margin:8px 0 12px; font-size:22px; }
+  .advanced-runtime { border-radius:16px;padding:8px 22px; }
+  .advanced-runtime>summary { font-weight:650; }
+  .advanced-runtime .panel { padding:16px 0; border:0; background:transparent; box-shadow:none; }
+  h2[id] { scroll-margin-top:80px; }
+  h2[id]:focus { outline:none; }
   .panel { padding: 22px; border-radius: 16px; } .columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
   .games { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
   .actions { display: flex; flex-wrap: wrap; gap: 8px; } .error { color: var(--bad); overflow-wrap: anywhere; }

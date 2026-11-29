@@ -7,18 +7,21 @@
   import type { MediaAsset, MediaCollection, MediaDisc } from '../api/contracts';
   import MediaVideo from './MediaVideo.svelte';
   import Icon from './Icon.svelte';
+  import { mediaContext, BrowseScroll } from '../browseContext';
   import { MediaUrls } from '../mediaUrls.svelte';
   import { browseCollections, collectionTitle, collectionPreview, collectionSummary, mediaInView } from '../mediaBrowser';
   import MediaMenu from './MusicMenu.svelte';
   import MediaHeader from './MediaHeader.svelte';
   import MediaSearch from './MediaSearch.svelte';
   let { gameKey='',gameTitle='',editionId='',library=false,view='all' }:{gameKey?:string;gameTitle?:string;editionId?:string;library?:boolean;view?:'all'|'image'|'video'}=$props();
-  let collections=$state<MediaCollection[]>([]);let all=$state<MediaCollection[]>([]);let collectionId=$state('');
+  const saved=untrack(()=>mediaContext(library,gameKey)[view]);
+  let scroll:BrowseScroll|undefined;
+  let collections=$state<MediaCollection[]>([]);let all=$state<MediaCollection[]>([]);let collectionId=$state(saved.collectionId);
   let title=$state('');let creating=$state(false);let existing=$state('');let busy=$state(false);let error=$state('');let note=$state('');
-  let positions=$state<Record<string,number>>({});let selected=$state<MediaAsset|null>(null);let filter=$state<string>('all');let disc=$state<MediaDisc|null>(null);
+  let positions=$state<Record<string,number>>({});let selected=$state<MediaAsset|null>(null);let filter=$state<string>(saved.filter);let disc=$state<MediaDisc|null>(null);
   const media = new MediaUrls(id => app.api.mediaUrl(id));
   let stage=$state<HTMLDivElement>();let disposed=false;let editing=$state<MediaAsset|null>(null);let editTitle=$state('');let editSpoiler=$state(true);
-  let query=$state('');let assetQuery=$state('');let visibleCount=$state(36);let assetVisible=$state(48);let loaded=$state(false);
+  let query=$state(saved.query);let assetQuery=$state(saved.assetQuery);let visibleCount=$state(saved.visibleCount);let assetVisible=$state(saved.assetVisible);let loaded=$state(false);
   let root=$state<HTMLElement>();let galleryHeading=$state<HTMLHeadingElement>();let editInput=$state<HTMLInputElement>();let collectionInput=$state<HTMLInputElement>();
   const eligible=$derived(browseCollections(collections,view,''));
   const matches=$derived(browseCollections(collections,view,query));
@@ -30,8 +33,9 @@
   const unlinked=$derived(browseCollections(all.filter(c=>!collections.some(link=>link.id===c.id)),view,''));
   const images=$derived(allAssets.filter(asset=>asset.kind==='image'&&asset.available));
   const imageIndex=$derived(images.findIndex(asset=>asset.id===selected?.id));
-  $effect(()=>{query;visibleCount=36;});
-  $effect(()=>{current?.id;assetQuery;assetVisible=48;});
+  let previousQuery=saved.query;let previousGallery=JSON.stringify([saved.collectionId,saved.assetQuery,saved.filter]);
+  $effect(()=>{const next=query;untrack(()=>{if(next!==previousQuery){previousQuery=next;visibleCount=36;}});});
+  $effect(()=>{const next=JSON.stringify([collectionId,assetQuery,filter]);untrack(()=>{if(next!==previousGallery){previousGallery=next;assetVisible=48;}});});
   $effect(()=>{
     const preview=current?collectionPreview(current,app.games):null;
     const displayed=current ? [...(view==='video'&&preview?.image?[preview.image]:[]),...shownAssets.filter(asset=>asset.kind==='image'),...(selected?[selected]:[])]
@@ -54,15 +58,18 @@
     const complete=library?list:await app.api.mediaCollections();
     if(disposed)return;collections=list;all=complete;loaded=true;
     if(selected&&!list.some(collection=>collection.assets.some(asset=>asset.id===selected?.id)))selected=null;
+    if(collectionId&&!list.some(collection=>collection.id===collectionId))collectionId='';
+    await tick();scroll?.restore();
   }
   async function run(action:()=>Promise<unknown>) {if(busy)return;busy=true;error='';note='';try{await action();}catch(e){error=asError(e).message;}finally{try{await refresh();}catch(e){if(!error)error=asError(e).message;}busy=false;}}
   onMount(()=>{
+    scroll=new BrowseScroll(saved);
     void run(async()=>{});
     const keyboard=(event:KeyboardEvent)=>{if(stage?.contains(document.activeElement)&&!event.defaultPrevented)viewerKey(event);};
     document.addEventListener('keydown',keyboard,true);
     return ()=>document.removeEventListener('keydown',keyboard,true);
   });
-  onDestroy(()=>{disposed=true;media.dispose();});
+  onDestroy(()=>{Object.assign(saved,{query,collectionId,assetQuery,filter,visibleCount,assetVisible});scroll?.dispose();disposed=true;media.dispose();});
   async function choose(asset:MediaAsset) {
     selected={...asset,position:positions[asset.id]??asset.position};error='';
     await tick();stage?.focus({preventScroll:true});stage?.scrollIntoView({block:'nearest',behavior:app.motionReduced?'auto':'smooth'});

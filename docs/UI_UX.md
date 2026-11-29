@@ -13,6 +13,15 @@ implemented Tools improvements, source-backed principles, remaining priorities
 and visual acceptance limits. Tools now uses progressively disclosed filters,
 normalized platform facets, explicit results/reset controls and readable metadata.
 
+## Streaming, Settings and navigation follow-up — 2026-11-30
+
+Streaming now presents status and one contextual next action before advanced
+runtime diagnostics. Settings separates folders/imports, emulator/firmware
+defaults and library maintenance. Media/Tools queries, selections, filters, view
+modes and scroll survive navigation in the current client session, with separate
+media/game scopes. See the [audit follow-up](UX_AUDIT_2026-11-30.md#follow-up-implementation--30-november-2026)
+for behavior, regression coverage and remaining visual acceptance.
+
 ## Emulator selection beside Play (2026-10-25)
 
 Supported local emulated games have an Emulator dropdown immediately beside Play.
