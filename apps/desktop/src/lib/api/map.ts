@@ -27,19 +27,22 @@ export function runnerSupports(runner: Runner, system: string): boolean {
   return ['ps1', 'ps2'].includes(system) && (runner.kind === (system === 'ps1' ? 'duckstation' : 'pcsx2') || runner.kind === 'fake');
 }
 
-function pickRunner(snap: Pick<LibrarySnapshot, 'runners' | 'settings' | 'systems'>, system = 'ps2', override?: string | null): Runner | null {
+function pickRunner(snap: Pick<LibrarySnapshot, 'runners' | 'settings' | 'systems'>, system = 'ps2', override?: string | null, serial?: string | null): Runner | null {
   system = system === 'tg16' ? 'pce' : system;
-  const selected = override ?? snap.settings.selected_runner_ids?.[system];
+  // The same order as the core: the owner's choice for this game, then a runner
+  // made for this exact title, then the system-wide choice.
+  const titled = serial ? snap.runners.find(r => r.available && r.titles?.includes(serial) && runnerSupports(r, system))?.id : undefined;
+  const selected = override ?? titled ?? snap.settings.selected_runner_ids?.[system];
   if (selected) return snap.runners.find(r => r.id === selected && runnerSupports(r, system)) ?? null;
   const legacy = snap.runners.find(r => r.id === snap.settings.selected_runner_id && r.available && runnerSupports(r, system));
   if (legacy) return legacy;
   const compatible = snap.runners.filter(r => runnerSupports(r, system) && r.available);
   const emulator = catalogDefaultEmulator(snap.systems, system, SYSTEM_EMULATOR);
-  return compatible.find(r => emulator ? r.id === `runner.${emulator}.marquee` : r.source === 'marquee') ?? compatible[0] ?? null;
+  return compatible.find(r => emulator ? r.id === `runner.${emulator}.marquee` : r.source === 'marquee') ?? compatible.find(r => !r.titles?.length) ?? null;
 }
 
 export function editionToGame(edition: Edition, snap: LibrarySnapshot): GameEntry {
-  const runner = pickRunner(snap, edition.system, edition.runner_override);
+  const runner = pickRunner(snap, edition.system, edition.runner_override, edition.serial);
   const platform = PLATFORM[edition.system] ?? 'unknown';
   const media = snap.media.find((m) => m.id === edition.media_id);
   const rootOffline = snap.roots.some((r: LibraryRoot) => r.system === edition.system && r.status === 'offline' && !!media && (media.path === r.path || media.path.startsWith(`${r.path}/`))) && !media?.available;

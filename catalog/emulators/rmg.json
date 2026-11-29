@@ -18,6 +18,7 @@
     "--nogui",
     "{rom}"
   ],
+  "keyboard": "J A · K B · Q Z · 1 L · E R · Enter Start · WASD stick · arrows D-pad · T F G H C-buttons",
   "requirement": "No firmware needed",
   "fullscreen_args": [
     "--fullscreen"

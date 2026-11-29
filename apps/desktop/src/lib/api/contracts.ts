@@ -123,6 +123,10 @@ export interface Runner {
   bios_hint: string | null;
   source: string;
   available: boolean;
+  /** Titles this runner is made for; empty or absent for a general one. */
+  titles?: string[];
+  /** The emulator's default keys, when Marquee knows them. */
+  keyboard?: string | null;
 }
 
 export interface Session {

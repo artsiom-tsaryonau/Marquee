@@ -12,5 +12,6 @@
   "config_subdir": "PCSX2",
   "bios_subdir": "PCSX2/bios",
   "bios_system": "ps2",
+  "keyboard": "K Cross · J Square · L Circle · I Triangle · arrows D-pad · WASD left stick · T F G H right stick · Q/E L1/R1 · 1/3 L2/R2 · Enter Start · Backspace Select",
   "requirement": "Needs your own PS2 BIOS (drop it in bios-inbox; Marquee picks the one matching each disc's region)"
 }

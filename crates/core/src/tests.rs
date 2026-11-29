@@ -219,6 +219,8 @@ fn unresolved_serial_is_kept_and_not_merged_by_title() {
 #[test]
 fn launch_argv_keeps_metacharacters_inert() {
     let runner = crate::model::Runner {
+        titles: Vec::new(),
+        keyboard: None,
         systems: vec![],
         id: "runner.pcsx2.appimage".into(),
         kind: RunnerKind::Pcsx2,
@@ -251,6 +253,8 @@ fn launch_argv_keeps_metacharacters_inert() {
 fn empty_default_bios_dir_is_unverified_not_missing() {
     assert_eq!(
         runners::require_launchable(&crate::model::Runner {
+            titles: Vec::new(),
+            keyboard: None,
             systems: vec![],
             id: "r".into(),
             kind: RunnerKind::Pcsx2,
@@ -265,6 +269,8 @@ fn empty_default_bios_dir_is_unverified_not_missing() {
         ()
     );
     let err = runners::require_launchable(&crate::model::Runner {
+        titles: Vec::new(),
+        keyboard: None,
         systems: vec![],
         id: "r".into(),
         kind: RunnerKind::Pcsx2,
@@ -329,6 +335,8 @@ fn ps1_root_imports_iso_and_uses_duckstation_argv() {
     assert_eq!(pair_media.path.extension().unwrap(), "cue");
 
     let duck = crate::model::Runner {
+        titles: Vec::new(),
+        keyboard: None,
         systems: vec![],
         id: "runner.duckstation.marquee".into(),
         kind: RunnerKind::Duckstation,
@@ -362,6 +370,8 @@ fn ps1_root_imports_iso_and_uses_duckstation_argv() {
 #[test]
 fn pick_for_system_keeps_emulators_apart() {
     let ps2 = crate::model::Runner {
+        titles: Vec::new(),
+        keyboard: None,
         systems: vec![],
         id: "runner.pcsx2.appimage".into(),
         kind: RunnerKind::Pcsx2,
@@ -373,6 +383,8 @@ fn pick_for_system_keeps_emulators_apart() {
         available: true,
     };
     let duck = crate::model::Runner {
+        titles: Vec::new(),
+        keyboard: None,
         systems: vec![],
         id: "runner.duckstation.flatpak".into(),
         kind: RunnerKind::Duckstation,
@@ -393,6 +405,8 @@ fn pick_for_system_keeps_emulators_apart() {
 #[test]
 fn stored_selection_is_scoped_to_the_systems_emulator() {
     let ps2 = crate::model::Runner {
+        titles: Vec::new(),
+        keyboard: None,
         systems: vec![],
         id: "runner.pcsx2.flatpak".into(),
         kind: RunnerKind::Pcsx2,
@@ -404,6 +418,8 @@ fn stored_selection_is_scoped_to_the_systems_emulator() {
         available: true,
     };
     let duck = crate::model::Runner {
+        titles: Vec::new(),
+        keyboard: None,
         systems: vec![],
         id: "runner.duckstation.flatpak".into(),
         kind: RunnerKind::Duckstation,
@@ -432,6 +448,8 @@ fn stored_selection_is_scoped_to_the_systems_emulator() {
 
     // The fake stand-in is system-agnostic, so explicit test selections survive.
     let fake = crate::model::Runner {
+        titles: Vec::new(),
+        keyboard: None,
         systems: vec![],
         id: "runner.fake".into(),
         kind: RunnerKind::Fake,
@@ -1029,6 +1047,8 @@ fn cartridge_systems_scan_pick_their_emulator_and_build_argv() {
     assert!(snap.media[0].serial.is_none());
 
     let runner = |id: &str, source: &str| crate::model::Runner {
+        titles: Vec::new(),
+        keyboard: None,
         systems: vec![],
         id: id.into(),
         kind: RunnerKind::Emulator,
@@ -1391,6 +1411,8 @@ fn game_boy_engine_defaults_and_game_overrides_are_independent_and_survive_resta
 #[test]
 fn mgba_game_arguments_preserve_one_literal_path_and_display_mode() {
     let runner = crate::model::Runner {
+        titles: Vec::new(),
+        keyboard: None,
         systems: vec!["gb".into(), "gbc".into()],
         id: "runner.mgba.marquee".into(),
         kind: RunnerKind::Emulator,
@@ -1452,6 +1474,8 @@ fn env_wrapped_runner_becomes_unavailable_when_the_program_is_removed() {
 #[test]
 fn xenia_launch_uses_literal_target_and_display_mode_without_playstation_flags() {
     let runner = crate::model::Runner {
+        titles: Vec::new(),
+        keyboard: None,
         id: "runner.xenia.marquee".into(),
         kind: crate::model::RunnerKind::Emulator,
         display_name: "Xenia Canary".into(),

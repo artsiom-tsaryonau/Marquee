@@ -6,6 +6,7 @@
   ],
   "binary": "AppRun",
   "config_subdir": "cemu",
+  "keyboard": "J K U I = A B X Y · WASD left stick · T F G H right stick · arrows D-pad · Q/E L/R · Z/C ZL/ZR · Enter Plus · Backspace Minus · M Home",
   "requirement": "Wii U emulator. Library Play runs games in the decrypted folder layout (code/, content/, meta/) through the .rpx in code/; updates and DLC go into Cemu's mlc01 in Marquee's Cemu folder. No firmware is needed; keys.txt is only for encrypted dumps. Keyboard controls the GamePad.",
   "download": {
     "url": "https://github.com/cemu-project/Cemu/releases/download/v2.6/Cemu-2.6-x86_64.AppImage",

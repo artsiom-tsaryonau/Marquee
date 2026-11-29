@@ -13,6 +13,7 @@
   "fullscreen_args": [
     "--fullscreen"
   ],
+  "keyboard": "Arrows D-pad · X A · Z B · Enter Start · mouse touches the screen",
   "requirement": "DS direct boot uses built-in BIOS replacements. DSi firmware boot is not configured. Keyboard: arrows, X/Z for A/B, Enter for Start; mouse for touch.",
   "download": {
     "url": "https://github.com/melonDS-emu/melonDS/releases/download/1.1/melonDS-1.1-appimage-x86_64.zip",

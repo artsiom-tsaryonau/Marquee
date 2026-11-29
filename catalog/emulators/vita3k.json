@@ -11,6 +11,7 @@
   ],
   "binary": "AppRun",
   "config_subdir": "vita3k",
+  "keyboard": "X Cross · C Circle · WASD left stick · I J K L right stick · Enter Start",
   "requirement": "PS Vita emulator (rolling CI build, recorded by file hash). Needs the official firmware (PSVUPDAT.PUP) and font package (PSP2UPDAT.PUP), installed with --firmware. Install games with Vita3K itself, using your own licence; Marquee lists and starts installed games. Keyboard: X Cross, C Circle, WASD left stick, IJKL right stick, Enter Start.",
   "firmware": [
     {

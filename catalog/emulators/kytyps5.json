@@ -22,5 +22,6 @@
   "fullscreen_args": [
     "--fullscreen"
   ],
+  "keyboard": "J Cross · L Circle · K Square · I Triangle · WASD move · T F G H camera · Q/E L1/R1 · Enter Options · arrows D-pad · F11 fullscreen",
   "requirement": "Experimental PS5 emulator; many games do not run. Sandboxed (no network or home folder; game read-only; one-way sound). Needs bubblewrap, and PipeWire tools for sound. Keyboard: J Cross, L Circle, K Square, I Triangle, WASD move, T F G H camera, Q/E L1/R1, Enter Options, F11 fullscreen."
 }

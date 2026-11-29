@@ -50,7 +50,10 @@ pub fn snapshot(db: &Db) -> Result<Vec<Runner>> {
             let command: Vec<String> = serde_json::from_str(&row.command_json).unwrap_or_default();
             let kind = RunnerKind::parse(&row.kind);
             let available = command_available(&command);
+            let def = emulator_for_runner(&row.id);
             Ok(Runner {
+                titles: def.as_ref().map(|d| d.titles.clone()).unwrap_or_default(),
+                keyboard: def.and_then(|d| d.keyboard),
                 systems: compatible_systems(&row.id, &kind),
                 id: row.id,
                 kind,
@@ -401,6 +404,22 @@ pub fn open_setup(db: &Db, runner_id: &str, xdg_config: Option<&Path>) -> Result
 
 #[cfg(test)]
 mod rename_tests {
+    #[test]
+    fn keys_come_from_the_runner_catalogue_entry() {
+        let keys = |id: &str| {
+            super::emulator_for_runner(&crate::emulators::runner_id(id)).and_then(|d| d.keyboard)
+        };
+        assert!(keys("kytyps5").is_some_and(|k| k.contains("J Cross")));
+        assert!(keys("pcsx2").is_some_and(|k| k.contains("K Cross")));
+        assert_eq!(
+            super::emulator_for_runner(&crate::emulators::runner_id("kyty-demons-souls"))
+                .map(|d| d.titles),
+            Some(vec!["PPSA01342".to_owned(), "PPSA01341".to_owned()])
+        );
+        // Nothing is claimed for an emulator whose keys are not recorded.
+        assert!(keys("mesen").is_none());
+    }
+
     use super::*;
 
     #[test]
@@ -416,6 +435,8 @@ mod title_runner_tests {
 
     fn runner(id: &str) -> Runner {
         Runner {
+            titles: Vec::new(),
+            keyboard: None,
             id: crate::emulators::runner_id(id),
             kind: RunnerKind::Emulator,
             display_name: id.into(),

@@ -83,14 +83,13 @@ their result goes to the registry or the owning guide.
    save (play checks restore saves) with frame times recorded. A hidden run is
    not the owner's play, so it cannot close the stutter item.
 2. **TMNT:** save, restart and load; a `.marquee` package, verified.
-3. **Per-game controls** shown beside Play.
-4. **Untested console games:** the newly added NES, SNES, Game Boy Color and
+3. **Untested console games:** the newly added NES, SNES, Game Boy Color and
    other entries without a result.
-5. **Keyboard under a Russian layout** on the other emulators.
-6. **Windows games past the menus**, leaving licence screens and sign-ins alone.
-7. **App during a command-line launch:** no library error while `marquee launch`
+4. **Keyboard under a Russian layout** on the other emulators.
+5. **Windows games past the menus**, leaving licence screens and sign-ins alone.
+6. **App during a command-line launch:** no library error while `marquee launch`
    runs.
-8. **Archive intake:** an entry limit that takes a game the size of Demon's Souls
+7. **Archive intake:** an entry limit that takes a game the size of Demon's Souls
    (242,951 entries).
 
 ### Waits for the owner

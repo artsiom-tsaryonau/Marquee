@@ -25,5 +25,6 @@
   "fullscreen_args": [
     "--fullscreen"
   ],
+  "keyboard": "J Cross · L Circle · K Square · I Triangle · WASD move · T F G H camera · Q/E L1/R1 · Enter Options · arrows D-pad · F7 mouse camera · F8 frame rate · F11 fullscreen · Space pauses · no L2/R2",
   "requirement": "Third-party KytyPS5 fork for Demon's Souls only, run sandboxed (no network or home folder; game read-only; one-way sound). Needs bubblewrap, and PipeWire tools for sound. Keyboard: J Cross, L Circle, K Square, I Triangle, WASD move, T F G H camera, Q/E L1/R1, Enter Options, F7 mouse camera, F11 fullscreen. Space pauses the emulator."
 }

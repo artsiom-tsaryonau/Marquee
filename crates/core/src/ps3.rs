@@ -726,6 +726,8 @@ mod tests {
         let def = crate::emulators::find("rpcs3").unwrap();
         assert_eq!(def.kind.as_deref(), Some("emulator"));
         let runner = crate::model::Runner {
+            titles: Vec::new(),
+            keyboard: None,
             id: crate::emulators::runner_id("rpcs3"),
             kind: crate::model::RunnerKind::Emulator,
             display_name: "RPCS3".into(),

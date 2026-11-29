@@ -13,6 +13,7 @@
   "fullscreen_args": [
     "-f"
   ],
+  "keyboard": "Arrows D-pad · A S D = A B C · Enter Start · Esc menu",
   "requirement": "Genesis cartridges need no BIOS. Keyboard: arrows, A/S/D for A/B/C, Enter for Start; Esc opens the menu. Built locally from pinned source.",
   "github": "libretro/blastem"
 }

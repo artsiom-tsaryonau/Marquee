@@ -105,7 +105,7 @@ class AppState {
   runnerSelectionBusy = $state(false);
   runnerSelectionUnconfirmed = $state(false);
   runnersFor(system: string) { return this.runners.filter(r => runnerSupports(r, system)); }
-  runnerFor(system: string) { return pickRunner({ runners: this.runners, settings: this.runnerSettings }, system); }
+  runnerFor(system: string, serial?: string | null) { return pickRunner({ runners: this.runners, settings: this.runnerSettings }, system, null, serial); }
   lastScan = $state<ScanReport | null>(null);
   scanning = $state(false);
   installingPcsx2 = $state(false);

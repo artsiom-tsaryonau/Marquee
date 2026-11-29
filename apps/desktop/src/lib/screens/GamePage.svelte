@@ -70,6 +70,8 @@
       : '',
   );
 
+  const keys = $derived(runnerChoices.find((r) => r.id === g?.runnerId)?.keyboard);
+
   const playReady = $derived(!!g && canPlay(g));
   const playLabel = $derived(!g ? 'Play' : g.rootOffline || g.mediaMissing ? 'Review library files' :
     g.setupState === 'missing' ? 'Add firmware' : port ? port.status === 'update' ? 'Open port' : portAction(port).label :
@@ -160,7 +162,7 @@
         </button>
       {/if}
       {#if offline && !g.wanted && !g.launchPending}
-        <EmulatorMenu noun={g.platform === 'renpy' || g.platform === 'windows' ? 'Runner' : 'Emulator'} runners={runnerChoices} defaultId={app.runnerFor(g.platform)?.id} value={g.runnerOverride} disabled={app.runnerSelectionBusy || !!app.launching || !!app.running || headlessActive} onchange={id => app.chooseGameRunner(g.id, id)} />
+        <EmulatorMenu noun={g.platform === 'renpy' || g.platform === 'windows' ? 'Runner' : 'Emulator'} runners={runnerChoices} defaultId={app.runnerFor(g.platform, g.serial)?.id} value={g.runnerOverride} disabled={app.runnerSelectionBusy || !!app.launching || !!app.running || headlessActive} onchange={id => app.chooseGameRunner(g.id, id)} />
       {/if}
       {#if offline && !g.wanted && !g.launchPending}<HeadlessLaunch editionId={g.id} runnerId={g.runnerOverride ?? launchVia} disabled={app.runnerSelectionBusy || app.runnerSelectionUnconfirmed || !!app.running || !!app.launching} onactive={value => headlessActive = value} />{/if}
       {#if g.portStatus === 'update'}
@@ -205,6 +207,7 @@
           {#if g.descriptionSource}<p class="media-credit">Description source: {detailsSourceLabel(g.descriptionSource)}</p>{/if}
         </section>
         {#if g.lutris}<h3>Managed by Lutris</h3><p class="about">Lutris manages installation and compatibility settings. Refresh its connection in Tools after installing or playing.</p>{/if}
+        {#if keys}<section class="game-keys"><h3>Keyboard</h3><ul class="reqs glass-panel">{#each keys.split(' · ') as key}<li>{key}</li>{/each}</ul><p class="media-credit">Marquee's default keys. Changes made inside the emulator are not shown.</p></section>{/if}
         {#if port}<h3>Requirements</h3><ul class="reqs glass-panel"><li>{port.name}{port.version ? ` · ${port.version}` : ''} · {port.status === 'not-installed' ? 'Not installed' : 'Installed'}</li><li>{port.requirement}</li></ul>{/if}
         {#if g.source === 'port' && port}<PlayHistory portId={port.id} />{:else if g.source !== 'catalogue'}<PlayHistory editionId={g.id} />{/if}
         {#if g.platform === 'xbox360' && offline}<XeniaSaves editionId={g.id} />{/if}
@@ -468,4 +471,5 @@
     background: rgb(52 211 153 / 0.18);
     color: var(--ok);
   }
+  .game-keys .reqs { display: flex; flex-wrap: wrap; gap: 6px 22px; }
 </style>

@@ -26,5 +26,6 @@
   "launch": [
     "{rom}"
   ],
+  "keyboard": "Space Cross · Left Shift Circle · E Square · Q Triangle · WASD move · arrows camera",
   "requirement": "Third-party compatibility port for The Order: 1886 only, run sandboxed (no network or home folder; one-way sound). Needs bubblewrap, and PipeWire tools for sound. Keyboard: Space Cross, Left Shift Circle, E Square, Q Triangle, WASD move, arrows camera."
 }

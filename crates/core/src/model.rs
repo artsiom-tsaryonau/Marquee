@@ -239,6 +239,12 @@ pub struct Runner {
     pub bios_hint: Option<String>,
     pub source: String,
     pub available: bool,
+    /// Titles this runner is made for; empty for a general one.
+    #[serde(default)]
+    pub titles: Vec<String>,
+    /// The emulator's default keys, from the catalogue.
+    #[serde(default)]
+    pub keyboard: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

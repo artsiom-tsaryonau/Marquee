@@ -722,3 +722,21 @@ test('Stop survives a dismissed overlay, a second Stop forces it, and the end cl
     await new Promise((resolve) => setImmediate(resolve));
   } finally { app.api = api; app.playingId = null; app.stopping = false; }
 });
+
+test('a runner made for one title is preferred for it and never used for another', () => {
+  const runner = (id, titles = []) => ({ id, titles, systems: ['ps5'], available: true, source: 'marquee', kind: 'emulator' });
+  const snap = {
+    runners: [runner('runner.fork.marquee', ['PPSA01342']), runner('runner.general.marquee')],
+    settings: { selected_runner_ids: {} }, systems: [],
+  };
+  const pick = (override, serial) => pickRunner(snap, 'ps5', override, serial)?.id;
+  assert.equal(pick(null, 'PPSA01342'), 'runner.fork.marquee');
+  assert.equal(pick(null, 'PPSA06732'), 'runner.general.marquee');
+  assert.equal(pick(null, null), 'runner.general.marquee');
+  // The owner's choice for a game still wins over the title's runner.
+  assert.equal(pick('runner.general.marquee', 'PPSA01342'), 'runner.general.marquee');
+  snap.settings.selected_runner_ids.ps5 = 'runner.general.marquee';
+  assert.equal(pick(null, 'PPSA01342'), 'runner.fork.marquee');
+  // With only the title runner installed, other games have none.
+  assert.equal(pickRunner({ ...snap, runners: [snap.runners[0]], settings: { selected_runner_ids: {} } }, 'ps5', null, 'PPSA06732'), null);
+});

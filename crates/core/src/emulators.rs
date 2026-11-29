@@ -358,6 +358,9 @@ pub struct EmulatorDef {
     pub bios_subdir: Option<String>,
     pub bios_system: Option<String>,
     pub requirement: String,
+    /// The keys Marquee's default setup gives a game, shown beside Play.
+    #[serde(default)]
+    pub keyboard: Option<String>,
     /// Arguments that start a game, with `{rom}` standing for the image path and
     /// `{folder}` for the name of the folder holding it.
     /// Used by systems that run through this emulator (`kind` = `emulator`).

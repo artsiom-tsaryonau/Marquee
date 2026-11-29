@@ -6,6 +6,7 @@
   ],
   "binary": "ymir-sdl3",
   "config_subdir": "ymir",
+  "keyboard": "J K L = A B C · F Start · WASD move",
   "requirement": "Sega Saturn emulator (GPL-3.0). Needs a Saturn IPL (BIOS) ROM you dumped yourself: mpr-17933.bin for North American and European discs, sega_101.bin for Japanese discs. Drop it into the BIOS inbox. Saves, settings and save states stay in Marquee's Ymir folder.",
   "download": {
     "url": "https://github.com/ymir-emu/Ymir/releases/download/v0.4.1/ymir-linux-x86_64-AVX2-v0.4.1.tar.xz",

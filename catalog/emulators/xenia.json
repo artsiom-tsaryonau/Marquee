@@ -6,6 +6,7 @@
   ],
   "binary": "AppRun",
   "config_subdir": "xenia",
+  "keyboard": "J K U I = A B X Y · WASD move · arrows camera · Q/E triggers · 1/3 bumpers · Enter Start · Z Back",
   "requirement": "Experimental native Linux Xbox 360 runner. Library Play accepts a verified XDVDFS ISO with root default.xex. No console BIOS required. Keyboard controller emulation is enabled; game compatibility and native saves need title-specific validation.",
   "download": {
     "url": "https://github.com/xenia-canary/xenia-canary/releases/download/e6c8c7f/xenia_canary_linux.AppImage",
