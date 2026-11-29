@@ -39,10 +39,9 @@ for a while, not completed, and play checks do not judge sound by themselves.
   ([console preparation](CONSOLE_PREPARATION.md#demons-souls-ps5-kytyps5-fork-2026-11-29)).
   The owner is playing it through Marquee (2026-11-29): saves written, about
   60 fps by the window title. The keyboard-layout patch is installed. Open: a
-  recorded gameplay result, controller, stutter
-  ([performance](CONSOLE_PREPARATION.md#performance-measured-2026-11-29-rtx-5090-9950x3d-unpatched-fork):
-  precompile effect unmeasured, parallel mode untried), its package and source
-  archive.
+  controller, the owner's judgement of stutter now that the precompiled shaders
+  load ([performance](CONSOLE_PREPARATION.md#performance-measured-2026-11-29-rtx-5090-9950x3d-unpatched-fork);
+  parallel mode untried), its package and source archive.
 - **TMNT: Shredder's Revenge (PS5)** reached gameplay on the general `kytyps5`
   runner in a hidden check. Open: saves across a restart, sound heard, its
   package.
@@ -79,17 +78,14 @@ Steam first, then Epic, then GOG ([store milestones](#store-milestones-retained)
 Checked with hidden play checks, tests and builds. Finished items leave this list;
 their result goes to the registry or the owning guide.
 
-1. **Demon's Souls after the shader precompile:** hidden run from the owner's
-   save (play checks restore saves) with frame times recorded. A hidden run is
-   not the owner's play, so it cannot close the stutter item.
-2. **TMNT:** save, restart and load; a `.marquee` package, verified.
-3. **Untested console games:** the newly added NES, SNES, Game Boy Color and
+1. **TMNT:** save, restart and load; a `.marquee` package, verified.
+2. **Untested console games:** the newly added NES, SNES, Game Boy Color and
    other entries without a result.
-4. **Keyboard under a Russian layout** on the other emulators.
-5. **Windows games past the menus**, leaving licence screens and sign-ins alone.
-6. **App during a command-line launch:** no library error while `marquee launch`
+3. **Keyboard under a Russian layout** on the other emulators.
+4. **Windows games past the menus**, leaving licence screens and sign-ins alone.
+5. **App during a command-line launch:** no library error while `marquee launch`
    runs.
-7. **Archive intake:** an entry limit that takes a game the size of Demon's Souls
+6. **Archive intake:** an entry limit that takes a game the size of Demon's Souls
    (242,951 entries).
 
 ### Waits for the owner

@@ -458,7 +458,13 @@ passed. The next live gate is gameplay, followed by native save and relaunch.
   had no display, NVIDIA's driver then reports another `pipelineCacheUUID`, and
   the game silently ignored the cache (no `Static pipeline binaries:` line in its
   log). With the display and its login file passed in, the cache header matches
-  the one the game writes. Effect on stutter is not measured yet.
+  the one the game writes. The second run logs `Static pipeline binaries: 44479
+  pipelines, 69923 binaries, 3565 MiB`, and the shader prefetch finds its inputs.
+- **After it** (hidden run from the owner's save, one short walk in the Outpost
+  Passage): in the 50 s windows covering the walk, 99% of frames within 17.1 ms,
+  5 to 13 frames over 25 ms, 3 to 6 over 50 ms, worst about 100 ms. There is no
+  frame-time record of the same route before, and the owner's stuttering spots
+  were not visited. Check the log line after a driver or program change.
 - **Not yet tried:** `KYTY_SPECULATE=4` (parallel command translation, the fork's
   experimental option); `KYTY_UFFD_WP=1`.
 - **Tools:** `<state>/options.env` takes `KYTY_NAME=value` lines. While
