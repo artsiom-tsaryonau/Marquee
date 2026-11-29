@@ -42,10 +42,12 @@ for a while, not completed, and play checks do not judge sound by themselves.
   controller, a save and reload past the first save point,
   the remaining drops (owner: much better with the precompiled shaders) ([performance](CONSOLE_PREPARATION.md#performance-measured-2026-11-29-rtx-5090-9950x3d-unpatched-fork);
   parallel mode untried), its package and source archive.
-- **Gran Turismo (owner, 2026-11-30).** The PS1 download is the PAL release
-  (`SCES_009.84`), not yet imported or checked; Gran Turismo Sport (PS4) was
-  still downloading. Gran Turismo 4 is imported from the owner's RAR: PAL
-  `SCES_517.19` 1.00, not yet play-checked. Neither GT4 project below takes that
+- **Gran Turismo (owner, 2026-11-30).** The PAL PS1 game (`SCES_009.84`, added
+  with `marquee add`) and PAL Gran Turismo 4 (`SCES_517.19` 1.00) both reached a
+  race in hidden checks ([registry](../catalog/compat.json)); open: sound heard,
+  saves across a restart. Gran Turismo Sport (PS4) is two `.pkg` files in RARs,
+  not importable yet, and its DLC archive is damaged.
+  Neither GT4 project below takes that
   disc. Owner's links, read from their READMEs, none tried:
   [GTStaticRecomp](https://github.com/LorenzoAlfaro/GTStaticRecomp) (PS1, MIT,
   Windows, built from the **USA** `SCUS-94194` disc, so not this dump);

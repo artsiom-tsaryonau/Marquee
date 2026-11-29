@@ -59,9 +59,11 @@ it runs without stutter. Results are from one Fedora PC with an NVIDIA RTX
 | Nintendo DS | Pokemon - Edicion Platino | Playable |
 | Nintendo 3DS | Driver - Renegade | Playable |
 | Nintendo 3DS | Pokemon Moon | Playable |
+| PlayStation | Gran Turismo | Playable |
 | PlayStation | Metal Gear Solid | Playable |
 | PlayStation | Silent Hill | Playable |
 | PlayStation | XS Moto | Playable |
+| PlayStation 2 | Gran Turismo 4 | Playable |
 | PlayStation 2 | Grand Theft Auto - Vice City | Playable |
 | PlayStation 2 | Need for Speed - Underground | Playable |
 | PlayStation 3 | Demon's Souls | Playable |
