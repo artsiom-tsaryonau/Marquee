@@ -36,18 +36,13 @@ for a while, not completed, and play checks do not judge sound by themselves.
 - **Multi-disc PS1** games are one entry; F8 changes discs, and there is no
   automatic change ([PS1](PS1.md#multi-disc-games)). Open: a game's own disc
   prompt reached; other disc systems.
-- **Xbox 360 Arcade, the only games still stopping before gameplay:** the SEGA
-  Bass Fishing package and the Dreamcast Collection disc menu ignore input. The
-  cause is not input delivery: on 2026-11-29 a logging Xenia build showed the
-  collection menu receiving A and Start from `XamInputGetState` with no Xenia
-  dialog open (an earlier test showed the same for Bass Fishing). Neither called
-  `XamInputGetKeystrokeEx`, and patching that path changed nothing, so no patch
-  was kept. Untested lead: these packages run as trials under Xenia's default
-  `license_mask = 0`; changing it unlocks full versions, so it is the owner's
-  call. Upstream build `1650ca7` (2026-11-29, reworks in-process title launch)
-  behaved the same on both, so the pin stays at `e6c8c7f`. The collection's four
-  games are separate library entries. Packages with
-  separate data files are not supported.
+- **Xbox 360:** the only entry still stopping before gameplay is the Dreamcast
+  Collection disc menu: it receives A and Start (logging build, 2026-11-29) and
+  ignores them; upstream `1650ca7` behaves the same. Its games are separate
+  library entries. Arcade packages run as trials under Xenia's default
+  `license_mask = 0`; for the four from that disc the owner turned full mode on
+  in per-game files ([console preparation](CONSOLE_PREPARATION.md#xbox-360-arcade-full-mode-and-pop-ups-2026-11-29)).
+  Packages with separate data files are not supported.
 - **Owner checks:** Stop on a frozen game (STOP1), a DriveClub race through
   Install and Play (DC1), Shipwright's first launch (PATCH3), The Order's sound,
   Pacific Rift add-on licences.

@@ -287,15 +287,15 @@
       "system": "xbox360",
       "key": "58410A34",
       "status": "gameplay",
-      "checked": "2026-11-28",
-      "note": "Driving. Arcade package from the Dreamcast Collection disc; runs as a trial."
+      "checked": "2026-11-29",
+      "note": "Full mode (owner's per-game config): all modes and four drivers; into an Arcade run by keyboard. Pop-ups answered by per-game headless=true."
     },
     {
       "system": "xbox360",
       "key": "58410A25",
       "status": "gameplay",
-      "checked": "2026-11-28",
-      "note": "Emerald Coast as Sonic; trial. On the Game button press A (J): Xenia crashed once after Enter there."
+      "checked": "2026-11-29",
+      "note": "Full mode (owner's per-game config): Adventure into Station Square; Trial is greyed out."
     },
     {
       "system": "xbox360",
@@ -307,9 +307,9 @@
     {
       "system": "xbox360",
       "key": "58410A83",
-      "status": "boots",
+      "status": "gameplay",
       "checked": "2026-11-29",
-      "note": "Stays on the lure demo. Input is delivered; Xenia patches to the keystroke path changed nothing (it is not called). Cause unknown."
+      "note": "Picked a lure and cast. Hold Start (Enter) about half a second at the title. The owner enabled full mode for it; a save-data pop-up then needs Left, Enter, or per-game headless=true. Holding A did not reel in."
     },
     {
       "system": "ps4",

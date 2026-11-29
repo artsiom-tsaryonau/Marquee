@@ -364,3 +364,20 @@ with the previous 857 entries preserved. Its display title was cleaned and artwo
 refresh completed. Facts search returned two same-title Xbox 360 candidates, so no
 ambiguous provider match was applied. Full checks and the production desktop build
 passed. The next live gate is gameplay, followed by native save and relaunch.
+
+## Xbox 360 Arcade: full mode and pop-ups (2026-11-29)
+
+- **Full mode** is a per-owner choice, not a Marquee default. Xenia reads
+  `<data>/xenia/xdg-data/config/<TitleID>.config.toml`; `[Content] license_mask = 1`
+  there changes only that title. Xenia does not check ownership.
+- **Pop-ups.** In full mode, Crazy Taxi and SEGA Bass Fishing ask to create save
+  data in a Xenia pop-up, and the game gets no input while it is open. Controller
+  buttons from the keyboard do nothing there: `ImGuiDrawer::UpdateGamepads`
+  skips the keyboard's emulated pad (source, `e6c8c7f`). By hand: **Left, then
+  Enter**, or click. `[UI] headless = true` in the same file makes Xenia take each
+  pop-up's default button.
+- **Bass Fishing** had been recorded as ignoring input. With full mode it reaches
+  this pop-up when Start is held about 0.5 s (earlier checks used shorter
+  presses). Whether trial mode would also pass with the longer press was not
+  tested.
+
