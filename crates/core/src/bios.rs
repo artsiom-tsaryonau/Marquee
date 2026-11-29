@@ -491,14 +491,33 @@ fn ensure_pcsx2_controls(text: &str) -> String {
 /// DuckStation itself from `duckstation/bios`. Marquee installs and updates the
 /// emulator, so DuckStation's own updater must not offer to replace it at launch.
 pub fn seed_duckstation(xdg_config: &Path) -> Result<()> {
+    set_duckstation_keys(
+        xdg_config,
+        &[
+            ("Main", "SetupWizardIncomplete", "false"),
+            ("AutoUpdater", "CheckAtStartup", "false"),
+        ],
+    )
+}
+
+/// DuckStation then inserts the next disc when a game stops the CD drive. It
+/// does not work for every game; the pause menu's Change Disc always does.
+pub fn duckstation_auto_disc_change(xdg_config: &Path) -> Result<()> {
+    set_duckstation_keys(xdg_config, &[("CDROM", "AutoDiscChange", "true")])
+}
+
+fn set_duckstation_keys(xdg_config: &Path, keys: &[(&str, &str, &str)]) -> Result<()> {
     let ini = xdg_config.join("duckstation").join("settings.ini");
     let text = if ini.is_file() {
         fs::read_to_string(&ini)?
     } else {
         String::new()
     };
-    let updated = set_ini_value(&text, "Main", "SetupWizardIncomplete", "false");
-    let updated = set_ini_value(&updated, "AutoUpdater", "CheckAtStartup", "false");
+    let updated = keys
+        .iter()
+        .fold(text.clone(), |text, (section, key, value)| {
+            set_ini_value(&text, section, key, value)
+        });
     if updated != text {
         let parent = ini.parent().unwrap_or(xdg_config);
         fs::create_dir_all(parent)?;

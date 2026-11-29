@@ -157,6 +157,12 @@ pub struct Edition {
     /// `wishlist` or `owned` for a game that has no files yet.
     #[serde(default)]
     pub wanted: Option<String>,
+    /// For a later disc of a multi-disc game: the first disc's edition.
+    #[serde(default)]
+    pub disc_of: Option<String>,
+    /// On the first disc of a multi-disc game: how many discs it has.
+    #[serde(default)]
+    pub disc_count: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

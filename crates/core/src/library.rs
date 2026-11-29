@@ -554,7 +554,8 @@ pub fn snapshot_editions(db: &Db) -> Result<Vec<Edition>> {
     let covers: BTreeMap<String, String> = db.list_cover_paths()?.into_iter().collect();
     let infos = crate::romfacts::list(db)?;
     let wanted = crate::wanted::statuses(db)?;
-    db.list_editions()?
+    let mut editions = db
+        .list_editions()?
         .into_iter()
         .map(|row| {
             let media_missing = match &row.media_id {
@@ -591,15 +592,38 @@ pub fn snapshot_editions(db: &Db) -> Result<Vec<Edition>> {
                 missing: media_missing,
                 serial: attached.and_then(|m| m.serial.clone()),
                 region: attached.and_then(|m| m.region.clone()),
+                disc_of: None,
+                disc_count: 0,
             })
         })
-        .collect()
+        .collect::<Result<Vec<_>>>()?;
+    crate::discs::mark(&mut editions, &media);
+    Ok(editions)
 }
 
 pub fn find_media_for_edition(db: &Db, edition_id: &str) -> Result<Option<MediaFile>> {
     Ok(snapshot_media(db)?
         .into_iter()
         .find(|m| m.edition_id == edition_id))
+}
+
+/// The discs of this game, when it has more than one.
+pub fn disc_set(db: &Db, edition_id: &str) -> Result<Option<Vec<crate::discs::Disc>>> {
+    let editions = db.list_editions()?;
+    let media = snapshot_media(db)?;
+    let sets = crate::discs::sets(media.iter().filter(|m| m.available).filter_map(|m| {
+        let edition = editions
+            .iter()
+            .find(|e| e.media_id.as_ref() == Some(&m.id))?;
+        Some((
+            edition.id.as_str(),
+            edition.system.as_str(),
+            m.path.as_path(),
+        ))
+    }));
+    Ok(sets
+        .into_iter()
+        .find(|discs| discs.iter().any(|d| d.edition_id == edition_id)))
 }
 
 pub(crate) fn ingest_ps3_disc(

@@ -76,6 +76,10 @@ export interface Edition {
   info?: GameInfo | null;
   /** `wishlist` or `owned` for a game that has no files yet. */
   wanted?: 'wishlist' | 'owned' | null;
+  /** For a later disc of a multi-disc game: the first disc's edition. */
+  disc_of?: string | null;
+  /** On the first disc of a multi-disc game: how many discs it has. */
+  disc_count?: number;
 }
 
 /** Genre, year, developer, publisher, players and description, from libretro and TheGamesDB. */

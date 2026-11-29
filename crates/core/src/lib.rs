@@ -8,6 +8,7 @@ pub mod console;
 pub mod cue;
 pub mod db;
 pub mod desktop_rendering;
+pub mod discs;
 pub mod downloads;
 pub mod emulators;
 pub mod error;
@@ -364,6 +365,7 @@ impl Core {
             extra_args,
             sink,
             Some(self.paths.pcsx2_xdg_config()),
+            Some(&self.paths.data_dir),
             self._lock.clone(),
         )
     }

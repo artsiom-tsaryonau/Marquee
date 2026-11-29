@@ -52,6 +52,7 @@ pub fn launch(
     extra_args: &[String],
     sink: Arc<dyn EventSink>,
     xdg_config: Option<std::path::PathBuf>,
+    data_dir: Option<&Path>,
     lease: Arc<crate::instance::InstanceLock>,
 ) -> Result<Session> {
     let (session, argv, runner_kind, isolate) = {
@@ -124,7 +125,18 @@ pub fn launch(
             .ok()
             .or(db.get_setting("display_mode")?);
         let fullscreen = mode.as_deref() == Some("fullscreen");
-        let argv = runners::launch_argv(&runner, &media.path, extra_args, fullscreen)?;
+        // A multi-disc game starts from its playlist, whichever disc was asked for.
+        let mut image = media.path.clone();
+        let mut disc_set = false;
+        if runner.kind == RunnerKind::Duckstation {
+            if let Some(data_dir) = data_dir {
+                if let Some(discs) = crate::library::disc_set(&db, edition_id)? {
+                    image = crate::discs::write_playlist(data_dir, &discs)?;
+                    disc_set = true;
+                }
+            }
+        }
+        let argv = runners::launch_argv(&runner, &image, extra_args, fullscreen)?;
         let session_id = Uuid::new_v4().to_string();
         let started = now_rfc3339();
         db.insert_session(&session_id, edition_id, &runner.id, &started, "running")?;
@@ -158,6 +170,10 @@ pub fn launch(
                 .find_map(|a| a.strip_prefix("XDG_CONFIG_HOME="))
             {
                 let _ = crate::profiles::prepare(Path::new(home));
+                if disc_set {
+                    // Change disc by itself when the game stops the drive.
+                    let _ = crate::bios::duckstation_auto_disc_change(Path::new(home));
+                }
             }
         }
         // Generic catalogue emulators: write the entry's seed files (first-run

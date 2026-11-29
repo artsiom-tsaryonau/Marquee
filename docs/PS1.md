@@ -195,3 +195,26 @@ uniform placeholder. Treat a PS1 cover as "a" cover, not necessarily the exact d
 2. Add a PS1 BIOS in DuckStation; confirm `missing` → `unverified`/`launch-tested`.
 3. Confirm covers for a disc that *does* carry a serial.
 4. Still PS2-only for now: `.cue`/`.bin` pairing, multi-disc, `.pbp`.
+
+## Multi-disc games
+
+Added 2026-11-29. Two entries are discs of one game only when their file paths
+are identical once `(Disc N)` or `(Disc N of M)` is removed from the file and
+folder names, with disc 1 present and no number twice. Titles alone never join.
+
+- The app shows one entry (the first disc, without the disc tag, with the disc
+  count). `marquee list` still shows every disc.
+- With DuckStation, Play writes `<data>/discsets/ps1/<game>.m3u`, launches that
+  and turns on DuckStation's `CDROM/AutoDiscChange`: it inserts the next disc when
+  the game stops the CD drive. DuckStation says this does not work for every
+  game. By hand: Esc → **Change Disc**.
+- Memory cards: DuckStation's per-game card is named by its own disc-set database
+  where it knows the game (Metal Gear Solid uses one card for both discs), else by
+  the playlist name, which stays the same.
+- A package holds every disc, whichever one is exported.
+
+Checked with Metal Gear Solid (USA, Rev 1): boot from the playlist, manual change
+to disc 2 in the same session, and a package export and import that kept the two
+discs together. The automatic change was not observed (it is hours into the
+game). PS2, Saturn and other disc systems are not grouped.
+

@@ -50,9 +50,8 @@ export function editionToGame(edition: Edition, snap: LibrarySnapshot): GameEntr
     id: edition.id,
     runnerOverride: edition.runner_override ?? undefined,
     title: edition.title,
-    tagline: edition.serial
-      ? `${edition.serial}${edition.region ? ` · ${edition.region}` : ''}`
-      : '',
+    tagline: [edition.serial, edition.region, (edition.disc_count ?? 0) > 1 ? `${edition.disc_count} discs` : null]
+      .filter(Boolean).join(' · '),
     platform,
     source: 'rom',
     launchMethod: edition.system === 'renpy' ? 'native' : edition.system === 'windows' ? 'compatibility' : 'emulation',
@@ -102,7 +101,9 @@ export function coverSrc(path: string | null): string | undefined {
 }
 
 export function gamesFromSnapshot(snap: LibrarySnapshot): GameEntry[] {
-  return projectCatalogue(snap.editions.map((edition) => enrichIdentity(editionToGame(edition, snap))), snap);
+  // Later discs belong to the first disc's entry; DuckStation changes between them.
+  const games = snap.editions.filter((edition) => !edition.disc_of);
+  return projectCatalogue(games.map((edition) => enrichIdentity(editionToGame(edition, snap))), snap);
 }
 
 export { pickRunner };

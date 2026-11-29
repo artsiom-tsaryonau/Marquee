@@ -333,7 +333,30 @@ fn plain_source(path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// A disc image and, for a cue sheet, the tracks it lists.
+fn disc_files(image: &Path, out: &mut Vec<(String, PathBuf)>) -> Result<()> {
+    plain_source(image)?;
+    let name = file_name(image)?;
+    out.push((format!("game/{name}"), image.to_path_buf()));
+    if name.to_ascii_lowercase().ends_with(".cue") {
+        let parent = image
+            .parent()
+            .ok_or_else(|| invalid("the game file has no folder"))?;
+        for track in cue_files(image)? {
+            let path = parent.join(&track);
+            plain_source(&path)?;
+            out.push((format!("game/{track}"), path));
+        }
+    }
+    Ok(())
+}
+
 fn plan_export(db: &Db, paths: &Paths, edition_id: &str) -> Result<Plan> {
+    // A multi-disc game is one package, whichever disc was asked for.
+    let discs = crate::library::disc_set(db, edition_id)?;
+    let edition_id = discs
+        .as_ref()
+        .map_or(edition_id, |discs| discs[0].edition_id.as_str());
     let edition = db
         .edition_by_id(edition_id)?
         .ok_or_else(|| invalid("that game is not in the library"))?;
@@ -341,7 +364,10 @@ fn plan_export(db: &Db, paths: &Paths, edition_id: &str) -> Result<Plan> {
         .filter(|m| m.available)
         .ok_or_else(|| invalid("the game's files are not available"))?;
     let system = edition.system.clone();
-    let title = edition.display_title.unwrap_or(edition.scan_title);
+    let mut title = edition.display_title.unwrap_or(edition.scan_title);
+    if let (Some(_), Some((name, _))) = (&discs, crate::discs::split(&title)) {
+        title = name;
+    }
     // The title ID can name a folder; PlayStation serials carry a dot.
     let mut title_id: String = media
         .serial
@@ -448,23 +474,31 @@ fn plan_export(db: &Db, paths: &Paths, edition_id: &str) -> Result<Plan> {
         version = Some(game.proton);
         collect_without(folder, "game", &in_folder_save, &mut sources)?;
         Some(file_name(folder)?)
-    } else if extension == "cue" {
-        plain_source(&media.path)?;
-        sources.push((format!("game/{entry}"), media.path.clone()));
-        for name in cue_files(&media.path)? {
-            let track = parent.join(&name);
-            plain_source(&track)?;
-            sources.push((format!("game/{name}"), track));
+    } else if extension == "cue" || discs.is_some() {
+        match &discs {
+            Some(discs) => {
+                for disc in discs {
+                    disc_files(&disc.path, &mut sources)?;
+                }
+                let mut names: Vec<_> = sources.iter().map(|(name, _)| name).collect();
+                names.sort();
+                if names.windows(2).any(|pair| pair[0] == pair[1]) {
+                    return Err(invalid("two discs have files with the same name"));
+                }
+            }
+            None => disc_files(&media.path, &mut sources)?,
         }
-        Some(
-            media
-                .path
-                .file_stem()
-                .and_then(|n| n.to_str())
-                .ok_or_else(|| invalid("a file name is not valid UTF-8"))?
-                .trim()
-                .to_owned(),
-        )
+        let stem = media
+            .path
+            .file_stem()
+            .and_then(|n| n.to_str())
+            .ok_or_else(|| invalid("a file name is not valid UTF-8"))?;
+        // A folder named for one disc would stop the others from matching it.
+        let stem = match (&discs, crate::discs::split(stem)) {
+            (Some(_), Some((name, _))) => name,
+            _ => stem.to_owned(),
+        };
+        Some(stem.trim().to_owned())
     } else {
         // Games spread over several files need rules of their own; refusing them
         // is better than exporting half a game.

@@ -72,7 +72,7 @@ A package is a ZIP64 with stored (uncompressed) members: `marquee.json`
 | Game | What is packaged |
 | --- | --- |
 | Single file (ISO, ROM, XCI/NSP, XISO) | The file |
-| PS1 and Saturn CD | The `.cue` and the tracks it lists |
+| PS1 and Saturn CD | The `.cue` and the tracks it lists; every disc of a multi-disc PS1 game |
 | PS4 | Game folder, its `-UPDATE` or `-patch` folder, shadPS4 add-ons |
 | PS3 disc image | The image, plus an update installed in RPCS3 (`update/`) |
 | PS3 installed game | Its `dev_hdd0/game/<ID>` folder; imports back into RPCS3 |
