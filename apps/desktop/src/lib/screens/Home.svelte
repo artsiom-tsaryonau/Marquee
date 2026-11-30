@@ -13,6 +13,10 @@
   import { homeAtmosphere } from '../art';
   import type { Art } from '../types';
   import { libraryView } from '../libraryView.svelte';
+  import { onDestroy } from 'svelte';
+  import { canonicalId } from '../unified';
+  import { GameArtwork } from '../gameArtwork.svelte';
+  import { genreTags } from '../gameMedia';
 
 
   const personal = $derived(app.games.filter((g) => g.source !== 'catalogue'));
@@ -43,27 +47,33 @@
   function browse(p: import('../types').Platform) { Object.assign(libraryView('all'), { discovery:false, platform:p, query:'', sourceFilter:'', region:'', language:'', revision:'', playerMode:'', missingMetadata:'', installedOnly:false, noFiles:false, favOnly:false }); app.go('library'); }
 
   const g = $derived(app.mode === 'big' && app.hero?.source !== 'catalogue' ? app.hero : app.defaultHero());
+  const artwork=new GameArtwork();
+  $effect(()=>{if(g)void artwork.load(app.api,canonicalId(g));});
+  onDestroy(()=>artwork.dispose());
   // Keep the previous image until the latest selection is decoded. Cancelling
   // the effect prevents a slow earlier request from replacing a newer preview.
-  let preview = $state<{ art: Art; url?: string }>({ art: homeAtmosphere });
+  let preview = $state<{ art: Art; url?: string;wide:boolean }>({ art: homeAtmosphere,wide:false });
+  let failedImages=$state<string[]>([]);
   $effect(() => {
     const art = g?.art ?? homeAtmosphere;
-    const url = g?.heroUrl ?? g?.coverUrl;
+    const featured=[g?.heroUrl,...(g?.screenshots??[]).map(shot=>shot.url),...artwork.items.map(item=>item.url)].find(url=>url&&!failedImages.includes(url));
+    const url = featured ?? (g?.coverUrl&&!failedImages.includes(g.coverUrl)?g.coverUrl:undefined);
+    const wide=!!featured;
     let cancelled = false;
     if (url) {
       const image = new Image();
       image.src = url;
       image.decode().then(
-        () => { if (!cancelled) preview = { art, url }; },
-        () => { if (!cancelled) preview = { art }; },
+        () => { if (!cancelled) preview = { art, url,wide }; },
+        () => { if (!cancelled) failedImages=[...failedImages,url]; },
       );
     } else {
-      preview = { art };
+      preview = { art,wide:false };
     }
     return () => { cancelled = true; };
   });
   const empty = $derived(!g);
-  const wide = $derived(!!g?.heroUrl);
+  const wide = $derived(preview.wide);
   const poster = $derived(!wide ? (preview.url ?? undefined) : undefined);
   const addFolder = () => app.addGames();
   const playReady = $derived(!!g && canPlay(g));
@@ -105,10 +115,10 @@
           <span class="kicker">{g.lastPlayed && g.id === app.defaultHero()?.id ? 'Pick up where you left off' : 'Selected'}</span>
           <span class="pill">{gameSourceLabel(g)}</span>
           {#if g.platform !== 'unknown'}<span class="platform-label"><PlatformIcon platform={g.platform} size={22} />{platformLabel[g.platform]}</span>{/if}
-          {#if g.genre}<span class="dot">•</span><span>{g.genre}</span>{/if}
           {#if g.year}<span class="dot">•</span><span>{g.year}</span>{/if}
         </div>
         <h1 class="title" title={g.title}>{cleanTitle(g.title)}</h1>
+        {#if g.genre}<div class="genres" aria-label="Genres">{#each genreTags(g.genre) as genre}<span>{genre}</span>{/each}</div>{/if}
         {#if g.description}<p class="tagline">{g.description}</p>{/if}
         {#if status}<p class="availability">{status.label}</p>{/if}
         <div class="meta">
@@ -169,21 +179,18 @@
 <style>
   .home {
     position: relative;
+    --feature-height:clamp(380px,42vw,540px);
   }
   .hero-art {
     position: absolute;
     inset: 0 0 auto 0;
-    height: 100%;
-    max-height: 370px;
+    height: var(--feature-height);
     overflow: hidden;
     z-index: 0;
-    -webkit-mask-image: linear-gradient(180deg, #000 58%, transparent),
-      linear-gradient(90deg, transparent 0, #000 42%);
-    mask-image: linear-gradient(180deg, #000 58%, transparent),
-      linear-gradient(90deg, transparent 0, #000 42%);
-    -webkit-mask-composite: source-in;
-    mask-composite: intersect;
+    -webkit-mask-image:linear-gradient(180deg,#000 70%,transparent);
+    mask-image:linear-gradient(180deg,#000 70%,transparent);
   }
+  .hero-art::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,var(--bg) 0%,var(--bg) 45%,color-mix(in srgb,var(--bg) 98%,transparent) 55%,transparent 82%);}
   .hero-layer {
     position: absolute;
     inset: 0;
@@ -193,7 +200,7 @@
   .hero-art.blurred .hero-layer { filter: blur(36px) saturate(0.7) brightness(0.3); transform: scale(1.25); }
   .hero-art.blurred { -webkit-mask-image: linear-gradient(180deg, #000 20%, transparent 95%); mask-image: linear-gradient(180deg, #000 20%, transparent 95%); }
   /* Light-theme text needs a light surface even when the cover is very dark. */
-  :global(:root[data-theme='light']) .hero-art { opacity: .12; }
+  :global(:root[data-theme='light']) .hero-art.blurred { opacity: .35; }
   :global(:root[data-theme='light']) .hero-art.blurred .hero-layer { filter: blur(36px) saturate(.6); }
   .hero-cover {
     width: 100%;
@@ -204,14 +211,15 @@
   .hero {
     position: relative;
     z-index: 1;
-    min-height: 300px;
+    min-height: var(--feature-height);
+    box-sizing:border-box;
     gap: 32px;
     display: flex;
     align-items: flex-end;
-    padding: 56px var(--gutter) 24px;
+    padding: 64px var(--gutter) 36px;
   }
   .info {
-    width: min(720px, 100%);
+    width: min(580px, 52%);
     display: flex;
     flex-direction: column;
     gap: 14px;
@@ -235,13 +243,14 @@
     flex: none;
     margin-left: auto;
     align-self: flex-end;
-    width: clamp(120px, 14vw, 190px);
+    width: clamp(180px, 25vw, 300px);
     aspect-ratio: 2 / 3;
     object-fit: contain;
     border-radius: var(--radius);
     box-shadow: 0 24px 50px -16px rgb(0 0 0 / 0.9), 0 0 0 1px rgb(255 255 255 / 0.08);
   }
-  @media (max-width: 760px) { .poster { display: none; } }
+  @media (max-width: 760px) { .poster { display: none; }.info{width:100%;}.hero-art::after{background:linear-gradient(0deg,var(--bg) 5%,var(--bg) 62%,transparent);}.hero{padding-top:150px;} }
+  .genres{display:flex;flex-wrap:wrap;gap:6px;}.genres span{padding:4px 8px;border-radius:5px;background:var(--surface-strong);font-size:var(--font-caption);color:var(--text-soft);}
   .strip {
     position: relative;
     z-index: 1;

@@ -106,7 +106,7 @@
 </script>
 
 <section aria-label="Saved archive preparation">
-  <h3>Prepare game files</h3>
+  <h3 id="prepare-files-heading" tabindex="-1">Prepare game files</h3>
   <p>Choose the platform, then inspect the selected archives. Originals are always kept. Firmware, installers, updates and unsupported console packages need their own setup workflow.</p>
   {#if paths.length}
     <label>Platform

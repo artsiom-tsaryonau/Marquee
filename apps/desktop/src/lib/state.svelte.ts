@@ -632,6 +632,11 @@ class AppState {
   // ---- Share games with your own other devices (optional, off by default) ----
   transfers = $state<TransferStatus | null>(null);
   transferError = $state('');
+  transferBusy = $state<Record<string,string>>({});
+  transferActionErrors = $state<Record<string,string>>({});
+  shareBusy = $state<Record<string,boolean>>({});
+  shareErrors = $state<Record<string,string>>({});
+  private transferRevision=0;
   torrentSettingsBusy = $state(false);
   private transferWatchers = 0;
   private transferTimer: ReturnType<typeof setInterval> | undefined;
@@ -646,22 +651,21 @@ class AppState {
 
   async refreshDownloads() {
     try {
-      const [jobs, browser, transfers] = await Promise.all([
+      const [jobs, browser] = await Promise.all([
         this.api.preparationJobs(),
         this.api.browserJobs(),
-        this.torrentsOn ? this.api.transferStatus() : Promise.resolve(null),
+        this.torrentsOn ? this.refreshTransfers() : Promise.resolve(),
       ]);
-      if (transfers) this.transfers = transfers;
-      this.downloadActivity = activityCounts(jobs, transfers?.items ?? [], browser);
+      this.downloadActivity = activityCounts(jobs, this.torrentsOn ? this.transfers?.items ?? [] : [], browser);
     } catch {
       // The downloads panel reports its own errors. This refresh only updates the badge.
     }
   }
 
   async refreshTransfers() {
-    if (!this.torrentsOn) { this.transfers = null; return; }
-    try { this.transfers = await this.api.transferStatus(); this.transferError = ''; }
-    catch (err) { this.transferError = (err as { message?: string }).message ?? 'Could not read saved transfers'; }
+    const revision=++this.transferRevision;
+    try { const status=await this.api.transferStatus();if(revision===this.transferRevision){this.transfers=status;this.transferError='';} }
+    catch (err) { if(revision===this.transferRevision)this.transferError = (err as { message?: string }).message ?? 'Could not read saved transfers'; }
   }
 
   /** Poll while a screen that shows transfers is open. Returns the cleanup. */
@@ -688,12 +692,14 @@ class AppState {
   }
 
   async shareGame(game: GameEntry) {
+    if(this.shareBusy[game.id])return;
+    this.shareBusy[game.id]=true;delete this.shareErrors[game.id];
     try {
       await this.api.transferShare(game.id);
       await this.refreshTransfers();
     } catch (err) {
-      this.notify((err as { message?: string }).message ?? 'Could not share this game');
-    }
+      this.shareErrors[game.id]=(err as { message?: string }).message ?? 'Could not share this game';
+    }finally{delete this.shareBusy[game.id];}
   }
 
   async getFromLink(link: string) {
@@ -711,30 +717,33 @@ class AppState {
   }
 
   async stopTransfer(item: TransferItem) {
-    try {
-      await this.api.transferStop(item.info_hash);
-      await this.refreshTransfers();
-      this.notify('Stopped. Your game files were not touched.');
-    } catch (err) {
-      this.notify((err as { message?: string }).message ?? 'Could not stop');
-    }
+    if(await this.controlTransfer(item,'stop'))this.notify('Stopped. Files and history are kept; Resume can continue later.');
   }
 
   async pauseTransfer(item: TransferItem, paused: boolean) {
+    await this.controlTransfer(item,paused?'pause':'resume');
+  }
+  private async controlTransfer(item: TransferItem, action:'stop'|'pause'|'resume') {
+    const hash=item.info_hash;if(!hash||this.transferBusy[hash])return false;
+    this.transferBusy[hash]=action;delete this.transferActionErrors[hash];
     try {
-      if (paused) await this.api.transferPause(item.info_hash);
-      else await this.api.transferResume(item.info_hash);
+      if(action==='stop')await this.api.transferStop(hash);
+      else if(action==='pause')await this.api.transferPause(hash);
+      else await this.api.transferResume(hash);
       await this.refreshTransfers();
-    } catch (err) { this.notify((err as { message?: string }).message ?? 'Could not change transfer'); }
+      return true;
+    } catch (err) {this.transferActionErrors[hash]=(err as {message?:string}).message??'Could not change transfer';return false;}
+    finally{delete this.transferBusy[hash];}
   }
 
-  async copyTransferLink(item: TransferItem) {
-    if (!item.link) return;
+  async copyTransferLink(item: Pick<TransferItem,'link'>) {
+    if (!item.link) return false;
     try {
       await navigator.clipboard.writeText(item.link);
       this.notify('Link copied. Paste it into Marquee on your other device.');
+      return true;
     } catch {
-      this.notify(item.link);
+      return false;
     }
   }
 

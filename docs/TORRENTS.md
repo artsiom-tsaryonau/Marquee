@@ -111,3 +111,13 @@ public peer/discovery rejection, incoming/outgoing session filtering, pause/resu
 manager restart and legacy adoption, owned destinations, piece verification,
 preparation receipts and publication recovery. Rendered UI acceptance uses an
 isolated library and synthetic game archive; it does not establish game playability.
+
+## Audit follow-up — 30 November 2026
+
+See the [torrent integration audit](TORRENT_AUDIT_2026-11-30.md) for findings,
+verification and remaining priorities. Saved history stays visible when transfers
+are disabled; per-transfer controls suppress duplicate requests and keep errors
+beside the item. Share links have a manual-copy fallback, and game pages show
+share preparation/retry/resume status. Hashing jobs are deduplicated in the manager.
+Completed sharing does not inflate the Downloads badge. Saved-peer editing,
+selective files and destination/free-space review remain follow-up work.

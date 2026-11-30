@@ -4,6 +4,29 @@ import { MediaUrls } from '../src/lib/mediaUrls.svelte';
 import { browseCollections, collectionPreview, collectionSummary, collectionTitle } from '../src/lib/mediaBrowser';
 import { mediaContext, toolsContext, settingsContext, gameDetailContext, BrowseScroll } from '../src/lib/browseContext';
 import { commands } from '../src/lib/api/core';
+import { GameArtwork, featuredImages } from '../src/lib/gameArtwork.svelte';
+import { TorrentFileReview } from '../src/lib/torrentReview.svelte';
+
+test('featured artwork prefers backgrounds, excludes spoilers and survives independent URL failures',async()=>{
+  const asset=(id,title,over={})=>({id,title,kind:'image',available:true,spoiler:false,...over});
+  const collection={assets:[asset('shot','Screenshot 1'),asset('bg','Background artwork'),asset('secret','Screenshot 2',{spoiler:true}),asset('cover','Box cover'),asset('gone','Screenshot 3',{available:false})]};
+  assert.deepEqual(featuredImages([collection,collection]).map(item=>item.id),['bg','shot']);
+  const art=new GameArtwork();
+  await art.load({mediaCollections:async()=>[collection],mediaUrl:async id=>{if(id==='shot')throw new Error('Unavailable');return '/'+id;}},'game');
+  assert.equal(art.items.length,1);assert.equal(art.items[0].kind,'hero');
+  let finish;const pending=art.load({mediaCollections:()=>new Promise(resolve=>finish=resolve),mediaUrl:async id=>'/'+id},'old-game');
+  art.dispose();finish([collection]);await pending;assert.deepEqual(art.items,[]);
+});
+
+test('torrent reviews clear the old path/token on replacement failure and ignore disposed pickers',async()=>{
+  const review=new TorrentFileReview();
+  await review.choose({pickTorrent:async()=>'/first.torrent',transferReview:async()=>({review_token:'first'})});
+  assert.equal(review.path,'/first.torrent');
+  await review.choose({pickTorrent:async()=>'/broken.torrent',transferReview:async()=>{throw new Error('Malformed metadata');}});
+  assert.equal(review.review,null);assert.equal(review.path,'');assert.equal(review.error,'Malformed metadata');
+  let finish;const pending=review.choose({pickTorrent:()=>new Promise(resolve=>finish=resolve),transferReview:async()=>({review_token:'late'})});
+  review.dispose();finish('/late.torrent');await pending;assert.equal(review.review,null);
+});
 
 test('linked video commands are shared and external videos stay in video browsing',async()=>{
   const calls=[];const api=commands(async(cmd,args)=>{calls.push([cmd,args]);});

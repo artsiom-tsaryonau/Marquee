@@ -67,7 +67,7 @@ test('catalog systems choose the default emulator', () => {
 test('download activity ignores finished work', () => {
   const counts = activityCounts(
     [{ state: 'preparing' }, { state: 'registered' }, { state: 'failed' }],
-    [{ state: 'downloading' }, { state: 'complete' }, { state: 'error' }, { state: 'source_missing' }],
+    [{ state: 'downloading' }, { state: 'complete' }, { state: 'sharing' }, { state: 'seeding' }, { state: 'error' }, { state: 'source_missing' }],
     [{ state: 'waiting' }, { state: 'completed' }],
   );
   assert.deepEqual(counts, { preparation: 2, torrents: 3, browser: 1 });

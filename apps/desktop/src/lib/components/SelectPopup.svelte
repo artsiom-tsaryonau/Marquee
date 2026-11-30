@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { popupPosition, nextOption } from '../selectPopup';
+  import { popupPosition, nextOption, optionScrollTop } from '../selectPopup';
 
   // Keep each original select (and its Svelte bindings, labels and form value).
   // Render its popup in HTML so GTK and browser native menus cannot diverge.
@@ -23,8 +23,9 @@
     if (!select) return;
     const r = select.getBoundingClientRect();
     const groups = options.filter((option, i) => option.group && option.group !== options[i - 1]?.group).length;
-    position = popupPosition(r, { width: window.innerWidth, height: window.innerHeight }, options.length * 44 + groups * 34 + 14);
+    position = popupPosition(r, { width: window.innerWidth, height: window.innerHeight }, popup ? popup.scrollHeight+2 : options.length * 44 + groups * 34 + 14);
   }
+  function focusOption(index:number){const option=popup?.querySelector<HTMLButtonElement>(`[data-index="${index}"]`);if(option&&popup){option.focus({preventScroll:true});popup.scrollTop=optionScrollTop(option.offsetTop,option.offsetHeight,popup.scrollTop,popup.clientHeight);}else popup?.focus({preventScroll:true});}
   async function show(target: HTMLSelectElement) {
     if (select === target) { close(true); return; }
     close();
@@ -39,11 +40,17 @@
     target.setAttribute('aria-controls', 'marquee-select-options');
     place();
     await tick();
-    (popup?.querySelector<HTMLButtonElement>(`[data-index="${active}"]`) ?? popup)?.focus();
+    place();await tick();focusOption(active);
   }
   function attach(node: HTMLDivElement) {
     const dialog = select?.closest('[role="dialog"]');
-    if (dialog) dialog.appendChild(node);
+    (dialog??document.body).appendChild(node);
+    // The top layer escapes dialog transforms, clipping and compositor layers,
+    // while remaining a descendant of the dialog for its keyboard focus trap.
+    const topLayer=typeof node.showPopover==='function';
+    if(topLayer){node.setAttribute('popover','manual');node.showPopover();}
+    const observer=new ResizeObserver(()=>place());observer.observe(node);
+    return {destroy(){observer.disconnect();if(topLayer&&node.matches(':popover-open'))node.hidePopover();}};
   }
   function choose(index: number) {
     if (!select || select.disabled || options[index]?.disabled) return;
@@ -68,7 +75,7 @@
         const found = available.find(i => options[i].label.toLocaleLowerCase().startsWith(search.toLocaleLowerCase()));
         if (found !== undefined) active = found;
       }
-      popup?.querySelector<HTMLButtonElement>(`[data-index="${active}"]`)?.focus();
+      focusOption(active);
     }
   }
   onMount(() => {
@@ -134,7 +141,8 @@
 {/if}
 
 <style>
-  .select-popup { position: fixed; z-index: 10000; overflow: auto; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--select-bg); color: var(--text); box-shadow: 0 12px 32px #0008; }
+  .select-popup { position: fixed;inset:auto;margin:0;box-sizing:border-box; z-index: 10000; overflow: auto; padding: 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--select-bg); color: var(--text); box-shadow: 0 12px 32px #0006;backdrop-filter:none; }
+  .select-popup::backdrop{background:transparent;pointer-events:none;}
   button { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 40px; padding: 10px 12px; border: 0; border-radius: 5px; color: inherit; background: transparent; font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
   button:hover, button:focus-visible, button[aria-selected='true'] { background: var(--select-bg-hover); }
   button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }

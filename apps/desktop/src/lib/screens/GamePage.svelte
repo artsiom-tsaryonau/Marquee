@@ -23,6 +23,9 @@
   import GameMediaHub from '../components/GameMediaHub.svelte';
   import PlayHistory from '../components/PlayHistory.svelte';
   import XeniaSaves from '../components/XeniaSaves.svelte';
+  import TransferLink from '../components/TransferLink.svelte';
+  import GameControls from '../components/GameControls.svelte';
+  import { genreTags } from '../gameMedia';
   let headlessActive = $state(false);
   const savedDetails = untrack(() => gameDetailContext(app.current ? canonicalId(app.current) : ''));
   let tab = $state<GameDetailTab>(savedDetails.tab);
@@ -141,7 +144,7 @@
       {#if g.coverUrl && (g.heroUrl || g.screenshots?.length)}<img class="summary-cover" src={g.coverUrl} alt="{cleanTitle(g.title)} cover" />{/if}
       {#if g.description}<p class="short-description">{g.description.length > 450 ? `${g.description.slice(0,447)}…` : g.description}</p>{:else}<p class="short-description">{cleanTitle(g.title)}{g.year ? ` · ${g.year}` : ''}<br />{platformLabel[g.platform]}</p>{/if}
       <dl><dt>Platform</dt><dd><span class="platform-label"><PlatformIcon platform={g.platform} size={22} />{platformLabel[g.platform]}</span></dd>{#if g.year}<dt>Released</dt><dd>{g.year}</dd>{/if}{#if g.developer}<dt>Developer</dt><dd>{g.developer}</dd>{/if}{#if g.publisher}<dt>Publisher</dt><dd>{g.publisher}</dd>{/if}{#if g.players}<dt>Players</dt><dd>{g.players}</dd>{/if}</dl>
-      {#if g.genre}<div class="genre-tag">{g.genre}</div>{/if}
+      {#if g.genre}<div class="genre-tags" aria-label="Genres">{#each genreTags(g.genre) as genre}<span>{genre}</span>{/each}</div>{/if}
       {#if g.descriptionSource}<p class="media-credit">Details: {detailsSourceLabel(g.descriptionSource)}</p>{/if}
     </aside>
   </div>
@@ -210,7 +213,7 @@
           {#if g.descriptionSource}<p class="media-credit">Description source: {detailsSourceLabel(g.descriptionSource)}</p>{/if}
         </section>
         {#if g.lutris}<h3>Managed by Lutris</h3><p class="about">Lutris manages installation and compatibility settings. Refresh its connection in Tools after installing or playing.</p>{/if}
-        {#if keys}<section class="game-keys"><h3>Keyboard</h3><ul class="reqs glass-panel">{#each keys.split(' · ') as key}<li>{key}</li>{/each}</ul><p class="media-credit">Marquee's default keys. Changes made inside the emulator are not shown.</p></section>{/if}
+        {#if keys}<GameControls summary={keys}/>{/if}
         {#if port}<h3>Requirements</h3><ul class="reqs glass-panel"><li>{port.name}{port.version ? ` · ${port.version}` : ''} · {port.status === 'not-installed' ? 'Not installed' : 'Installed'}</li><li>{port.requirement}</li></ul>{/if}
         {#if g.source === 'port' && port}<PlayHistory portId={port.id} />{:else if g.source !== 'catalogue'}<PlayHistory editionId={g.id} />{/if}
         {#if g.platform === 'xbox360' && offline}<XeniaSaves editionId={g.id} />{/if}
@@ -259,12 +262,18 @@
         {#if offline}<button class="btn glass small" data-nav onclick={() => app.go('tools')}><Icon name="settings" size={16} />{['renpy','windows'].includes(g.platform) ? 'Runner settings' : 'Emulator settings'}</button>{/if}
       {#if offline}
         {#if app.torrentsOn && app.torrentSettings.seeding}
-          {#if !share}
-            <button class="btn glass" data-nav onclick={() => app.shareGame(g)}><Icon name="share" /> Share</button>
+          {#if !share || !share.info_hash && share.state==='error'}
+            <button class="btn glass" data-nav disabled={app.shareBusy[g.id]} onclick={() => app.shareGame(g)}><Icon name="share" />{app.shareBusy[g.id]?'Preparing share…':share?'Retry sharing':'Share'}</button>
           {:else}
-            {#if share.link}<button class="btn glass" data-nav onclick={() => app.copyTransferLink(share)}><Icon name="share" /> Copy link</button>{/if}
-            {#if share.info_hash}<button class="btn glass" data-nav onclick={() => app.stopTransfer(share)}><Icon name="x" /> Stop sharing</button>{/if}
+            <p class="transfer-status" role="status">{transferLine(share)}</p>
+            {#if share.link}<TransferLink link={share.link}/>{/if}
+            {#if share.info_hash}
+              {#if ['paused','error'].includes(share.state)}<button class="btn glass small" data-nav disabled={!!app.transferBusy[share.info_hash]} onclick={()=>app.pauseTransfer(share,false)}>{share.state==='error'?'Retry sharing':'Resume sharing'}</button>{/if}
+              <button class="btn glass" data-nav disabled={!!app.transferBusy[share.info_hash]} onclick={() => app.stopTransfer(share)}><Icon name="x" /> Stop sharing</button>
+              {#if app.transferActionErrors[share.info_hash]}<p class="transfer-status" role="alert">{app.transferActionErrors[share.info_hash]}</p>{/if}
+            {/if}
           {/if}
+          {#if app.shareErrors[g.id] || share?.state==='error'}<p class="transfer-status" role="alert">{app.shareErrors[g.id]||share?.error}</p>{/if}
         {/if}
       {:else if g.lutris}
         <button class="btn glass" data-nav onclick={() => app.go('tools')}><Icon name="settings" /> Lutris connection</button>
@@ -305,7 +314,7 @@
   .short-description { font-size: var(--font-body); line-height: 1.65; color: var(--text-soft); margin: 0 0 20px; max-width: 65ch; }
   .feature-summary dl { display: grid; grid-template-columns: 90px minmax(0,1fr); gap: 10px 12px; margin: 0; font-size: var(--font-small); line-height: 1.5; }
   .feature-summary dt { color: var(--text-dim); } .feature-summary dd { margin: 0; color: var(--text-soft); overflow-wrap: anywhere; }
-  .genre-tag { display: inline-block; margin-top: 20px; padding: 5px 9px; border-radius: 4px; background: var(--field); color: var(--text-soft); font-size: var(--font-caption); }
+  .genre-tags {display:flex;flex-wrap:wrap;gap:7px;margin-top:20px;}.genre-tags span{padding:5px 9px;border-radius:4px;background:var(--field);color:var(--text-soft);font-size:var(--font-caption);}
   .launch-toolbar { margin: 0 var(--gutter) 12px; padding: 18px 20px; display: flex; align-items: center; flex-wrap: wrap; gap: 20px 32px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
   .launch-toolbar .actions { margin: 0; } .launch-toolbar .play-strip { flex: 1 1 460px; padding: 0; border: 0; background: transparent; gap: 18px 28px; }
   @media(max-width:900px) { .feature-layout { grid-template-columns: 1fr; } .feature-summary { padding: 4px 0 0; } .summary-cover { display: none; } .feature-summary dl { grid-template-columns: 100px minmax(0,1fr); } }
@@ -474,5 +483,4 @@
     background: rgb(52 211 153 / 0.18);
     color: var(--ok);
   }
-  .game-keys .reqs { display: flex; flex-wrap: wrap; gap: 6px 22px; }
 </style>

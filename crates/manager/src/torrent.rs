@@ -52,6 +52,21 @@ struct Job {
     name: String,
     error: Option<String>,
 }
+fn reserve_share_job(jobs: &mut Vec<Job>, edition: &str, name: &str) -> bool {
+    if jobs
+        .iter()
+        .any(|job| job.edition_id == edition && job.error.is_none())
+    {
+        return false;
+    }
+    jobs.retain(|job| job.edition_id != edition);
+    jobs.push(Job {
+        edition_id: edition.into(),
+        name: name.into(),
+        error: None,
+    });
+    true
+}
 struct Inner {
     dir: PathBuf,
     state_dir: PathBuf,
@@ -928,15 +943,13 @@ fn share(core: &Arc<Host>, request: ShareRequest) -> Result<()> {
         .into_owned();
 
     let epoch = inner.epoch.load(Ordering::SeqCst);
-    inner
-        .jobs
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .push(Job {
-            edition_id: edition_id.clone(),
-            name: name.clone(),
-            error: None,
-        });
+    if !reserve_share_job(
+        &mut inner.jobs.lock().unwrap_or_else(|e| e.into_inner()),
+        &edition_id,
+        &name,
+    ) {
+        return Ok(());
+    }
     std::thread::spawn(move || {
         let result: Result<()> = (|| {
             let engine = inner.engine(&settings, false, epoch)?;
@@ -1425,6 +1438,27 @@ pub(crate) fn write_state(path: &Path, bytes: &[u8]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn share_preparation_is_idempotent_and_failed_retries_replace_the_old_job() {
+        let mut jobs = Vec::new();
+        assert!(reserve_share_job(&mut jobs, "game-one", "One"));
+        assert!(!reserve_share_job(&mut jobs, "game-one", "One again"));
+        assert!(reserve_share_job(&mut jobs, "game-two", "Two"));
+        assert_eq!(jobs.len(), 2);
+        jobs.iter_mut()
+            .find(|job| job.edition_id == "game-one")
+            .unwrap()
+            .error = Some("Drive unavailable".into());
+        assert!(reserve_share_job(&mut jobs, "game-one", "Retry one"));
+        assert_eq!(jobs.len(), 2);
+        let retry = jobs
+            .iter()
+            .find(|job| job.edition_id == "game-one")
+            .unwrap();
+        assert!(retry.error.is_none());
+        assert_eq!(retry.name, "Retry one");
+    }
 
     fn completed_archive() -> (
         tempfile::TempDir,

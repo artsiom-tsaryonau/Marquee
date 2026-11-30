@@ -78,7 +78,8 @@ export function transferLine(t: { state: string; kind: string; downloaded: numbe
     case 'complete': return 'Download complete · retained files; installation is separate';
     case 'seeding': return `Download complete · seeding · ${bytes(t.uploaded)} uploaded`;
     case 'error': return t.error ?? 'Something went wrong';
-    default: return t.kind === 'get' ? `Done · sharing it onward · ${bytes(t.uploaded)} uploaded` : `Sharing with your other devices · ${bytes(t.uploaded)} uploaded`;
+    case 'sharing': return t.kind === 'get' ? `Download complete · sharing it onward · ${bytes(t.uploaded)} uploaded` : `Sharing with your other devices · ${bytes(t.uploaded)} uploaded`;
+    default: return 'Transfer status unavailable';
   }
 }
 

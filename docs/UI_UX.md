@@ -374,3 +374,25 @@ requirements, saved-project and install/job state. Saving a project does not
 install it; Review & install opens the common port dialog, now mounted globally.
 Unknown imported projects remain visibly unsupported for installation. Online
 provider browsing and subscriptions remain future work.
+
+## Home artwork, Controls and dropdown follow-up — 2026-11-30
+
+Home now uses featured backgrounds/screenshots already stored in each game's
+image collections, falling back to its cover. A larger banner reserves a readable
+text surface in both themes. The main game gallery also includes those images,
+preserves explicit image selection and falls back across image failures. Covers
+keep their natural proportions without the large gray landscape frame. Genre
+lists render as individual tags in Home and game details.
+
+The former Keyboard block is now **Controls**: a code-native keyboard diagram,
+controller face symbols, grouped bindings and an optional mapping preview.
+Hover/focus highlights the actual mapped keys. Unavailable controls stay explicit;
+the diagram does not send game input or invent bindings. Reduced motion disables
+animated previews.
+
+Dropdowns measure rendered option height, including wrapped emulator names, and
+scroll the menu instead of the page to expose the active option. Supported
+runtimes use the popover top layer to escape transformed/clipped dialog surfaces,
+while retaining original select bindings and modal focus containment. Other
+runtimes retain the HTML popup fallback. Live native/browser visual acceptance
+is pending because the browser access host remains unavailable.

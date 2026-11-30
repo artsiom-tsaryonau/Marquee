@@ -17,3 +17,10 @@ export function nextOption(disabled: boolean[], current: number, key: string) {
   if (position < 0) return key === 'ArrowUp' ? available[available.length - 1] : available[0];
   return available[(position + (key === 'ArrowUp' ? -1 : 1) + available.length) % available.length];
 }
+
+/** Scroll only the menu, never the page or a transformed dialog ancestor. */
+export function optionScrollTop(top:number,height:number,scroll:number,viewport:number){
+  if(top<scroll+6)return Math.max(0,top-6);
+  if(top+height>scroll+viewport-6)return Math.max(0,top+height-viewport+6);
+  return scroll;
+}

@@ -790,3 +790,39 @@ test('a runner made for one title is preferred for it and never used for another
   // With only the title runner installed, other games have none.
   assert.equal(pickRunner({ ...snap, runners: [snap.runners[0]], settings: { selected_runner_ids: {} } }, 'ps5', null, 'PPSA06732'), null);
 });
+
+test('saved transfers remain visible while disabled and late status responses cannot rewind them',async()=>{
+  const api=app.api,settings=app.runnerSettings;
+  try{
+    app.runnerSettings={...settings,torrents:{enabled:false,seeding:false}};
+    const pending=[];app.api={...api,transferStatus:()=>new Promise((resolve,reject)=>pending.push({resolve,reject}))};
+    const old=app.refreshTransfers(),latest=app.refreshTransfers();
+    pending[1].resolve({enabled:false,seeding:false,items:[{info_hash:'saved',state:'paused'}]});await latest;
+    pending[0].reject(new Error('Stale failure'));await old;
+    assert.equal(app.transfers.items[0].info_hash,'saved');assert.equal(app.transferError,'');
+  }finally{app.api=api;app.runnerSettings=settings;app.transfers=null;app.transferError='';}
+});
+
+test('transfer controls suppress overlapping actions and retain retryable per-item errors',async()=>{
+  const api=app.api;const item={info_hash:'hash',state:'downloading'};let finish,stops=0;
+  try{
+    app.transferBusy={};app.transferActionErrors={};
+    app.api={...api,transferPause:()=>new Promise(resolve=>finish=resolve),transferStop:async()=>{stops++;throw new Error('Manager offline');},transferStatus:async()=>({enabled:true,seeding:false,items:[]})};
+    const pause=app.pauseTransfer(item,true);assert.equal(app.transferBusy.hash,'pause');
+    await app.stopTransfer(item);assert.equal(stops,0);
+    finish();await pause;assert.equal(app.transferBusy.hash,undefined);
+    await app.stopTransfer(item);assert.equal(app.transferActionErrors.hash,'Manager offline');
+    app.api={...app.api,transferStop:async()=>{stops++;}};
+    await app.stopTransfer(item);assert.equal(app.transferActionErrors.hash,undefined);assert.equal(stops,2);
+  }finally{app.api=api;app.transferBusy={};app.transferActionErrors={};}
+});
+
+test('clipboard failure returns a manual-copy result instead of a disappearing share-link toast',async()=>{
+  const previous=Object.getOwnPropertyDescriptor(globalThis,'navigator');
+  try{
+    Object.defineProperty(globalThis,'navigator',{configurable:true,value:{clipboard:{writeText:async()=>{throw new Error('Unavailable');}}}});
+    assert.equal(await app.copyTransferLink({link:'magnet:?xt=example'}),false);
+    let copied='';Object.defineProperty(globalThis,'navigator',{configurable:true,value:{clipboard:{writeText:async text=>{copied=text;}}}});
+    assert.equal(await app.copyTransferLink({link:'magnet:?xt=example'}),true);assert.equal(copied,'magnet:?xt=example');
+  }finally{if(previous)Object.defineProperty(globalThis,'navigator',previous);else delete globalThis.navigator;}
+});

@@ -2,6 +2,33 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { canPlay, gameStatus, portAction, portReviewNote, emulatorName } from '../src/lib/presentation';
 
+test('controls preserve actual keys, separate controller buttons and keep unavailable controls explicit',async()=>{
+  const {controlBindings}=await import('../src/lib/controls');
+  const bindings=controlBindings('J Cross · L Circle · WASD move · Q/E L1/R1 · J K U I = A B X Y · F11 fullscreen · Left Shift Circle · arrows D-pad · no L2/R2');
+  assert.deepEqual(bindings[0],{keys:['J'],action:'Cross',symbol:'✕',unavailable:false});
+  assert.deepEqual(bindings.find(row=>row.action==='move').keys,['W','A','S','D']);
+  assert.deepEqual(bindings.find(row=>row.action==='L1').keys,['Q']);
+  assert.deepEqual(bindings.find(row=>row.action==='R1').keys,['E']);
+  assert.deepEqual(bindings.find(row=>row.action==='X').keys,['U']);
+  assert.deepEqual(bindings.find(row=>row.action==='fullscreen').keys,['F11']);
+  assert.ok(bindings.some(row=>row.keys.includes('ShiftLeft')));
+  assert.deepEqual(bindings.at(-1),{keys:[],action:'L2/R2',symbol:'',unavailable:true});
+});
+
+test('genre tags split provider lists without splitting hyphenated names',async()=>{
+  const {genreTags}=await import('../src/lib/gameMedia');
+  assert.deepEqual(genreTags('Action, Adventure; RPG | Action / Action-adventure'),['Action','Adventure','RPG','Action-adventure']);
+  assert.deepEqual(genreTags(''),[]);
+});
+
+test('select menu scrolling reveals wrapped options without moving a visible option',async()=>{
+  const {optionScrollTop}=await import('../src/lib/selectPopup');
+  assert.equal(optionScrollTop(6,72,0,160),0);
+  assert.equal(optionScrollTop(78,44,0,160),0);
+  assert.equal(optionScrollTop(200,44,0,120),130);
+  assert.equal(optionScrollTop(6,72,130,120),0);
+});
+
 test('platform shortcuts stay bounded while retaining a selected uncommon or removed platform', async () => {
   const {platformShortcuts}=await import('../src/lib/platformBrowse');
   const platforms=['windows','ps2','ps1','gba','ds','dreamcast','saturn','unknown'];
