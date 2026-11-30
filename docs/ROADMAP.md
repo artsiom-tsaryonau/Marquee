@@ -50,6 +50,14 @@ for a while, not completed, and play checks do not judge sound by themselves.
   same; raw bytes show a zeroed file header and no end record). shadPS4's Linux
   reports for the game say it does not start
   ([118](https://github.com/shadps4-compatibility/shadps4-game-compatibility/issues/118)).
+  Leads (2026-11-30, none tried): shadPS4 merged
+  [PR 4953](https://github.com/shadps4-emu/shadPS4/pull/4953) (menu previews) on
+  2026-11-08, after the pinned v0.21.0; the
+  [GT-Researches fork](https://github.com/LeVonikke/GT-Researches) (GPL-2.0) has
+  GT Sport notes: it boots with fixes there (a zero `SYSTEM_VER`, a save search
+  loop, a shader permutation bug) and still crashed in the intro (last work
+  2026-09-06). Next: prepare base and update, run the newest shadPS4 build, then
+  compare its failure with those notes.
   Neither GT4 project below takes that
   disc. Owner's links, read from their READMEs, none tried:
   [GTStaticRecomp](https://github.com/LorenzoAlfaro/GTStaticRecomp) (PS1, MIT,
@@ -87,6 +95,16 @@ for a while, not completed, and play checks do not judge sound by themselves.
   `license_mask = 0`; for the four from that disc the owner turned full mode on
   in per-game files ([console preparation](CONSOLE_PREPARATION.md#xbox-360-arcade-full-mode-and-pop-ups-2026-11-29)).
   Packages with separate data files are not supported.
+- **Packages that carry their setup (owner goal, 2026-11-30; not started).**
+  One package shape for every game, from which Marquee can set the game up
+  without hand work. Today's [`.marquee` packages](PORTABLE_PACKAGES.md) carry
+  game files (with updates and add-ons for some systems), the entry and the
+  runner ID and version. Missing: which per-title fix or emulator build is needed
+  (PRAGMATA's RE Engine build, Demon's Souls' patched fork, patched shadPS4
+  builds), allowed title settings and key bindings, and the firmware, BIOS or
+  keys the destination must have. Proposed: the manifest names reviewed recipes
+  by ID, import checks them and builds or installs what is missing; a package
+  never carries scripts, emulator programs, firmware, keys or (by default) saves.
 - **One way to add games:** `marquee add` identifies and routes files, game
   folders and download folders ([intake](INTAKE.md#adding-games-one-entry-2026-11-30)).
   Open, in order: an app and browser screen with drag and drop; BIOS and Windows
