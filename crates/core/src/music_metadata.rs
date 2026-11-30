@@ -4,7 +4,7 @@ use std::io::{self, Read, Seek, SeekFrom};
 use symphonia::core::{
     formats::FormatOptions,
     io::{MediaSource, MediaSourceStream},
-    meta::{Limit, MetadataOptions},
+    meta::{Limit, MetadataOptions, StandardTagKey, Value},
     probe::{Hint, ProbeResult},
     units::TimeBase,
 };
@@ -76,6 +76,33 @@ pub(crate) fn artwork(file: File, extension: &str) -> Option<Vec<u8>> {
     probe.format.metadata().current().and_then(choose)
 }
 
+pub(crate) fn title(file: File, extension: &str) -> Option<String> {
+    let mut probe = probe(file, extension, 0)?;
+    let choose = |revision: &symphonia::core::meta::MetadataRevision| {
+        revision.tags().iter().find_map(|tag| {
+            if tag.std_key != Some(StandardTagKey::TrackTitle) {
+                return None;
+            }
+            let Value::String(value) = &tag.value else {
+                return None;
+            };
+            let value: String = value
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(300)
+                .collect();
+            let value = value.trim();
+            (!value.is_empty()).then(|| value.to_owned())
+        })
+    };
+    if let Some(metadata) = probe.metadata.get() {
+        if let Some(title) = metadata.current().and_then(choose) {
+            return Some(title);
+        }
+    }
+    probe.format.metadata().current().and_then(choose)
+}
+
 fn probe(file: File, extension: &str, visual_bytes: usize) -> Option<ProbeResult> {
     let source = ProbeFile {
         file,
@@ -99,9 +126,49 @@ fn probe(file: File, extension: &str, visual_bytes: usize) -> Option<ProbeResult
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::io::Write;
+    pub(crate) fn tagged_mp3(title: &str) -> Vec<u8> {
+        let mut payload = vec![3]; // ID3v2.4 UTF-8 text.
+        payload.extend(title.as_bytes());
+        let size = |n: usize| {
+            [
+                ((n >> 21) & 127) as u8,
+                ((n >> 14) & 127) as u8,
+                ((n >> 7) & 127) as u8,
+                (n & 127) as u8,
+            ]
+        };
+        let mut frame = b"TIT2".to_vec();
+        frame.extend(size(payload.len()));
+        frame.extend([0, 0]);
+        frame.extend(payload);
+        let mut bytes = b"ID3\x04\0\0".to_vec();
+        bytes.extend(size(frame.len()));
+        bytes.extend(frame);
+        for _ in 0..8 {
+            bytes.extend([0xff, 0xfb, 0x90, 0]);
+            bytes.extend([0; 413]);
+        }
+        bytes
+    }
+    #[test]
+    fn embedded_titles_are_bounded_cleaned_and_empty_tags_fall_back() {
+        for (tag, expected) in [
+            (
+                "  Opening\n Theme  ".to_string(),
+                Some("Opening Theme".to_string()),
+            ),
+            ("x".repeat(400), Some("x".repeat(300))),
+            (" \n ".to_string(), None),
+        ] {
+            let mut file = tempfile::tempfile().unwrap();
+            file.write_all(&tagged_mp3(&tag)).unwrap();
+            file.rewind().unwrap();
+            assert_eq!(title(file, "mp3"), expected);
+        }
+    }
     #[test]
     fn id3_front_cover_is_read_without_decoding_the_audio() {
         let mut jpeg = vec![];

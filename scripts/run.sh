@@ -25,17 +25,27 @@ release_binary() {
 build_release() {
   (cd "$root/apps/desktop" && pnpm tauri build --no-bundle "$@")
   (cd "$root" && cargo build --release --locked -p marquee-cli -p marquee-manager)
+  local built_binary
+  built_binary="$(release_binary)"
+  stat -c '%n|%y|%s' "$built_binary" "$(dirname "$built_binary")/marquee-manager" "$(dirname "$built_binary")/marquee" > "$(dirname "$built_binary")/.marquee-release-stamp"
 }
 ensure_release() {
   binary="$(release_binary)"
-  local rebuild=0 changed
+  local rebuild=0 changed build_stamp
+  build_stamp="$(dirname "$binary")/.marquee-release-stamp"
   if [[ ! -x "$binary" || ! -x "$(dirname "$binary")/marquee-manager" || ! -x "$(dirname "$binary")/marquee" || ${MARQUEE_REBUILD:-0} == 1 ]]; then rebuild=1; fi
+  if [[ $rebuild == 0 ]]; then
+    # A shared receipt records a successful build of all three programs. Cargo
+    # may legitimately reuse an older unchanged manager; comparing their ages
+    # alone would rebuild forever. Detect manual rebuilds/replacements instead.
+    if [[ ! -f "$build_stamp" ]] || [[ "$(stat -c '%n|%y|%s' "$binary" "$(dirname "$binary")/marquee-manager" "$(dirname "$binary")/marquee")" != "$(cat "$build_stamp")" ]]; then rebuild=1; fi
+  fi
   if [[ $rebuild == 0 ]]; then
     # Directory mtimes also catch removed inputs; prune build outputs so merely
     # running Vite/pnpm does not invalidate the production executable.
     changed="$(cd "$root" && find apps/desktop crates catalog Cargo.toml Cargo.lock \
       -type d \( -name node_modules -o -name dist -o -name target -o -name gen \) -prune \
-      -o -newer "$binary" -print -quit)"
+      -o -newer "$build_stamp" -print -quit)"
     if [[ -n $changed ]]; then rebuild=1; fi
   fi
   if [[ $rebuild == 1 ]]; then build_release; fi

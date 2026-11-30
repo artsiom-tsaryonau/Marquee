@@ -8,7 +8,7 @@
   import MusicMenu from './MusicMenu.svelte';
   import YoutubeSearch from './YoutubeSearch.svelte';
   import { asError } from '../api/core';
-  import type { MusicAlbum } from '../api/contracts';
+  import type { MusicAlbum, AudioDownload } from '../api/contracts';
   import { mediaContext, BrowseScroll } from '../browseContext';
   import { albumArtwork, albumAvailability } from '../musicArtwork';
   let { gameKey = '', gameTitle = '', library = false }: { gameKey?: string; gameTitle?: string; library?: boolean } = $props();
@@ -23,6 +23,18 @@
   let note = $state('');
   let editing = $state(false);
   let discovering = $state(false);
+  let discoveryTitle = $state(untrack(()=>gameTitle));
+  let discoveryAlbumId = $state('');
+  let download = $state<AudioDownload|null>(null);
+  let downloadError = $state('');
+  let disposed=false;let checkingDownload=false;
+  async function checkDownload(){
+    if(checkingDownload||disposed)return;checkingDownload=true;
+    try{const next=await app.api.musicAudioStatus();if(disposed)return;const finished=download?.running&&!next.running;download=next;downloadError='';if(finished)await refresh();}
+    catch(e){if(!disposed)downloadError=asError(e).message;}
+    finally{checkingDownload=false;}
+  }
+  function findAudio(title:string,albumId:string){discoveryTitle=title;discoveryAlbumId=albumId;discovering=true;}
   let albumId = $state<string | null>(null);
   let title = $state('');
   let titleInput = $state<HTMLInputElement>();
@@ -52,8 +64,8 @@
     busy = true; error = ''; note = '';
     try { await action(); await refresh(); } catch (err) { error = asError(err).message; } finally { busy = false; }
   }
-  onMount(() => { scroll=new BrowseScroll(saved);void run(async () => {}); });
-  onDestroy(()=>{saved.query=query;saved.selected=selected;scroll?.dispose();});
+  onMount(() => { scroll=new BrowseScroll(saved);void run(async () => {});void checkDownload();const timer=setInterval(()=>void checkDownload(),1500);return()=>clearInterval(timer); });
+  onDestroy(()=>{disposed=true;saved.query=query;saved.selected=selected;scroll?.dispose();});
   async function edit(album?: MusicAlbum) { albumId = album?.id ?? null; title = album?.title ?? (library ? '' : `${gameTitle} — Original soundtrack`); artist = album?.artist ?? ''; source = album?.source_url ?? ''; editing = true; await tick(); titleInput?.focus(); }
   function openSearch(event: MouseEvent) {
     if (app.api.kind === 'desktop') { event.preventDefault(); void run(() => app.api.musicFind(gameTitle)); }
@@ -81,10 +93,12 @@
 
 <section class="soundtrack media-browse" aria-label={library ? 'Music library' : 'Game original soundtracks'}>
   <MediaHeader eyebrow={library ? 'YOUR MEDIA LIBRARY' : 'MUSIC FOR THIS GAME'} title={library ? 'Music' : 'Soundtracks'} description={library ? 'Your albums and soundtracks, together. Keep listening while you browse.' : 'Original, remastered or arranged albums, linked to this game.'}>
-    {#if !library}<button class="btn glass" data-nav aria-expanded={discovering} onclick={() => discovering = !discovering}><Icon name="search" size={16} />Find soundtrack</button><a class="btn glass" data-nav href={findUrl} onclick={openSearch} target="_blank" rel="noreferrer">YouTube ↗</a>{/if}
+    <button class="btn glass" data-nav aria-expanded={discovering} onclick={() => {discoveryTitle=gameTitle;discoveryAlbumId='';discovering = !discovering;}}><Icon name="search" size={16} />{library?'Find audio':'Find soundtrack'}</button>{#if !library}<a class="btn glass" data-nav href={findUrl} onclick={openSearch} target="_blank" rel="noreferrer">YouTube ↗</a>{/if}
     <button class="btn primary" data-nav bind:this={addAlbumButton} disabled={busy} onclick={() => edit()}>{library ? 'Add album' : 'Add soundtrack'}</button>
   </MediaHeader>
-  {#if discovering}<YoutubeSearch {gameKey} {gameTitle} onlinked={refresh} />{/if}
+  {#if download?.title}<section class="audio-download glass-panel" aria-label="Soundtrack audio download"><div><strong>{download.title}</strong><p role="status">{download.message}</p>{#if download.error}<p class="error" role="alert">{download.error.message}</p>{/if}</div>{#if download.running}<button class="btn glass small" data-nav onclick={()=>run(async()=>{await app.api.musicAudioCancel();await checkDownload();})}>Cancel download</button>{/if}</section>{/if}
+  {#if downloadError}<p class="error" role="alert">Audio download status: {downloadError}</p>{/if}
+  {#if discovering}{#key discoveryTitle+discoveryAlbumId}<YoutubeSearch {gameKey} gameTitle={discoveryTitle} targetAlbumId={discoveryAlbumId} audioBusy={!!download?.running} onlinked={async()=>{await refresh();await checkDownload();}} />{/key}{/if}
   {#if error}<p class="error" role="alert">{error}</p><button class="btn glass small" data-nav disabled={busy} onclick={() => run(async () => {})}>Retry</button>{/if}
   {#if note}<p role="status">{note}</p>{/if}
   {#if busy}<p class="hint" role="status">Updating soundtracks…</p>{/if}
@@ -110,6 +124,7 @@
     <div class="album-actions">
       <button class="album-play" data-nav aria-label={music.current?.albumId === album.id && (!music.paused || music.loading) ? 'Pause album' : 'Play album'} title={music.current?.albumId === album.id && (!music.paused || music.loading) ? 'Pause album' : 'Play album'} disabled={!album.tracks.some(t => t.available)} onclick={() => toggleAlbum(album)}><Icon name={music.current?.albumId === album.id && (!music.paused || music.loading) ? 'pause' : 'play'} size={25} filled /></button>
       <button class="add-tracks" data-nav disabled={busy} title="Choose local audio files" onclick={() => addFiles(album)}><Icon name="plus" size={18} />Add tracks</button>
+      <button class="btn glass small" data-nav onclick={()=>findAudio(album.title,album.id)}>Find audio</button>
       <MusicMenu label={`Album options for ${album.title}`}><button data-nav disabled={busy} onclick={() => chooseArtwork(album)}><Icon name="image" size={16} />Choose album artwork</button>{#if album.cover_data_url}<button data-nav disabled={busy} onclick={() => run(() => app.api.musicSetCover(album.id, null))}>Remove album artwork</button>{/if}<button data-nav disabled={busy} onclick={() => edit(album)}><Icon name="settings" size={16} />Edit album details</button>{#if !library}<button data-nav disabled={busy} title="The album stays in Music; audio files are kept." onclick={() => run(() => app.api.musicLink(gameKey, album.id, false))}>Unlink from this game</button>{/if}</MusicMenu>
     </div>
     {#if album.tracks.length}
@@ -134,6 +149,9 @@
 </section>
 
 <style>
+  .audio-download { display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;padding:18px;border-radius:12px; }
+  .audio-download>div { min-width:0;flex:1 1 240px;overflow-wrap:anywhere; }
+  .audio-download p { margin:6px 0;font-size:var(--font-small); }
   .album-art { position: relative; overflow: hidden; flex-shrink: 0; }
   .album-art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; border-radius: inherit; }
   .art-credit { display: block; color: var(--text-dim); font-size: var(--font-caption); margin: 6px 0; }

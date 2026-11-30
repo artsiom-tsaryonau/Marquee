@@ -1,5 +1,19 @@
 # Marquee media library and remote playback
 
+### Soundtrack acquisition and UX audit — 2026-11-30
+
+Music now offers explicit **Download audio** for individual YouTube videos and
+tracks selected from playlist previews. Video source links remain links. Audio
+jobs run on the Marquee host, show status/cancel/errors, and import MP3 with
+available embedded metadata/artwork into the existing local player. New local
+imports prefer embedded track titles. Host ffmpeg is required. Jobs are not a
+restart-resumable bulk download queue. See the [audit and collection inventory](UX_MEDIA_AUDIT_2026-11-30.md)
+for supported fields, limits, testing and remaining live acceptance.
+
+Videos collections offer **Link video** for YouTube watch/youtu.be URLs. Linked
+videos open on YouTube and do not become local streams or video downloads.
+Collection titles, linked game covers, spoiler flags and removal work as usual.
+
 Updated 2026-10-25. Owner-selected direction: Marquee hosts its own remote media
 library with a Jellyfin-like experience alongside games. This is a roadmap;
 the implemented OST player serves local desktop/browser use, not remote accounts

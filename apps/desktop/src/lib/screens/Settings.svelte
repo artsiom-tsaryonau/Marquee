@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, onDestroy, tick } from 'svelte';
+  import { settingsContext, BrowseScroll } from '../browseContext';
   import { metadataCoverage } from '../metadataCoverage';
   const coverage = $derived(metadataCoverage(app.games));
   import { app } from '../state.svelte';
@@ -11,9 +12,11 @@
   import WindowsGames from '../components/WindowsGames.svelte';
 
   const categories = [['appearance', 'Appearance'], ['games', 'Games and controls'], ['library', 'Library and import'], ['emulation', 'Emulators and firmware'], ['maintenance', 'Library maintenance'], ['storage', 'Storage'], ['providers', 'Artwork and API keys'], ['devices', 'Local sharing']] as const;
-  let category = $state<string>('appearance');
+  let category = $state<string>(settingsContext.category);
+  let scroll: BrowseScroll | undefined;
   let drafts = $state<Record<string, string>>({});
-  onMount(() => void app.loadKeys());
+  onMount(() => { scroll = new BrowseScroll(settingsContext); void app.loadKeys().finally(async () => { await tick(); scroll?.restore(); }); });
+  onDestroy(() => { settingsContext.category = category; scroll?.dispose(); });
 
   const sourceLabel = (k: KeyInfo) =>
     ({
@@ -270,12 +273,12 @@
     gap: 18px;
   }
   .settings-layout { display:grid; grid-template-columns:220px minmax(0,860px); gap:32px; align-items:start; }
-  .settings-nav { display:grid; gap:6px; position:sticky; top:24px; }
+  .settings-nav { display:grid; gap:6px; position:sticky; top:var(--sticky-top, 24px);max-height:calc(100dvh - var(--sticky-top, 24px) - var(--player-height, 0px) - 16px);overflow-y:auto; }
   .settings-nav button { text-align:left; border:0; border-radius:10px; padding:14px 16px; background:none; color:var(--text-soft); font:inherit; cursor:pointer; }
   .settings-nav button.on { background:var(--field-strong); color:var(--text); font-weight:700; }
   .settings-content { display:grid; gap:18px; min-width:0; }
   section[hidden] { display:none; }
-  @media(max-width:900px) { .settings-layout { grid-template-columns:1fr; gap:18px; } .settings-nav { display:flex; flex-wrap:wrap; position:static; } }
+  @media(max-width:900px) { .settings-layout { grid-template-columns:1fr; gap:18px; } .settings-nav { display:flex; flex-wrap:wrap; position:static;max-height:none; } }
   h1 {
     font-size: var(--font-page-title);
     margin: 0 0 4px;
@@ -290,10 +293,8 @@
   }
   h2 {
     margin: 0 0 8px;
-    font-size: 15px;
-    color: var(--text-dim);
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
+    font-size: var(--font-section-title);
+    color: var(--text);
   }
   .item {
     width: 100%;
@@ -355,6 +356,8 @@
   }
   .key-edit input {
     width: 230px;
+    max-width: 100%;
+    box-sizing: border-box;
     padding: 8px 12px;
     border-radius: 10px;
     border: 1px solid var(--line);
@@ -397,6 +400,7 @@
   }
   .seg {
     display: flex;
+    flex-wrap: wrap;
     background: var(--field);
     border-radius: 12px;
     padding: 3px;

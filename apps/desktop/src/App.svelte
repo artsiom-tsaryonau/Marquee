@@ -40,6 +40,7 @@
   let booting = $state(new URLSearchParams(location.search).get('splash') !== '0');
   let now = $state(new Date());
   let stale = $state(false);
+  let headerHeight = $state(52);
   // The program behind this view can itself be older than its source code.
   let outdated = $state(false);
   const checkStale = () => {
@@ -133,7 +134,8 @@
 {#if app.api.kind === 'web' && app.libraryStatus === 'failed'}
   <WebConnection />
 {:else}
-<div class="shell" class:sidebar-expanded={app.sidebarExpanded} inert={!!(app.launching || app.running || app.installToolId)}>
+<div class="shell" style={`--app-header-height:${headerHeight}px;--sticky-top:${headerHeight + 16}px`} class:sidebar-expanded={app.sidebarExpanded} inert={!!(app.launching || app.running || app.installToolId)}>
+  <a class="skip-content" href="#main-content">Skip to content</a>
   {#if app.mode === 'desktop'}
     <nav id="desktop-navigation" class="side glass-panel" class:expanded={app.sidebarExpanded} aria-label="Main">
       <div class="brand"><span class="mark">M</span><span class="word">Marquee</span></div>
@@ -141,14 +143,14 @@
         <Icon name="sidebar" size={22} />
       </button>
       {#each nav as n (n.route)}
-        <button class="nav" class:on={activeRoute === n.route} aria-current={activeRoute === n.route ? 'page' : undefined} title={n.route === 'library' && app.downloadCount ? `${n.label}, ${app.downloadCount} downloads` : n.label} data-nav onclick={() => app.go(n.route)}>
+        <button class="nav" class:on={activeRoute === n.route} aria-label={n.route === 'library' && app.downloadCount ? `${n.label}, ${app.downloadCount} downloads` : n.label} aria-current={activeRoute === n.route ? 'page' : undefined} title={n.route === 'library' && app.downloadCount ? `${n.label}, ${app.downloadCount} downloads` : n.label} data-nav onclick={() => app.go(n.route)}>
           <Icon name={n.icon} size={22} />
           <span>{n.label}{#if n.route === 'library' && app.downloadCount}<span class="nav-count">{app.downloadCount}</span>{/if}</span>
         </button>
       {/each}
     </nav>
   {:else}
-    <nav class="top" aria-label="Main">
+    <nav class="top" aria-label="Main" bind:clientHeight={headerHeight}>
       <div class="brand"><span class="mark">M</span></div>
       <div class="tabs" data-nav-row>
         {#each nav as n (n.route)}
@@ -163,8 +165,8 @@
     </nav>
   {/if}
 
-  <main>
-    {#if app.mode === 'desktop'}<div class="desktop-toolbar"><span>{nav.find(n => n.route === activeRoute)?.label ?? 'Game details'}</span><button class="screen-mode" data-nav title="Switch to Big Screen" onclick={() => app.mode = 'big'}><Icon name="tv" size={18} /><span>Big Screen</span></button></div>{/if}
+  <main id="main-content" tabindex="-1" style={`scroll-margin-top:${headerHeight + 16}px`}>
+    {#if app.mode === 'desktop'}<div class="desktop-toolbar" bind:clientHeight={headerHeight}><span>{nav.find(n => n.route === activeRoute)?.label ?? 'Game details'}</span><button class="screen-mode" data-nav title="Switch to Big Screen" onclick={() => app.mode = 'big'}><Icon name="tv" size={18} /><span>Big Screen</span></button></div>{/if}
     {#key app.route + (app.route === 'game' ? app.gameId : '')}
       <!-- Keep navigation opaque and replace the page immediately. A delayed
            whole-page fade exposes the backdrop and composites two large pages
@@ -244,6 +246,8 @@
 {/if}
 
 <style>
+  .skip-content { position:fixed;left:16px;top:8px;z-index:100;padding:12px 18px;border-radius:8px;background:var(--surface-strong);color:var(--text);transform:translateY(-180%); }
+  .skip-content:focus { transform:none; }
   .shell {
     --sidebar-width: 76px;
     display: flex;
@@ -381,11 +385,15 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    gap:12px;
+    flex-wrap:wrap;
     padding: 18px var(--gutter);
     background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 85%, transparent), transparent);
   }
   .tabs {
     display: flex;
+    min-width:0;
+    flex:1;
     gap: 6px;
     overflow-x: auto;
     padding: 5px;

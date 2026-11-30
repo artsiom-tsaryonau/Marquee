@@ -32,6 +32,7 @@ mod metadata_search;
 pub mod model;
 pub mod music;
 mod music_discovery;
+mod music_download;
 mod music_metadata;
 pub mod neogeo;
 pub mod owner;
@@ -100,6 +101,7 @@ pub struct Core {
     pub(crate) storage: Mutex<storage::ScanState>,
     pub(crate) storage_moves: Mutex<storage_moves::MoveState>,
     pub(crate) package_job: Mutex<package_jobs::PackageJob>,
+    pub(crate) music_download: Mutex<music_download::AudioDownload>,
     pub(crate) transfers: transfer::Transfers,
     pub(crate) preparation: marquee_manager::Client,
 }
@@ -124,6 +126,7 @@ impl Core {
             storage: Mutex::new(storage::ScanState::default()),
             storage_moves: Mutex::new(storage_moves::MoveState::default()),
             package_job: Mutex::new(package_jobs::PackageJob::default()),
+            music_download: Mutex::new(music_download::AudioDownload::default()),
             source_builds: source_builds::Manager::default(),
             headless: Mutex::new(streaming::headless::State::default()),
             headless_gate: Mutex::new(()),

@@ -1,4 +1,13 @@
 import type { ToolAvailability } from './toolBrowser';
+import type { GameDetailTab } from './gameDetails';
+
+export const settingsContext = { category: 'appearance', scrollY: 0 };
+const gameDetails = new Map<string, { tab: GameDetailTab }>();
+export function gameDetailContext(key: string) {
+  let state = gameDetails.get(key);
+  if (!state) { state = { tab: 'overview' }; gameDetails.set(key, state); }
+  return state;
+}
 
 export type MediaSection = 'soundtrack' | 'images' | 'videos';
 export interface GalleryContext {

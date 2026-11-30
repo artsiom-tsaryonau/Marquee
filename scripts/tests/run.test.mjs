@@ -126,3 +126,26 @@ test('a missing command-line program is built again', (t) => {
   assert.equal(f.run('web').status, 0);
   assert.equal(f.calls().filter(c => c.kind === 'pnpm').length, 2);
 });
+
+test('an older browser backend or manager invalidates a freshly built desktop app', (t) => {
+  const f=fixture(t);
+  assert.equal(f.run('desktop').status,0);
+  const old=new Date('2000-01-01T00:00:00Z');
+  for(const [index,name] of ['marquee','marquee-manager'].entries()){
+    utimesSync(join(f.target,'release',name),old,old);
+    const result=f.run('web',['--no-open']);
+    assert.equal(result.status,0,result.stderr);
+    assert.equal(f.calls().filter(c=>c.kind==='pnpm').length,index+2);
+  }
+});
+
+test('the shared build receipt permits an unchanged cached manager without rebuilding forever', (t) => {
+  const f=fixture(t);assert.equal(f.run('desktop').status,0);
+  const binary=join(f.target,'release/marquee-desktop');const manager=join(f.target,'release/marquee-manager');const cli=join(f.target,'release/marquee');
+  const old=new Date('2000-01-01T00:00:00Z');utimesSync(manager,old,old);
+  // A successful cargo build may leave an unchanged manager at its old mtime.
+  const receipt=spawnSync('stat',['-c','%n|%y|%s',binary,manager,cli],{encoding:'utf8'});
+  assert.equal(receipt.status,0);writeFileSync(join(f.target,'release/.marquee-release-stamp'),receipt.stdout);
+  assert.equal(f.run('web',['--no-open']).status,0);
+  assert.equal(f.calls().filter(c=>c.kind==='pnpm').length,1);
+});

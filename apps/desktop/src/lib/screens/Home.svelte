@@ -81,7 +81,9 @@
     </div>
   </div>
   <header class="hero">
-    {#if empty}
+    {#if empty && app.libraryStatus==='loading'}
+      <div class="info"><h1 class="title">Opening your library</h1><p class="tagline" role="status">Loading games and saved play options…</p></div>
+    {:else if empty}
       <div class="info">
         <p class="eyebrow"><span class="pill">Your game library</span></p>
         <Logo game={{ title: 'Marquee', art: homeAtmosphere }} size="xl" />
@@ -158,10 +160,10 @@
     </nav>
   {/if}
 
-  <Row title="Continue playing" games={continuePlaying} shape="wide" placeholders={empty ? 4 : 0} onPlaceholder={addFolder} />
-  <Row title="Favourites" games={favorites} placeholders={empty ? 6 : 0} />
+  <Row title="Continue playing" games={continuePlaying} shape="wide" placeholders={empty && app.libraryStatus==='empty' ? 4 : 0} onPlaceholder={addFolder} />
+  <Row title="Favourites" games={favorites} placeholders={empty && app.libraryStatus==='empty' ? 6 : 0} />
   <Row title="Wishlist and games without files" games={wanted} />
-  <Row title="Recently added to your library" games={recentlyAdded} placeholders={empty ? 8 : 0} onPlaceholder={addFolder} />
+  <Row title="Recently added to your library" games={recentlyAdded} placeholders={empty && app.libraryStatus==='empty' ? 8 : 0} onPlaceholder={addFolder} />
 </div>
 
 <style>

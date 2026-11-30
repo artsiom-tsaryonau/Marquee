@@ -2,7 +2,27 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MediaUrls } from '../src/lib/mediaUrls.svelte';
 import { browseCollections, collectionPreview, collectionSummary, collectionTitle } from '../src/lib/mediaBrowser';
-import { mediaContext, toolsContext, BrowseScroll } from '../src/lib/browseContext';
+import { mediaContext, toolsContext, settingsContext, gameDetailContext, BrowseScroll } from '../src/lib/browseContext';
+import { commands } from '../src/lib/api/core';
+
+test('linked video commands are shared and external videos stay in video browsing',async()=>{
+  const calls=[];const api=commands(async(cmd,args)=>{calls.push([cmd,args]);});
+  await api.mediaLinkVideo('collection','Trailer','https://youtu.be/abcdefghijk');await api.mediaOpenLink('video-id');
+  assert.deepEqual(calls,[['media_link_video',{collection_id:'collection',title:'Trailer',url:'https://youtu.be/abcdefghijk'}],['media_open_link',{id:'video-id'}]]);
+  const collection={id:'collection',title:'Trailers',game_keys:[],assets:[{id:'video-id',title:'Trailer',kind:'video',available:true,external_url:'https://www.youtube.com/watch?v=abcdefghijk'}]};
+  assert.equal(browseCollections([collection],'video','trailer').length,1);
+  assert.equal(browseCollections([collection],'image','trailer').length,0);
+});
+
+test('Settings category and game detail tabs retain context without sharing state between games',()=>{
+  assert.equal(settingsContext.category,'appearance');
+  settingsContext.category='emulation';
+  assert.equal(settingsContext.category,'emulation');
+  const game=gameDetailContext('game-a');game.tab='metadata';
+  assert.equal(gameDetailContext('game-a').tab,'metadata');
+  assert.equal(gameDetailContext('game-b').tab,'overview');
+  settingsContext.category='appearance';
+});
 
 test('media browsing context survives remounts and separates tabs, games and Tools', () => {
   const game=mediaContext(false,'context-game-a');

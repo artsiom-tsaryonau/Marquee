@@ -460,6 +460,7 @@ export interface StreamingState {
 }
 
 export interface MusicTrack { id: string; title: string; available: boolean; duration_seconds?: number | null }
+export interface AudioDownload { running:boolean; album_id:string; title:string; message:string; added:number|null; error:AppError|null }
 export interface MusicAlbum { id: string; title: string; artist: string; source_url: string; cover_data_url?: string | null; cover_source?: string | null; game_keys?: string[]; tracks: MusicTrack[] }
 export interface MusicDraft { game_key: string; album_id: string | null; title: string; artist: string; source_url: string }
 
@@ -493,7 +494,7 @@ export interface Ps3Inspection {
   diagnostics: string[];
 }
 
-export interface MediaAsset { id:string; title:string; kind:'image'|'video'; bytes:number; source:string; spoiler:boolean; position:number; available:boolean; }
+export interface MediaAsset { id:string; title:string; kind:'image'|'video'; bytes:number; source:string; spoiler:boolean; position:number; available:boolean; external_url?:string; }
 export interface MediaCollection { id:string; title:string; game_keys:string[]; assets:MediaAsset[]; hidden_count?:number; }
 export interface MediaDisc { path:string; source_bytes:number; signature:string; items:{path:string; bytes:number; kind:'image'|'video'; supported:boolean}[]; }
 export interface AppListEntry { id:string; source:string; name:string; project:string|null; display_name:string; repository:string; provider:string; folder_name:string; release_asset_filter:string|null; tags:string[]; icon_url:string|null; recipe_id:string|null; status:'supported_recipe'|'needs_recipe'|'unsupported'; change:'add'|'already_present'|'update'; diagnostics:string[]; original:Record<string,unknown>; }
@@ -553,6 +554,8 @@ export interface LibraryApi {
 
   mediaCollections(gameKey?:string):Promise<MediaCollection[]>;
   mediaCreate(title:string,gameKey?:string):Promise<string>;
+  mediaLinkVideo(collectionId:string,title:string,url:string):Promise<void>;
+  mediaOpenLink(id:string):Promise<void>;
   mediaLink(id:string,gameKey:string,linked:boolean):Promise<void>;
   mediaImport(id:string,paths:string[]):Promise<void>;
   mediaInspectDisc(path:string):Promise<MediaDisc>;
@@ -569,6 +572,9 @@ export interface LibraryApi {
   musicInspectYoutube(url:string):Promise<YoutubePlaylist>;
   musicOpenYoutube(url:string):Promise<void>;
   musicLinkYoutube(gameKey:string,url:string,title:string):Promise<string>;
+  musicAudioStatus():Promise<AudioDownload>;
+  musicAudioStart(albumId:string,url:string,title:string):Promise<void>;
+  musicAudioCancel():Promise<void>;
   musicAlbums(gameKey?: string): Promise<MusicAlbum[]>;
   musicFind(title: string): Promise<void>;
   musicOpenSource(albumId: string): Promise<void>;

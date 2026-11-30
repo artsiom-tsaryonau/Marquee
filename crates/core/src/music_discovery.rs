@@ -77,7 +77,7 @@ fn playlist_id(url: &str) -> Result<&str> {
         .ok_or_else(|| error("Choose a playlist returned by YouTube search"))?;
     Ok(id)
 }
-fn canonical_source(url: &str) -> Result<String> {
+pub(crate) fn canonical_source(url: &str) -> Result<String> {
     if let Ok(id) = playlist_id(url) {
         return Ok(source_url(id, Kind::Playlist));
     }
@@ -138,7 +138,7 @@ fn verify(path: &Path) -> Result<()> {
     }
     Ok(())
 }
-fn helper(data: &Path) -> Result<PathBuf> {
+pub(crate) fn helper(data: &Path) -> Result<PathBuf> {
     if !cfg!(all(target_os = "linux", target_arch = "x86_64")) {
         return Err(error("Managed YouTube search currently supports Linux x86-64. Use the browser search link on this host."));
     }

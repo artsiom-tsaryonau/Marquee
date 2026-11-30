@@ -275,6 +275,19 @@ fn run(core: &Arc<Core>, cmd: &str, args: Value) -> Result<Value> {
             )?,
         )?),
         "music_inspect_youtube" => out(core.music_inspect_youtube(&text(&args, "url")?)?),
+        "music_audio_status" => out(core.music_audio_status()),
+        "media_link_video" => out(core.media_link_video(
+            &text(&args, "collection_id")?,
+            &text(&args, "title")?,
+            &text(&args, "url")?,
+        )?),
+        "media_open_link" => out(core.media_open_link(&text(&args, "id")?)?),
+        "music_audio_cancel" => out(core.music_audio_cancel()?),
+        "music_audio_start" => out(core.music_audio_start(
+            &text(&args, "album_id")?,
+            &text(&args, "url")?,
+            &text(&args, "title")?,
+        )?),
         "music_open_youtube" => out(core.music_open_youtube(&text(&args, "url")?)?),
         "music_link_youtube" => out(core.music_link_youtube(
             &text(&args, "game_key")?,

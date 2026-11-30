@@ -4,6 +4,13 @@ import { MusicPlayer, trackTitle, musicTime } from '../src/lib/music.svelte';
 import { commands } from '../src/lib/api/core';
 import { musicAccent, musicAccents, musicPalette, contrastRatio } from '../src/lib/musicAppearance';
 
+test('audio acquisition uses the same start, status and cancel commands on both clients',async()=>{
+  const calls=[];const api=commands(async(command,args)=>{calls.push([command,args]);return command==='music_audio_status'?{running:true}:undefined;});
+  await api.musicAudioStart('album','https://www.youtube.com/watch?v=abcdefghijk','Opening');
+  assert.deepEqual(await api.musicAudioStatus(),{running:true});await api.musicAudioCancel();
+  assert.deepEqual(calls,[['music_audio_start',{album_id:'album',url:'https://www.youtube.com/watch?v=abcdefghijk',title:'Opening'}],['music_audio_status',undefined],['music_audio_cancel',undefined]]);
+});
+
 const album = {id:'album',title:'OST',artist:'Composer',source_url:'',tracks:[{id:'one',title:'Opening',available:true},{id:'missing',title:'Missing',available:false},{id:'two',title:'Stage',available:true}]};
 function setup() {
   const player = new MusicPlayer();

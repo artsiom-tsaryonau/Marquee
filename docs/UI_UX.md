@@ -8,6 +8,11 @@ Games-library panel, not a top-level destination.
 
 ## Cross-tab audit — 2026-11-30
 
+The [live-service, UX and media follow-up](UX_MEDIA_AUDIT_2026-11-30.md) records
+the current library inventory, header/navigation/loading fixes, retained Settings
+and game-detail context, and explicit soundtrack audio downloads. The local web
+page and music API were checked; rendered browser/native acceptance is pending.
+
 See the [cross-tab UX audit](UX_AUDIT_2026-11-30.md) for the screenshot findings,
 implemented Tools improvements, source-backed principles, remaining priorities
 and visual acceptance limits. Tools now uses progressively disclosed filters,

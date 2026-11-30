@@ -5,7 +5,7 @@
   import type { YoutubeSource, YoutubePlaylist } from '../api/contracts';
   import { musicTime } from '../music.svelte';
   import Icon from './Icon.svelte';
-  let { gameKey = '', gameTitle = '', onlinked }: { gameKey?: string; gameTitle?: string; onlinked: () => Promise<void> } = $props();
+  let { gameKey = '', gameTitle = '', targetAlbumId='', audioBusy=false, onlinked }: { gameKey?: string; gameTitle?: string; targetAlbumId?:string; audioBusy?:boolean; onlinked: () => Promise<void> } = $props();
   let query = $state(untrack(() => `${gameTitle} soundtrack`.trim()));
   let kind = $state<'playlist'|'video'>('playlist');
   let results = $state<YoutubeSource[]>([]);
@@ -27,17 +27,18 @@
   function open(event: MouseEvent, url: string) {
     if (app.api.kind === 'desktop') { event.preventDefault(); void run(() => app.api.musicOpenYoutube(url)); }
   }
-  async function link(source: {url:string;title:string}) {
+  async function link(source: {url:string;title:string}, audio?: {url:string;title:string}) {
     await run(async () => {
-      await app.api.musicLinkYoutube(gameKey, source.url, source.title);
+      const album=audio&&targetAlbumId?targetAlbumId:await app.api.musicLinkYoutube(gameKey, source.url, source.title);
+      if(audio)await app.api.musicAudioStart(album,audio.url,audio.title);
       await onlinked();
-      note = 'Soundtrack source linked. Add local audio tracks to play this album in Marquee.';
+      note = audio?'Audio download started. Progress appears above; you can keep browsing.':'Soundtrack source linked. Download selected audio or add local tracks to play it in Marquee.';
     });
   }
 </script>
 <section class="youtube-search glass-panel" aria-label="Find soundtrack sources">
   <h3>Find a soundtrack</h3>
-  <p>Search YouTube playlists or full-album videos. Preview a playlist and link its source to this game. Audio downloads and remote playback are not included.</p>
+  <p>Link videos to watch on YouTube. Download selected soundtrack audio as local MP3 tracks to listen inside Marquee. Preview playlists to choose individual tracks.</p>
   <form onsubmit={search}>
     <label class="query">Search<input data-nav bind:value={query} minlength="2" maxlength="200" required disabled={busy} /></label>
     <label>Source type<select data-nav bind:value={kind} disabled={busy} onchange={() => { results = []; preview = null; searched = false; }}><option value="playlist">Playlists</option><option value="video">Videos</option></select></label>
@@ -55,6 +56,7 @@
         <a class="btn glass small" data-nav href={result.url} target="_blank" rel="noreferrer" onclick={(event) => open(event, result.url)}>YouTube ↗</a>
         {#if result.kind === 'playlist'}<button class="btn glass small" data-nav disabled={busy} onclick={() => run(async () => { preview = await app.api.musicInspectYoutube(result.url); })}>Preview tracks</button>{/if}
         <button class="btn glass small" data-nav disabled={busy} onclick={() => link(result)}>Link source</button>
+        {#if result.kind==='video'}<button class="btn primary small" data-nav disabled={busy||audioBusy} onclick={()=>link(result,result)}>Download audio</button>{/if}
       </div>
     </li>
   {/each}</ul>{/if}
@@ -62,7 +64,7 @@
     <section class="playlist-preview" aria-label="Playlist preview">
       <header><div><h4>{preview.title}</h4><p>{preview.tracks.length} entries shown{preview.truncated ? ' · preview limited to 50 tracks' : ''}{preview.uploader ? ` · Uploader: ${preview.uploader}` : ''}</p></div><button class="btn glass small" data-nav disabled={busy} onclick={() => preview = null}>Close preview</button></header>
       <p class="hint">Uploader names identify the YouTube account, not necessarily the composer. Track availability and completeness are not verified.</p>
-      <ol>{#each preview.tracks as track}<li><span>{track.title}</span><small>{track.duration ? musicTime(track.duration) : '—'}</small></li>{/each}</ol>
+      <ol>{#each preview.tracks as track}<li><span>{track.title}</span><small>{track.duration ? musicTime(track.duration) : '—'}</small><button class="btn glass small" data-nav disabled={busy||audioBusy} aria-label={`Download audio: ${track.title}`} onclick={()=>preview&&link(preview,track)}>Download audio</button></li>{/each}</ol>
     </section>
   {/if}
 </section>
@@ -77,9 +79,9 @@
   ul { list-style: none; padding: 0; } ul > li { display: flex; align-items: center; gap: 12px; padding: 14px 0; border-top: 1px solid var(--line); }
   .source-info { flex: 1; min-width: 0; display: grid; gap: 5px; } strong { font-size: 13px; overflow-wrap: anywhere; }
   .source-icon { width: 38px; height: 38px; display: grid; place-items: center; background: var(--field); border-radius: 6px; color: var(--music-accent, #63dec1); }
-  .actions { display: flex; gap: 6px; flex-wrap: wrap; } .error { color: var(--danger); }
+  .actions { display: flex; gap: 6px; flex-wrap: wrap; } .error { color: var(--bad); }
   .playlist-preview { border-top: 1px solid var(--line); padding-top: 16px; }
   header { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
-  ol { padding-left: 28px; } ol li { padding: 7px 0; font-size: 12px; } ol li span { display: inline-block; width: calc(100% - 55px); vertical-align: top; overflow-wrap: anywhere; } ol small { display: inline-block; width: 48px; text-align: right; font-variant-numeric: tabular-nums; }
+  ol { padding-left: 28px; } ol li { padding: 7px 0; font-size: 12px; } ol li span { display: inline-block; width: calc(100% - 55px); vertical-align: top; overflow-wrap: anywhere; } ol small { display: inline-block; width: 48px; text-align: right; font-variant-numeric: tabular-nums; } ol li button { margin-top:8px; }
   @media (max-width: 700px) { ul > li { flex-wrap: wrap; } .actions { width: 100%; } .query { flex-basis: 100%; } }
 </style>

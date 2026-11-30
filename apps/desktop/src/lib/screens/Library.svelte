@@ -237,7 +237,7 @@
     {/if}
   </div>
 
-  <div class="results"><p class="count" aria-live="polite">{grouped.length} {grouped.length === 1 ? 'game' : 'games'}{shown.length !== grouped.length ? ` · ${shown.length} play options` : ''}</p>{#if filtering}<button class="reset" data-nav onclick={clearFilters}>Clear filters</button>{/if}</div>
+  <div class="results"><p class="count" aria-live="polite">{#if app.libraryStatus==='loading'}Loading games…{:else}{grouped.length} {grouped.length === 1 ? 'game' : 'games'}{shown.length !== grouped.length ? ` · ${shown.length} play options` : ''}{/if}</p>{#if filtering}<button class="reset" data-nav onclick={clearFilters}>Clear filters</button>{/if}</div>
 
   {#if !shown.length && (app.libraryStatus === 'loading' || app.libraryStatus === 'failed' || view.query || inScope.length)}
     <div class="empty-banner">
@@ -350,7 +350,7 @@
   }
   .bar {
     position: sticky;
-    top: 16px;
+    top: var(--sticky-top, 16px);
     z-index: 5;
     display: flex;
     align-items: center;

@@ -2,7 +2,8 @@
   import { fly } from 'svelte/transition';
   import GamePackages from '../components/GamePackages.svelte';
   import ProtonChoice from '../components/ProtonChoice.svelte';
-  import { tick } from 'svelte';
+  import { tick, untrack, onDestroy } from 'svelte';
+  import { gameDetailContext } from '../browseContext';
   import { gameDetailTabs, nextGameDetailTab, type GameDetailTab } from '../gameDetails';
   import { libraryView } from '../libraryView.svelte';
   import { app } from '../state.svelte';
@@ -23,7 +24,9 @@
   import PlayHistory from '../components/PlayHistory.svelte';
   import XeniaSaves from '../components/XeniaSaves.svelte';
   let headlessActive = $state(false);
-  let tab = $state<GameDetailTab>('overview');
+  const savedDetails = untrack(() => gameDetailContext(app.current ? canonicalId(app.current) : ''));
+  let tab = $state<GameDetailTab>(savedDetails.tab);
+  onDestroy(() => { savedDetails.tab = tab; });
   let streamedSeconds = $state(0);
 
   const g = $derived(app.current ?? app.hero);

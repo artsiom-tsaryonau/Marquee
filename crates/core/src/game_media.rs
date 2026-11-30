@@ -77,6 +77,37 @@ pub struct Asset {
     pub spoiler: bool,
     pub position: f64,
     pub available: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub external_url: Option<String>,
+}
+
+fn video_link(url: &str) -> Result<String> {
+    let url = url.trim();
+    if url.len() > 2048 {
+        return Err(err("Video link is too long"));
+    }
+    let id = if let Some(value) = url.strip_prefix("https://youtu.be/") {
+        value.split(['?', '#']).next()
+    } else {
+        [
+            "https://www.youtube.com/watch?",
+            "https://youtube.com/watch?",
+            "https://m.youtube.com/watch?",
+        ]
+        .iter()
+        .find_map(|prefix| url.strip_prefix(prefix))
+        .and_then(|query| query.split('&').find_map(|pair| pair.strip_prefix("v=")))
+        .map(|value| value.split('#').next().unwrap_or(value))
+    };
+    let id = id
+        .filter(|id| {
+            id.len() == 11
+                && id
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+        })
+        .ok_or_else(|| err("Paste an HTTPS YouTube watch or youtu.be video link"))?;
+    Ok(format!("https://www.youtube.com/watch?v={id}"))
 }
 #[derive(Serialize)]
 pub struct Collection {
@@ -332,6 +363,25 @@ impl Read for DiscReader {
 }
 
 impl Core {
+    pub fn media_link_video(&self, collection: &str, title: &str, url: &str) -> Result<()> {
+        validate(title)?;
+        let url = video_link(url)?;
+        self.with_db(|db| {
+            let exists:bool=db.conn.query_row("SELECT EXISTS(SELECT 1 FROM game_media_collections WHERE id=?1)",[collection],|r|r.get(0))?;
+            if !exists {return Err(err("Choose an existing collection"));}
+            db.conn.execute("INSERT OR IGNORE INTO game_media_assets(id,collection_id,title,kind,mime,media,bytes,source,spoiler,position) VALUES(?1,?2,?3,'video','text/uri-list',?4,0,'Linked YouTube video',0,0)",params![Uuid::new_v4().to_string(),collection,title.trim(),url])?;Ok(())
+        })
+    }
+    pub fn media_open_link(&self, id: &str) -> Result<()> {
+        let url = self.with_db(|db| {
+            Ok(db.conn.query_row(
+                "SELECT media FROM game_media_assets WHERE id=?1 AND mime='text/uri-list'",
+                [id],
+                |r| r.get::<_, String>(0),
+            )?)
+        })?;
+        crate::music::open_browser(&video_link(&url)?)
+    }
     pub fn media_collections(&self, game: Option<&str>) -> Result<Vec<Collection>> {
         self.with_db(|db| {
             let mut stmt=db.conn.prepare("SELECT id,title FROM game_media_collections WHERE ?1 IS NULL OR id IN (SELECT collection_id FROM game_media_links WHERE game_key=?1) ORDER BY title,id")?;
@@ -340,8 +390,8 @@ impl Core {
             for (id,title) in rows {
                 let mut s=db.conn.prepare("SELECT game_key FROM game_media_links WHERE collection_id=?1 ORDER BY game_key")?;
                 let keys=s.query_map([&id],|r|r.get(0))?.collect::<std::result::Result<Vec<String>,_>>()?;
-                let mut s=db.conn.prepare("SELECT id,title,kind,media,bytes,source,spoiler,position FROM game_media_assets WHERE collection_id=?1 AND id NOT IN (SELECT asset_id FROM game_media_hidden_assets) ORDER BY title,id")?;
-                let assets=s.query_map([&id],|r|{let media:String=r.get(3)?;Ok(Asset{id:r.get(0)?,title:r.get(1)?,kind:r.get(2)?,bytes:r.get(4)?,source:r.get(5)?,spoiler:r.get(6)?,position:r.get(7)?,available:regular(&self.paths.data_dir.join("game-media").join(media)).is_ok()})})?.collect::<std::result::Result<Vec<_>,_>>()?;
+                let mut s=db.conn.prepare("SELECT id,title,kind,media,bytes,source,spoiler,position,mime FROM game_media_assets WHERE collection_id=?1 AND id NOT IN (SELECT asset_id FROM game_media_hidden_assets) ORDER BY title,id")?;
+                let assets=s.query_map([&id],|r|{let media:String=r.get(3)?;let external_url=if r.get::<_,String>(8)?=="text/uri-list" {video_link(&media).ok()} else {None};Ok(Asset{id:r.get(0)?,title:r.get(1)?,kind:r.get(2)?,bytes:r.get(4)?,source:r.get(5)?,spoiler:r.get(6)?,position:r.get(7)?,available:external_url.is_some()||regular(&self.paths.data_dir.join("game-media").join(media)).is_ok(),external_url})})?.collect::<std::result::Result<Vec<_>,_>>()?;
                 let hidden_count=db.conn.query_row("SELECT COUNT(*) FROM game_media_hidden_assets h JOIN game_media_assets a ON a.id=h.asset_id WHERE a.collection_id=?1",[&id],|row|row.get(0))?;
                 out.push(Collection{id,title,game_keys:keys,assets,hidden_count});
             } Ok(out)
@@ -636,6 +686,48 @@ impl Core {
 mod tests {
     use super::*;
     use std::io::Write;
+    #[test]
+    fn linked_videos_are_canonical_deduplicated_and_never_local_streams() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = Core::open_isolated(Some(dir.path().join("library")), true).unwrap();
+        let collection = core.media_create("Videos", Some("game-one")).unwrap();
+        core.media_link_video(
+            &collection,
+            "Trailer",
+            "https://youtu.be/abcdefghijk?si=tracking",
+        )
+        .unwrap();
+        core.media_link_video(
+            &collection,
+            "Other title",
+            "https://www.youtube.com/watch?v=abcdefghijk",
+        )
+        .unwrap();
+        let list = core.media_collections(Some("game-one")).unwrap();
+        let assets = &list[0].assets;
+        assert_eq!(assets.len(), 1);
+        assert_eq!(assets[0].title, "Trailer");
+        assert_eq!(assets[0].bytes, 0);
+        assert!(assets[0].available);
+        assert_eq!(
+            assets[0].external_url.as_deref(),
+            Some("https://www.youtube.com/watch?v=abcdefghijk")
+        );
+        assert!(core.media_open(&assets[0].id).is_err());
+        core.media_update(&assets[0].id, "Renamed trailer", true)
+            .unwrap();
+        assert!(core.media_collections(None).unwrap()[0].assets[0].spoiler);
+        for url in [
+            "javascript:alert(1)",
+            "file:///tmp/video.mp4",
+            "https://www.youtube.com@evil/watch?v=abcdefghijk",
+            "https://www.youtube.com/playlist?list=PL1234567890",
+        ] {
+            assert!(core.media_link_video(&collection, "Unsafe", url).is_err());
+        }
+        core.media_remove(&assets[0].id).unwrap();
+        assert!(core.media_collections(None).unwrap()[0].assets.is_empty());
+    }
     fn dual(n: u32) -> [u8; 8] {
         let mut v = [0; 8];
         v[..4].copy_from_slice(&n.to_le_bytes());

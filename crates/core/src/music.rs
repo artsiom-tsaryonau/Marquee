@@ -473,6 +473,15 @@ impl Core {
         for source in paths {
             copied.push(copy_audio(&source, &destination, &mut total)?);
         }
+        for (media, title) in &mut copied {
+            if let Ok((file, _)) = self.music_open_name(media) {
+                if let Some(embedded) =
+                    crate::music_metadata::title(file, media.rsplit('.').next().unwrap_or_default())
+                {
+                    *title = embedded;
+                }
+            }
+        }
         let has_cover = self.with_db(|db| {
             Ok(db.conn.query_row(
                 "SELECT EXISTS(SELECT 1 FROM music_album_artwork WHERE album_id=?1)",
@@ -533,6 +542,34 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn imports_embedded_titles_without_overwriting_existing_track_edits() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = Core::open_isolated(Some(dir.path().join("library")), true).unwrap();
+        let id = album(&core);
+        let source = dir.path().join("download-id.mp3");
+        fs::write(
+            &source,
+            crate::music_metadata::tests::tagged_mp3("Opening Theme"),
+        )
+        .unwrap();
+        assert_eq!(core.music_import(&id, vec![source.clone()]).unwrap(), 1);
+        let tracks = core.music_albums(None).unwrap().remove(0).tracks;
+        assert_eq!(tracks[0].title, "Opening Theme");
+        core.with_db(|db| {
+            db.conn.execute(
+                "UPDATE music_tracks SET title='My title' WHERE id=?1",
+                [&tracks[0].id],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(core.music_import(&id, vec![source]).unwrap(), 0);
+        assert_eq!(
+            core.music_albums(None).unwrap()[0].tracks[0].title,
+            "My title"
+        );
+    }
     #[test]
     fn local_artwork_is_normalized_persistent_and_rejects_unsafe_inputs() {
         let dir = tempfile::tempdir().unwrap();
