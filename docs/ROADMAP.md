@@ -90,8 +90,24 @@ for a while, not completed, and play checks do not judge sound by themselves.
   Demon's Souls on that build and port what its fork has that it needs.
   Bisecting official did not give a fix (2026-11-30): the hang looks timing
   dependent ([findings](CONSOLE_PREPARATION.md#pragmata-loading-hang-open-investigation-2026-11-30)).
-  Proposed next: try the other PS5 games on the working RE Engine build and,
-  if they run, make it the one base.
+  **Next session (agreed 2026-11-30): try the other PS5 games on the working
+  RE Engine build.** If they all do at least as well as today, it becomes the
+  one KytyPS5, giving up official's newer commits (609 between its base and
+  `61db2f8`) and making later fixes harder to bring over.
+  1. TMNT (`PPSA06732`), then Guilty Gear (`PPSA02257`), each against how it
+     does on official: reaches gameplay, right picture, frame rate, no card
+     fault. Repeat a doubtful result. Play checks restore saves. The launcher
+     uses that build only for `PPSA02530`; for a test, let
+     `MARQUEE_PRAGMATA_BUILD` pick it for any title of this runner
+     (`catalog/launchers/kyty-demons-souls.sh`), without changing normal Play.
+  2. Demon's Souls last and the main risk: it runs on another fork
+     (`kyty-demons-souls`) with its own fixes, key layout and shader
+     precompile. Back up the owner's save first.
+  3. Only if all pass: make it the `ps5` default in one recipe, keep the
+     current builds for going back, and update `catalog/setup.json`.
+
+  PRAGMATA itself is still only checked to the first corridor (about 13 fps);
+  its saves and sound are unchecked.
   Gran Turismo Sport is a **PS4** game, so its fix belongs to shadPS4, not
   KytyPS5. The same rule applies there: its fixes and The Last Guardian's are
   now one build (`shadps4-ngs2`, 2026-11-30); official and `order1886` remain.
