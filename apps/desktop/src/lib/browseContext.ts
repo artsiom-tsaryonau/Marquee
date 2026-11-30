@@ -23,7 +23,7 @@ export function mediaContext(library: boolean, gameKey = '') {
 
 export const toolsContext = {
   query: '', availability: 'all' as ToolAvailability, kind: '', platform: '',
-  compact: false, filtersOpen: false, scrollY: 0,
+  compact: false, filtersOpen: false, libraryOnly: false, scrollY: 0,
 };
 
 /** Restore after data renders, once only; late frames cannot scroll another page. */

@@ -12,6 +12,7 @@
   import Cover from '../components/Cover.svelte';
   import Row from '../components/Row.svelte';
   import { platformShelves } from '../coverLayout';
+  import { platformShortcuts } from '../platformBrowse';
   import GhostCover from '../components/GhostCover.svelte';
   import Icon from '../components/Icon.svelte';
   import InstallMenu from '../components/InstallMenu.svelte';
@@ -36,6 +37,7 @@
   // Biggest first, "Other" (store games, unrecognised files) last: it is the catch-all, not a platform.
   const platforms = $derived([...counts.keys()].sort((a, b) => (a === 'unknown' ? 1 : b === 'unknown' ? -1 : (counts.get(b) ?? 0) - (counts.get(a) ?? 0) || platformLabel[a].localeCompare(platformLabel[b]))));
   const chipLabel = (p: Platform) => (p === 'unknown' ? 'Other' : platformLabel[p]);
+  const shortcuts = $derived(platformShortcuts(platforms, view.platform));
   // Only offer sorts that can do something with this library.
   const canSort = $derived({
     critic: inScope.some((g) => g.ratings.critic !== null),
@@ -193,7 +195,10 @@
   {:else}
   <div class="categories" data-nav-row aria-label="Game platforms">
     <button class="chip" class:on={!view.platform} data-nav aria-pressed={!view.platform} onclick={() => view.platform = ''}>All platforms <span>{groupGames(inScope).length}</span></button>
-    {#each platforms as p}<button class="chip" class:on={view.platform === p} data-nav aria-pressed={view.platform === p} onclick={() => view.platform = p}><PlatformIcon platform={p} size={22} /><b>{chipLabel(p)}</b> <span>{counts.get(p)}</span></button>{/each}
+    {#each shortcuts as p}<button class="chip" class:on={view.platform === p} data-nav aria-pressed={view.platform === p} onclick={() => view.platform = p}><PlatformIcon platform={p} size={22} /><b>{chipLabel(p)}</b> <span>{counts.get(p) ?? 0}</span></button>{/each}
+    {#if platforms.length > 5 || (view.platform && !platforms.includes(view.platform))}
+      <label class="platform-picker">Browse platforms<select class="ui-select" data-nav bind:value={view.platform}><option value="">All platforms · {platforms.length}</option>{#each platforms as p}<option value={p}>{chipLabel(p)} · {counts.get(p)}</option>{/each}{#if view.platform && !platforms.includes(view.platform)}<option value={view.platform}>{chipLabel(view.platform)} · 0</option>{/if}</select></label>
+    {/if}
   </div>
   <div class="bar glass-panel" class:expanded={view.filtersOpen}>
     <label class="search">
@@ -314,6 +319,9 @@
   .categories { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:18px; }
   .categories .chip { display:inline-flex; align-items:center; gap:6px; }
   .categories b { font-weight:inherit; }
+  .platform-picker { display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text-dim); }
+  .platform-picker select { min-height:40px;max-width:100%; }
+  @media(max-width:600px) { .platform-picker { flex:1 1 100%;flex-wrap:wrap; } }
   .categories span, .badge { opacity:.65; font-variant-numeric:tabular-nums; }
   .badge { display:inline-grid; place-items:center; min-width:18px; height:18px; margin-left:6px; border-radius:9px; background:var(--accent); color:#fff; font-size:11px; opacity:1; padding:0 5px; }
   .add-menu { position:relative; }

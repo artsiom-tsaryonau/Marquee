@@ -11,7 +11,20 @@ export type ToolAvailability = 'all' | 'available' | 'attention';
 
 /** Display/filter aliases only; never rewrite a launcher's actual system IDs. */
 export function toolPlatform(platform: string) {
-  return platform === 'pc-windows' ? 'windows' : platform === 'tg16' ? 'pce' : platform;
+  return platform === 'pc-windows' ? 'windows' : platform === 'tg16' ? 'pce' : platform === 'wiiware' ? 'wii' : platform === 'xbox360-digital' ? 'xbox360' : platform;
+}
+
+/** Include saved games (even without files) and configured folders, not catalogue discovery. */
+export function libraryToolPlatforms(games: { source: string; platform: string }[], roots: { system: string }[]) {
+  const platforms = new Set([...games.filter(game => game.source !== 'catalogue').map(game => game.platform), ...roots.map(root => root.system)]
+    .filter(platform => platform && platform !== 'unknown').map(toolPlatform));
+  // General PC launchers/connections serve PC games without claiming console support.
+  if (['windows', 'pc-linux', 'renpy'].some(platform => platforms.has(platform))) platforms.add('pc');
+  return platforms;
+}
+
+export function toolInLibrary(item: Pick<Tool, 'platforms'>, platforms: ReadonlySet<string>) {
+  return item.platforms.some(platform => platforms.has(toolPlatform(platform)));
 }
 
 export function toolPlatformCounts(items: Pick<Tool, 'platforms'>[]) {

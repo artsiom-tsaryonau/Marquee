@@ -18,7 +18,7 @@
   import { toolsContext, BrowseScroll } from '../browseContext';
   import SearchField from '../components/MediaSearch.svelte';
   import ToolMenu from '../components/MusicMenu.svelte';
-  import { toolMatchesFilters, toolNeedsAttention, toolPlatformCounts, type ToolAvailability } from '../toolBrowser';
+  import { toolMatchesFilters, toolNeedsAttention, toolPlatformCounts, libraryToolPlatforms, toolInLibrary, type ToolAvailability } from '../toolBrowser';
 
   // Everything that opens, runs or hosts games is one kind of thing here; what separates
   // them is the platform they serve, exactly like the Library.
@@ -45,6 +45,7 @@
   let kind = $state(untrack(()=>saved.kind));
   let compact = $state(untrack(()=>saved.compact));
   let platform = $state(untrack(()=>saved.platform));
+  let libraryOnly = $state(untrack(()=>saved.libraryOnly));
   let sourceDialog = $state<'purple' | 'lutris' | null>(null);
   let draft = $state<LauncherConfig | null>(null);
   let error = $state<string | null>(null);
@@ -106,21 +107,23 @@
     }
     return `${i.name} ${i.platforms.map(labelOf).join(' ')}`.toLowerCase().includes(q);
   };
+  const myPlatforms = $derived(libraryToolPlatforms(app.games, app.roots));
+  const scoped = $derived(libraryOnly ? all.filter(item=>toolInLibrary(item,myPlatforms)) : all);
   const items = $derived(
-    all
+    scoped
       .filter((i) => matchesText(i) && toolMatchesFilters(i, { platform, kind, availability }))
       .sort((a, b) => Number(b.ready) - Number(a.ready) || a.name.localeCompare(b.name)),
   );
-  const platforms = $derived(toolPlatformCounts(all).sort(([a],[b])=>labelOf(a).localeCompare(labelOf(b))));
-  const ready = $derived(all.filter((i) => i.ready).length);
-  const attention = $derived(all.filter(toolNeedsAttention).length);
-  const filterCount = $derived(Number(!!platform)+Number(!!kind)+Number(availability!=='all'));
+  const platforms = $derived(toolPlatformCounts(scoped).sort(([a],[b])=>labelOf(a).localeCompare(labelOf(b))));
+  const ready = $derived(scoped.filter((i) => i.ready).length);
+  const attention = $derived(scoped.filter(toolNeedsAttention).length);
+  const filterCount = $derived(Number(!!platform)+Number(!!kind)+Number(availability!=='all')+Number(libraryOnly));
   const filtering = $derived(!!query.trim()||filterCount>0);
   const kindLabels:Record<string,string>={emulator:'Emulators',launcher:'Launchers',port:'Native ports',source:'Library connections',bios:'Firmware',runner:'External emulators'};
-  async function clearFilters(){query='';platform='';kind='';availability='all';await tick();searchBox?.querySelector('input')?.focus();}
+  async function clearFilters(){query='';platform='';kind='';availability='all';libraryOnly=false;await tick();searchBox?.querySelector('input')?.focus();}
   async function refreshTools(){if(refreshing)return;refreshing=true;try{await Promise.all([app.loadLaunchers(),app.loadEmulators(),app.loadBios(),app.loadPorts()]);}finally{refreshing=false;await tick();scroll?.restore();}}
   onMount(() => { scroll=new BrowseScroll(saved);void refreshTools(); });
-  onDestroy(()=>{Object.assign(saved,{query,availability,filtersOpen,kind,compact,platform});scroll?.dispose();});
+  onDestroy(()=>{Object.assign(saved,{query,availability,filtersOpen,kind,compact,platform,libraryOnly});scroll?.dispose();});
 
   async function dropBios(system: string) {
     if (biosConfirm !== `bios:${system}`) {
@@ -200,20 +203,22 @@
   <div class="tool-controls">
     <div class="toolbar">
       <div class="tool-search" bind:this={searchBox}><SearchField bind:value={query} placeholder="Search emulators, ports, launchers or firmware" label="Search tools"/></div>
+      <button class="chip" class:on={libraryOnly} data-nav aria-pressed={libraryOnly} aria-describedby={libraryOnly?'tool-library-scope':undefined} onclick={()=>libraryOnly=!libraryOnly}>My platforms</button>
       <button class="chip" class:on={availability==='attention'} data-nav aria-pressed={availability==='attention'} onclick={()=>availability=availability==='attention'?'all':'attention'}>Needs attention <span>{attention}</span></button>
       <button class="chip" class:on={filtersOpen||filterCount>0} data-nav aria-expanded={filtersOpen} aria-controls="tool-filters" onclick={()=>filtersOpen=!filtersOpen}><Icon name="settings" size={16}/>Filters{#if filterCount}<span>{filterCount}</span>{/if}</button>
       <button class="chip" class:on={compact} data-nav aria-pressed={compact} onclick={()=>compact=!compact}><Icon name="grid" size={16}/>Wide cards</button>
     </div>
     {#if filtersOpen}
       <div class="filter-panel glass-panel" id="tool-filters">
-        <label>Platform<select class="ui-select" data-nav bind:value={platform}><option value="">All platforms</option>{#each platforms as [id,count]}<option value={id}>{labelOf(id)} · {count}</option>{/each}</select></label>
+        <label>Platform<select class="ui-select" data-nav bind:value={platform}><option value="">All platforms</option>{#each platforms as [id,count]}<option value={id}>{labelOf(id)} · {count}</option>{/each}{#if platform&&!platforms.some(([id])=>id===platform)}<option value={platform}>{labelOf(platform)} · 0</option>{/if}</select></label>
         <label>Tool type<select class="ui-select" data-nav bind:value={kind}><option value="">All types</option>{#each Object.entries(kindLabels) as [id,label]}<option value={id}>{label}</option>{/each}</select></label>
         <label>Status<select class="ui-select" data-nav bind:value={availability}><option value="all">All statuses</option><option value="available">Available</option><option value="attention">Needs attention</option></select></label>
         <label class="legacy-choice"><input type="checkbox" data-nav bind:checked={app.showLegacyIntegrations}/>Show optional legacy integrations</label>
       </div>
     {/if}
-    <div class="results"><p aria-live="polite">{items.length} of {all.length} tools and resources · {ready} available{refreshing?' · Refreshing…':''}</p>{#if filtering}<button class="text-button" data-nav onclick={clearFilters}>Clear filters</button>{/if}</div>
-    {#if filterCount}<p class="active-filters">{[platform?labelOf(platform):'',kind?kindLabels[kind]:'',availability==='available'?'Available':availability==='attention'?'Needs attention':''].filter(Boolean).join(' · ')}</p>{/if}
+    <div class="results"><p aria-live="polite">{items.length} of {scoped.length} tools and resources{libraryOnly?' for my platforms':''} · {ready} available{refreshing?' · Refreshing…':''}</p>{#if filtering}<button class="text-button" data-nav onclick={clearFilters}>Clear filters</button>{/if}</div>
+    {#if libraryOnly}<p class="active-filters" id="tool-library-scope">Platforms from your library games and configured folders.{myPlatforms.size?' This filters by platform; individual games may need a different tool.':' Add games or a game folder, or turn off My platforms to browse all tools.'}</p>{/if}
+    {#if filterCount}<p class="active-filters">{[libraryOnly?'My platforms':'',platform?labelOf(platform):'',kind?kindLabels[kind]:'',availability==='available'?'Available':availability==='attention'?'Needs attention':''].filter(Boolean).join(' · ')}</p>{/if}
   </div>
 
   {#if app.launcherError}<div class="empty glass-panel" role="alert"><p>{app.launcherError}</p><button class="btn glass" data-nav onclick={() => app.loadLaunchers()}>Try again</button></div>{/if}

@@ -2,6 +2,35 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { canPlay, gameStatus, portAction, portReviewNote, emulatorName } from '../src/lib/presentation';
 
+test('platform shortcuts stay bounded while retaining a selected uncommon or removed platform', async () => {
+  const {platformShortcuts}=await import('../src/lib/platformBrowse');
+  const platforms=['windows','ps2','ps1','gba','ds','dreamcast','saturn','unknown'];
+  assert.deepEqual(platformShortcuts(platforms,''),platforms.slice(0,5));
+  assert.deepEqual(platformShortcuts(platforms,'ps2'),platforms.slice(0,5));
+  assert.deepEqual(platformShortcuts(platforms,'saturn'),[...platforms.slice(0,5),'saturn']);
+  assert.deepEqual(platformShortcuts(platforms,'wii'),[...platforms.slice(0,5),'wii']);
+  assert.deepEqual(platformShortcuts(['ps1','ps2'],''),['ps1','ps2']);
+  assert.deepEqual(platforms,['windows','ps2','ps1','gba','ds','dreamcast','saturn','unknown']);
+});
+
+test('My platforms includes library games and folders, deduplicates aliases and excludes discovery', async () => {
+  const {libraryToolPlatforms,toolInLibrary,toolMatchesFilters}=await import('../src/lib/toolBrowser');
+  const platforms=libraryToolPlatforms([
+    {source:'rom',platform:'pc-windows'}, {source:'rom',platform:'windows'},
+    {source:'rom',platform:'wiiware'}, {source:'rom',platform:'xbox360-digital'},
+    {source:'catalogue',platform:'ps5'}, {source:'steam',platform:'unknown'},
+  ],[{system:'tg16'},{system:'pce'},{system:'ps2'}]);
+  assert.deepEqual([...platforms],['windows','wii','xbox360','pce','ps2','pc']);
+  const multi={t:'emulator',ready:false,platforms:['ps1','ps2']};
+  assert.equal(toolInLibrary(multi,platforms),true);
+  assert.equal(toolMatchesFilters(multi,{platform:'',kind:'',availability:'attention'}),true);
+  assert.equal(toolInLibrary({platforms:['pc']},platforms),true);
+  assert.equal(toolInLibrary({platforms:['ps5']},platforms),false);
+  assert.equal(toolInLibrary({platforms:['pc-windows']},platforms),true);
+  assert.equal(toolInLibrary({platforms:['ps2']},libraryToolPlatforms([],[])),false);
+  assert.equal(toolInLibrary({platforms:['pc']},libraryToolPlatforms([{source:'rom',platform:'ps2'}],[])),false);
+});
+
 test('tool platform facets merge Windows aliases without double-counting a multi-system tool', async () => {
   const {toolPlatformCounts,toolMatchesFilters}=await import('../src/lib/toolBrowser');
   const item={t:'emulator',ready:true,platforms:['windows','pc-windows']};
