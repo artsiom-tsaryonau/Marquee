@@ -17,3 +17,10 @@ games without checking them. Why the official build hangs is still not known
 
 For a test build, `MARQUEE_PRAGMATA_BUILD=<folder>` (with `kyty_emulator` and
 `assets/`) makes the launcher use that folder for one run instead.
+
+Experiment patches (GPL-2.0, not used by any build here):
+`narrowing-switches.patch` (on `989c5dcf2e`: `KYTY_X_NO_RESIDENT`,
+`KYTY_X_NO_WHOLE_FAULT`, `KYTY_X_NO_BDA_EXIT`) and `official-port-attempt.patch`
+(on official `61db2f8`: `KYTY_X_BDA_WINDOW`, `_RUN`, `_WHOLE_FAULT`, `_PIN`; it
+did **not** fix the hang). Switches go in `<data>/kytyps5/user/options.env` as
+`NAME=1`.
