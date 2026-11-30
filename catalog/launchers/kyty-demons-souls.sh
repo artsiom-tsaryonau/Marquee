@@ -130,7 +130,8 @@ if [ -x "$patched" ]; then program=(--ro-bind "$patched" /app/kyty_emulator); fi
 # PRAGMATA hangs on the official build. Once catalog/source-builds/kyty-re-engine
 # has been built, that title alone uses it; it brings its own support files and
 # does not know --shader-cache. Delete the folder to go back.
-re_engine=${config%/kytyps5/xdg-config}/builds/kyty-re-engine
+# MARQUEE_PRAGMATA_BUILD names another build folder for one run (testing).
+re_engine=${MARQUEE_PRAGMATA_BUILD:-${config%/kytyps5/xdg-config}/builds/kyty-re-engine}
 if [[ $config == */kytyps5/xdg-config ]] && [ -x "$re_engine/kyty_emulator" ] \
     && [ -d "$re_engine/assets" ] \
     && grep -a -q -E '"titleId": *"PPSA02530"' "$game/sce_sys/param.json" 2>/dev/null; then

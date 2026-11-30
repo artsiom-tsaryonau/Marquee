@@ -501,22 +501,53 @@ share this cause. Guilty Gear and TMNT reached gameplay on the same build.
 | Whole pull request + Linux fix | Title at 60 fps, intro, first corridor: walking and camera, about 13 fps there, no `Xid`; the screenshots show no black wall patches. `KYTY_CS_LOOP_BUDGET` (its optional guard) was unset. It logged two skipped draws |
 | The installed recipe build through normal Play | Title screen, 55 fps, no `Xid` |
 
-**Toward one emulator.** The aim is the official build for every PS5 game.
+**Narrowing the fix (2026-11-30, second session)**
 
-1. Bisect the pull request's 138 commits (about 8 builds and runs, each some
-   10 minutes to the title; a bad one resets the graphics channel). Likely
-   places, from commit messages only: writes through the pointer page table and
-   keeping that memory resident (`6f53d49f`, `d20d3cfb`, `875f4c84`,
-   `54c7976b`), ordering of buffer and command-processor writes (`256042b0`,
-   `08b4d552`), GPU-owned data staying on the GPU (`26f0e45d`, `e3835ec5`).
-   Saved logs of the official hangs show no skipped-task message.
-2. Port the smallest set that works onto current official source; check Guilty
-   Gear and TMNT on it; use it as the one general build until upstream has it.
-3. Or drop the title build when upstream merges the pull request or its parts.
+- The pull request's starting point `6aaa533296` also hangs (`Xid 109`), so the
+  fix is among its 138 commits.
+- **Its history cannot be bisected.** None of the 135 intermediate commits tried
+  built; even the first one alone fails in `spirvEmitterImage.cpp`, as does the
+  one before last. Only the head builds.
+- The two stuck shaders' guest code is the same in both builds (the pull
+  request's dumps carry an extra trailer after it, hence other hashes:
+  `06f62a1e…` is `0x8556…`, `1bb11e8f…` is `0xc921…`). Their SPIR-V, old against
+  head, both valid: the same 209 and 228 guest blocks and loop counts, and by
+  per-block counts the same stores, atomics and barriers, with the same barrier
+  scopes and semantics. Head is about 15% smaller: fewer conversions, 52 / 48
+  fewer bit counts, 35 / 36 fewer `OpArrayLength` range checks (`89259875`).
+- In `0xc921…` only, head adds one exit at guest offset `0x78`: if any lane has
+  read an unbacked pointer page (`bda_miss`), leave (`5f1bf285`). `0x8556…`, the
+  first to hang on the old build, gets no such exit.
+- **Range checks ruled out:** head with its own checks restored
+  (`robust_buffer_access2` forced off in `ShaderRecompiler.cpp`) still reached
+  the title.
 
-If bisecting stalls, the earlier leads remain: guest code of the two stuck
-shaders and their loop exits, the queue state before and after the stuck
-dispatch (issue 1072), the two-lane wave64 emulation, PR 1918.
+Since stores, atomics and barriers are unchanged in the first stuck shader, the
+next suspects are what the renderer gives it (inference; counts do not prove the
+data paths equal).
+
+**Next experiments**, each one change on head, expecting a hang if it matters:
+
+1. Turn off the pointer-memory residency work: `875f4c84`, `54c7976b`,
+   `d20d3cfb` (stores to a page without a host buffer are dropped, and unmapped
+   pages read zero until after the dispatch).
+2. Remove the `bda_miss` loop exit (`5f1bf285`).
+3. Undo the ordering of command-processor writes (`08b4d552`) and the GPU-owned
+   data changes (`26f0e45d`, `e3835ec5`).
+
+If single removals are too tangled, compare the data instead: the stuck
+dispatch's buffers before and after on both builds (issue 1072's method). Then
+port what is needed to current official, and check Guilty Gear and TMNT on it.
+
+**Test tools** (copies in `<data>/research/pragmata/bisect-tools/`, working
+folder `~/.cache/marquee-builds/pragmata-bisect/` with a full clone):
+`test.sh <build>` runs a build in `builds/<name>/` through setup with an empty
+PRAGMATA shader cache and prints PASS (title matched a reference image), FAIL
+(`Xid`, or no title in time) or UNSURE (stuck in setup); about 4 to 8 minutes. The
+setup keys are timed: shader dumping slows the game too much for them, so dump
+runs were driven by hand. The launcher's `MARQUEE_PRAGMATA_BUILD` picks the
+build for one run and leaves the installed one alone. The compared shaders are
+in `<data>/research/pragmata/compare/` (game data: do not commit).
 
 **Reproduce.** Build as in the
 [debug patch notes](../catalog/source-builds/kytyps5-debug/README.md), then

@@ -14,3 +14,6 @@ Drop it when the official build gets PRAGMATA to gameplay. It is 609 official
 commits behind its replacement point (2026-11-30), so do not widen it to other
 games without checking them. Why the official build hangs is still not known
 ([investigation](../../../docs/CONSOLE_PREPARATION.md#pragmata-loading-hang-open-investigation-2026-11-30)).
+
+For a test build, `MARQUEE_PRAGMATA_BUILD=<folder>` (with `kyty_emulator` and
+`assets/`) makes the launcher use that folder for one run instead.

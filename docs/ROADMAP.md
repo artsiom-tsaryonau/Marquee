@@ -85,8 +85,9 @@ for a while, not completed, and play checks do not judge sound by themselves.
   A title-only build is a stopgap that records why it exists and is retested
   when official moves (with a copy of the saves). Today there are three:
   official (the default), the RE Engine build for PRAGMATA and the Demon's Souls
-  fork. Steps: bisect the RE Engine pull request to the few changes PRAGMATA
-  needs; port them to current official; check Guilty Gear and TMNT; then try
+  fork. Steps: find the few changes of the RE Engine pull request that PRAGMATA
+  needs (its history does not build, so by removing suspects from its head;
+  [state](CONSOLE_PREPARATION.md#pragmata-loading-hang-open-investigation-2026-11-30)); port them to current official; check Guilty Gear and TMNT; then try
   Demon's Souls on that build and port what its fork has that it needs.
   Gran Turismo Sport is a **PS4** game, so its fix belongs to shadPS4, not
   KytyPS5. The same rule applies there: today's shadPS4 variants (official,
