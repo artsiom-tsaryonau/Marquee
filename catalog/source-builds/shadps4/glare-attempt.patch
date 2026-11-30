@@ -1,0 +1,51 @@
+NOT APPLIED. Removes the red tint of Gran Turismo Sport races, but the card then
+faults in most runs (Xid 31). Applies after marquee-ngs2.patch and
+marquee-gt.patch on the commit in build.sh. See docs/CONSOLE_PREPARATION.md.
+Written with AI help. GPL-2.0-or-later, like shadPS4.
+
+diff --git a/src/video_core/renderer_vulkan/vk_rasterizer.cpp b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
+index 64658c56..23a8241c 100644
+--- a/src/video_core/renderer_vulkan/vk_rasterizer.cpp
++++ b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
+@@ -1024,7 +1024,11 @@ void Rasterizer::BindTextures(u32 num_images) {
+         }
+         auto& image = texture_cache.GetImage(image_id);
+         if (desc.IsSubrectTexture(image.info)) {
+-            texture_cache.UpdateImage(image_id);
++            // A mipmapped source is one the GPU draws. Refreshing it from guest memory
++            // stalled Gran Turismo Sport on the starting grid.
++            if (image.info.resources.levels == 1) {
++                texture_cache.UpdateImage(image_id);
++            }
+             runtime.RefreshSubrect(image, desc.info);
+         }
+     }
+diff --git a/src/video_core/texture_cache/image.cpp b/src/video_core/texture_cache/image.cpp
+index b8247abb..f8fb8071 100644
+--- a/src/video_core/texture_cache/image.cpp
++++ b/src/video_core/texture_cache/image.cpp
+@@ -241,6 +241,10 @@ Image::BackingImage& Image::FindBacking(vk::Extent3D extent, u32 num_samples) {
+         return *it;
+     }
+     auto create_info = backing->image.image_ci;
++    if (create_info.extent != extent) {
++        // A cropped copy holds one level, whatever its source has.
++        create_info.mipLevels = 1;
++    }
+     create_info.extent = extent;
+     create_info.samples = LiverpoolToVK::NumSamples(num_samples, supported_samples);
+     return AddBacking(create_info, num_samples);
+diff --git a/src/video_core/texture_cache/image_info.h b/src/video_core/texture_cache/image_info.h
+index cf26d394..a9dead6f 100644
+--- a/src/video_core/texture_cache/image_info.h
++++ b/src/video_core/texture_cache/image_info.h
+@@ -63,7 +63,8 @@ struct ImageInfo {
+                size.depth == 1 && info.size.depth == 1 && guest_address == info.guest_address &&
+                guest_size <= info.guest_size && type == AmdGpu::ImageType::Color2D &&
+                type == info.type && resources.levels == 1 && resources.layers == 1 &&
+-               info.resources.levels == 1 && info.resources.layers == 1 && !props.is_depth &&
++               // A crop reads level 0 only, so the source may have more levels.
++               info.resources.layers == 1 && !props.is_depth &&
+                !info.props.is_depth && !props.is_block && !info.props.is_block &&
+                pixel_format == info.pixel_format && num_bits == info.num_bits &&
+                num_samples == info.num_samples && pitch == info.pitch &&

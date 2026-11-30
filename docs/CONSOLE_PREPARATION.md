@@ -679,15 +679,57 @@ display and silent audio, on an RTX 5090.
   brakes (`E`), the left stick steers (`A`, `D`).
 - **Precise readbacks** (`readbacks_mode` 2) fixed wrong letters in menu text
   ("Kfoto" for "Kyoto"); some can still appear.
-- **Open: races are tinted red.** Menus, the garage and the intro have right
-  colours. Unchanged by precise readbacks, by linear image readback, and by
-  reverting upstream's swizzle change [PR 5763](https://github.com/shadps4-emu/shadPS4/pull/5763).
-  `direct_memory_access_enabled` gave a black screen from the start. Races log
-  `Failed to compute offset for SRT walker` and many rejected descriptors with
-  meaningless addresses. Next: capture a race frame in RenderDoc and find the
-  pass where green and blue are lost.
+- **Open: races are tinted red. The cause is known; the fix is not stable**
+  (see below). The shipped build (revision 2) keeps the tint.
 - **Open:** the 3D car is missing on the car, colour and difficulty screens;
   sound unheard; a controller; finishing a race.
+
+### The red tint (RenderDoc, 2026-11-30)
+
+A frame captured on the starting grid shows the 3D scene in right colours. The
+composite draw then adds a glare texture that is red only (R 5 to 5.75, G 0).
+Its blur chain starts at a 480 x 270 texture that is one flat value, every word
+`0x3C003C00`: two half-float 1.0s. Read as R11G11B10 that is (2.0, 0, 0.006).
+
+The game draws into a 960 x 540 target with 8 mip levels at one address and reads
+its top-left corner back as 480 x 270, 240 x 135 and smaller. shadPS4 can serve
+such a read as a crop of the larger image
+([PR 4953](https://github.com/shadps4-emu/shadPS4/pull/4953)), but only when
+that image has one level, so each read became a new image filled from stale guest
+memory.
+
+[`glare-attempt.patch`](../catalog/source-builds/shadps4/glare-attempt.patch)
+(not applied) lets a mipmapped image be the source, gives each crop one level and
+does not refresh such a source from guest memory. With it, races have right
+colours: one run drove to 84 mph at 31 to 49 fps.
+
+It is not shipped because the card then often faults: `Xid 31`, `FAULT_PDE`,
+copy engine, virtual read, then `Device lost`, in the menus 2 to 7 minutes in.
+
+| Run | Source refresh | `readbacks_mode` | Result |
+| --- | --- | --- | --- |
+| Two runs, one with validation | yes | 2 | `Xid 31` both |
+| With crop logging | yes | 2 | `Xid 31` |
+| | no | 2 | `Xid 31` |
+| | no | 0 | Raced, no fault |
+| From Play (profile without the setting) | no | 0 | `Xid 31` |
+| | yes | 1, then 0 | No fault; stalled on the starting grid both times |
+
+- The faults name `0x3_2B440000` or nearby. It is not in shadPS4's 4 GB guest
+  memory buffer (device address `0xDD_FDEE0000` in a logged run, which stayed
+  black, probably from a test save damaged by killing hung runs, and did not
+  fault).
+- Validation reports nothing about the crops, and no image with crops was freed.
+- No `Xid` was seen in the day's earlier runs without the change.
+- Next: find which copy reads that address (log every copy's image and buffer
+  addresses, or a driver crash dump), starting from a clean test save.
+
+To capture again: Fedora's `renderdoc` package unpacked without installing, its
+implicit layer through `VK_ADD_IMPLICIT_LAYER_PATH` and
+`ENABLE_VULKAN_RENDERDOC_CAPTURE=1`, `ENABLE_GAMESCOPE_WSI=0`,
+`renderdoc_enabled` in the profile, then F12. `qrenderdoc --python` replays it
+with `QT_QPA_PLATFORM=offscreen`; turn analytics and update checks off in its
+`UI.config` first, or it waits on a dialog nobody sees.
 
 ## Demon's Souls (PS5): KytyPS5 fork (2026-11-29)
 

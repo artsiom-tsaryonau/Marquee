@@ -20,6 +20,9 @@ The first was found by the [GT-Researches fork](https://github.com/LeVonikke/GT-
 descriptor, it does not explain it. What was seen is in
 [console preparation](../../../docs/CONSOLE_PREPARATION.md#gran-turismo-sport-ps4-2026-11-30).
 
+`glare-attempt.patch` is **not applied**: it removes the red tint of races but
+faults the card in most runs.
+
 ## The Last Guardian (`marquee-ngs2.patch`)
 
 The patch was written on upstream `06bff4f` (2026-11-29), which added sampler and

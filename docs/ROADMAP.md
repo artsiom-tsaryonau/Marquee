@@ -59,8 +59,10 @@ for a while, not completed, and play checks do not judge sound by themselves.
 - **Gran Turismo Sport (PS4, owner goal, 2026-11-30).** Base 1.00 is in the
   library and drivable in Arcade on the patched shadPS4 build, which setup
   builds ([investigation](CONSOLE_PREPARATION.md#gran-turismo-sport-ps4-2026-11-30)).
-  Open, in order: **races are tinted red** (next: a RenderDoc capture of a race
-  frame); the missing 3D car in the showroom; update 1.69, which crashes in its
+  Open, in order: **races are tinted red** (cause found; the
+  [fix](CONSOLE_PREPARATION.md#the-red-tint-renderdoc-2026-11-30) removes the
+  tint but faults the card in most runs; next: find the faulting copy); the
+  missing 3D car in the showroom; update 1.69, which crashes in its
   boot script; sound heard, a controller, a finished race; PS4 `.pkg` import, so
   this needs no hand preparation. The DLC archive is damaged (a second download
   is the same; a zeroed file header and no end record).
