@@ -428,16 +428,21 @@ passed. The next live gate is gameplay, followed by native save and relaunch.
   first bytes of `eboot.bin` shows it. A second download of that zip
   (2026-11-30) was the same: `unzip` extracts `eboot.bin` and `libc.prx` as
   starting with zeros and its checksum test passes, so they were zeros when the
-  zip was made (379 of 445 files begin with at least 4 KiB of zeros).
+  zip was made (379 of 445 files begin with at least 4 KiB of zeros). The
+  official emulator stops on the extracted copy with `elf is not valid:
+  /game/eboot.bin`.
 - **TMNT: Shredder's Revenge** (PPSA06732): gameplay in the first level, 60 fps by
   the window title ([result](../catalog/compat.json)). Its title screen drops back
   to the intro if nothing is pressed.
 
 ### PRAGMATA loading hang: open investigation (2026-11-30)
 
-State: **the cause is not known.** A guard that cuts long loops gets past the
-hang. All runs: official KytyPS5 source `61db2f8` (still the head of its `main`
-on 2026-11-30), RTX 5090, 32-lane subgroups.
+State: **Play works; the cause is not known.** The whole
+[RE Engine pull request](#re-engine-pull-request-audit-2026-11-30) gets PRAGMATA
+to gameplay without any guard, and Marquee uses that build for this title
+([recipe](../catalog/source-builds/kyty-re-engine/README.md)). Which of its
+changes matter is not known. What follows is about official source `61db2f8`
+(RTX 5090, 32-lane subgroups).
 
 **Symptom.** Loading never finishes. The kernel logs `Xid 109 CTX SWITCH
 TIMEOUT`: the card stops on submitted work. A guest thread then waits for memory
@@ -488,26 +493,30 @@ unbacked pages (forced to all ones).
 hangs in other titles (RE Engine, Wukong, Gran Turismo 7). None is shown to
 share this cause. Guilty Gear and TMNT reached gameplay on the same build.
 
-**Next steps, cheapest first.** Each hang resets the graphics channel, so run
-them when the PC is free.
+**Run results (2026-11-30, no guard, shader cache empty, saves backed up)**
 
-1. Run PRAGMATA with no guard on the two local builds
-   ([audit](#re-engine-pull-request-audit-2026-11-30)): first official plus the
-   64-bit store fix, then the whole PR. The PR is unreviewed third-party code:
-   run it only in Marquee's sandbox, with a copy of the PRAGMATA cache and saves.
-   If only the whole PR gets past loading, bisect toward the commits above.
-2. Disassemble the guest code of both shaders (saved locally) and look for `glc`
-   `buffer_store_dwordx2`, then the exit conditions of the cut loops: which
-   counter or slot each one waits on.
-3. Dump the queue's state buffer and slots before and after the stuck dispatch
-   (flush, then `BufferCache::ReadMemory` per bound buffer, as issue 1072
-   describes). Find which packet or shader resets the empty-slot markers and
-   counters, and whether it runs first.
-4. Make the guard record each cut loop's exit values in a buffer, so it reports
-   without the validation layer.
-5. Check the two-lane wave64 emulation on the cut loops: ballots, atomic return
-   values shared between lanes, and the barrier.
-6. Try PR 1918.
+| Build | Result |
+| --- | --- |
+| Official + the 64-bit store fix (`9abcd7d8d6`, ported) | Hung at the same point, `Xid 109`. That change alone is not the fix |
+| Whole pull request + Linux fix | Title at 60 fps, intro, first corridor: walking and camera, about 13 fps there, no `Xid`; the screenshots show no black wall patches. `KYTY_CS_LOOP_BUDGET` (its optional guard) was unset. It logged two skipped draws |
+| The installed recipe build through normal Play | Title screen, 55 fps, no `Xid` |
+
+**Toward one emulator.** The aim is the official build for every PS5 game.
+
+1. Bisect the pull request's 138 commits (about 8 builds and runs, each some
+   10 minutes to the title; a bad one resets the graphics channel). Likely
+   places, from commit messages only: writes through the pointer page table and
+   keeping that memory resident (`6f53d49f`, `d20d3cfb`, `875f4c84`,
+   `54c7976b`), ordering of buffer and command-processor writes (`256042b0`,
+   `08b4d552`), GPU-owned data staying on the GPU (`26f0e45d`, `e3835ec5`).
+   Saved logs of the official hangs show no skipped-task message.
+2. Port the smallest set that works onto current official source; check Guilty
+   Gear and TMNT on it; use it as the one general build until upstream has it.
+3. Or drop the title build when upstream merges the pull request or its parts.
+
+If bisecting stalls, the earlier leads remain: guest code of the two stuck
+shaders and their loop exits, the queue state before and after the stuck
+dispatch (issue 1072), the two-lane wave64 emulation, PR 1918.
 
 **Reproduce.** Build as in the
 [debug patch notes](../catalog/source-builds/kytyps5-debug/README.md), then
@@ -537,7 +546,8 @@ shortest route.
 ### RE Engine pull request audit (2026-11-30)
 
 [PR 1495](https://github.com/KytyPS5/KytyPS5/pull/1495), head `989c5dcf2e`, base
-`6aaa533296`, against official `61db2f8`. Read and built; **nothing was run**.
+`6aaa533296`, against official `61db2f8`. Read and built; the runs are in the
+[investigation](#pragmata-loading-hang-open-investigation-2026-11-30).
 
 | Measure | Result |
 | --- | --- |
@@ -546,8 +556,8 @@ shortest route.
 | Each commit cherry-picked alone | 13 merge without a text conflict, 125 conflict (some only because they build on earlier ones) |
 | Already official | No commit subject appears in `main`; whether `main` fixed the same things another way was not checked per change |
 | Safety | A pattern search of added non-test lines found no network or process-launch calls; the build script adds shader compilation and tests; no new libraries. Not a security review |
-| Linux build, whole PR | Builds with a [two-line fix](../catalog/source-builds/kytyps5-debug/re-engine-linux.patch): a missing `<mutex>` include and two library names |
-| Linux build, official + `9abcd7d8d6` | Git merged it without conflict but the result **did not compile** (three lines of the old loop left behind). Builds with the [ported patch](../catalog/source-builds/kytyps5-debug/dwordx2-store.patch) |
+| Linux build, whole PR | Builds with a [two-line fix](../catalog/source-builds/kyty-re-engine/linux.patch): a missing `<mutex>` include and two library names |
+| Linux build, official + `9abcd7d8d6` | Git merged it without conflict but the result **did not compile** (three lines of the old loop left behind). Built after porting by hand; PRAGMATA still hung (the patch is in history, commit `abd7cba`) |
 
 So "merges cleanly" means only that the text does; of the 13, only
 `9abcd7d8d6` was compiled.
@@ -566,17 +576,10 @@ So "merges cleanly" means only that the text does; of the 13, only
 reaches it without porting. TEKKEN 8 and the PS4 Gran Turismo Sport are not
 targets.
 
-**Recommendation.** Do not move the general runner to the PR: it lacks 609 newer
-official commits, is unmerged, and its author reports testing on Windows (build)
-with Intel and NVIDIA hardware. If it gets PRAGMATA past loading, add it as a
-runner limited to `PPSA02530` (as Demon's Souls has its own), and keep the
-official build for the rest. Watch for upstream merging it in parts.
-
-**Local builds** (symbols, built in the container with networking off, from
-copies of the official build's downloaded libraries), under
-`~/.cache/marquee-builds/kytyps5-audit/`:
-`fix2/_Build/offline/kyty_emulator` (official + ported store fix) and
-`pr/_Build/offline/kyty_emulator` (PR + Linux fix).
+**Outcome.** The general runner stays official: the PR lacks 609 newer official
+commits, is unmerged, and its author reports a Windows build with Intel and
+NVIDIA hardware. It is installed for `PPSA02530` only, picked by the launcher.
+Watch for upstream merging it in parts.
 
 ## Demon's Souls (PS5): KytyPS5 fork (2026-11-29)
 

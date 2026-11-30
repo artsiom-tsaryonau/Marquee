@@ -127,6 +127,18 @@ if [ ${#sound[@]} -eq 0 ]; then sound=(--setenv SDL_AUDIODRIVER dummy); fi
 program=()
 patched=${config%/kyty-demons-souls/xdg-config}/builds/kyty-demons-souls/kyty_emulator
 if [ -x "$patched" ]; then program=(--ro-bind "$patched" /app/kyty_emulator); fi
+# PRAGMATA hangs on the official build. Once catalog/source-builds/kyty-re-engine
+# has been built, that title alone uses it; it brings its own support files and
+# does not know --shader-cache. Delete the folder to go back.
+re_engine=${config%/kytyps5/xdg-config}/builds/kyty-re-engine
+if [[ $config == */kytyps5/xdg-config ]] && [ -x "$re_engine/kyty_emulator" ] \
+    && [ -d "$re_engine/assets" ] \
+    && grep -a -q -E '"titleId": *"PPSA02530"' "$game/sce_sys/param.json" 2>/dev/null; then
+    echo "PRAGMATA: using the RE Engine build in $re_engine" >&2
+    program=(--ro-bind "$re_engine/kyty_emulator" /app/kyty_emulator
+        --ro-bind "$re_engine/assets" /app/assets)
+    build=()
+fi
 
 # Extra emulator switches the owner chose: KYTY_NAME=value lines in options.env.
 options=()

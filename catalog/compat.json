@@ -802,11 +802,11 @@
       "system": "ps5",
       "key": "PPSA02530",
       "title": "PRAGMATA",
-      "status": "menus",
-      "checked": "2026-11-29",
+      "status": "gameplay",
+      "checked": "2026-11-30",
       "runner": "kytyps5",
-      "note": "Official KytyPS5 2026-11-26-61db2f8: first-run setup draws and takes input (analytics declined), then loading hangs in every hidden check. The graphics card stops on submitted work (kernel NVRM Xid 109, CTX SWITCH TIMEOUT). With each task submitted alone, the hung one is compute shader 0x8556beb2a0abb67a (576 groups of 64 threads); with it skipped, 0xc9216bf2a1a89c28 of the same shape hangs. No Vulkan validation errors. Not fixed by marking buffer memory coherent, nor by reading unbacked pages as all ones. With a local debug build whose loop guard cuts long compute loops (KYTY_LOOP_GUARD=65536, catalog/source-builds/kytyps5-debug), swapped in by hand, one hidden check got through the title (47 fps by the window title) and intro to the first corridor: camera and walking worked at about 10 fps, with black patches on walls, cause not established. No Xid in that run. Marquee's Play still uses the official build, so the status stays menus.",
-      "upstream": "KytyPS5 issue 292 (2026-08-24, Windows, older build): does not boot; a comment says modern Capcom titles are affected."
+      "note": "Needs the local build from catalog/source-builds/kyty-re-engine (upstream's unmerged RE Engine pull request), which the launcher uses for this title; the official build hangs while loading (Xid 109). With that source: title 60 fps, intro, camera and walking in the first corridor, about 13 fps there, no Xid. Through normal Play the check reached the title. Analytics consent declined. Saves, sound heard and later areas not checked.",
+      "upstream": "KytyPS5 issue 292 (2026-08-24, Windows, older build): does not boot. PR 1495 names the game."
     },
     {
       "system": "ps1",

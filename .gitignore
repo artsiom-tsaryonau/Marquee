@@ -71,6 +71,9 @@ firmware/
 # Downloads are often moved here before import, finished or not
 *.part
 *.crdownload
+# Unpacked console games, named after their title ID
+*\[PPSA[0-9]*/
+*\[CUSA[0-9]*/
 
 # Local databases and their backups (the real library lives outside the repo)
 *.db

@@ -64,13 +64,22 @@ for a while, not completed, and play checks do not judge sound by themselves.
   runner in a hidden check. Open: saves across a restart, sound heard.
 - **Guilty Gear -Strive- (PS5)** reached the tutorial fight on `kytyps5` in a
   hidden check. Open: a Versus or Arcade match, saves, stutter, sound heard.
-- **PRAGMATA (PS5)** hangs in loading from Play: large work-queue loops in
-  compute shaders never finish (`Xid 109`). With a debug-only loop guard one
-  hidden check reached the first corridor and walked (about 10 fps, black
-  patches). The cause is not known. Next: run it on the two audit builds (the RE Engine
-  pull request, and official plus one of its fixes; both compile), then read the stuck loops' guest code and queue state. Optional meanwhile (not
-  decided): a title runner with the guard so that Play works
+- **PRAGMATA (PS5)** plays from Play on a title-only build of upstream's
+  unmerged RE Engine pull request (to the title through Play; walking in the
+  first corridor with the same source, about 13 fps there). Open: saves, sound
+  heard, frame rate, later areas
   ([investigation](CONSOLE_PREPARATION.md#pragmata-loading-hang-open-investigation-2026-11-30)).
+- **One PS5 emulator (owner goal, 2026-11-30).** Official KytyPS5 is the target
+  for every title. A separate build is kept only while it makes a game clearly
+  better, is limited to that title, is picked automatically, records why it
+  exists, and is retested when official moves (with a copy of the saves). Today:
+  PRAGMATA (next: bisect the pull request and port the few commits needed) and
+  the Demon's Souls fork (official not yet tried here).
+- **TEKKEN 8 (PS5)** cannot run: both downloads have zeroed program files.
+- **Controllers (owner asked, 2026-11-30).** None is connected or tested. The
+  KytyPS5 and The Order sandboxes pass `/dev/input` but not `/dev/hidraw`, so
+  DualSense features that SDL reaches over HIDAPI are likely missing there; check
+  with a real pad.
 - **Xbox 360:** the only entry still stopping before gameplay is the Dreamcast
   Collection disc menu: it receives A and Start (logging build, 2026-11-29) and
   ignores them; upstream `1650ca7` behaves the same. Its games are separate
