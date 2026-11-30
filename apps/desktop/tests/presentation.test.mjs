@@ -88,6 +88,22 @@ test('metadata coverage excludes discoveries and treats blank or unknown facts a
   });
 });
 
+test('metadata review filtering agrees with coverage and uses catalogue player counts when available',async()=>{
+  const {metadataFields,metadataCoverage,metadataMissing}=await import('../src/lib/metadataCoverage');
+  const games=[
+    {source:'rom',coverUrl:'cover.png',year:2001,genre:'Action',developer:'Studio',publisher:'Publisher',metadata:{players:2},description:'A game'},
+    {source:'rom',coverUrl:' ',year:0,genre:'Unknown',developer:'n/a',publisher:'Not set',players:0,description:' '},
+    {source:'catalogue',coverUrl:'cover.png',year:2005,genre:'Puzzle'},
+  ];
+  const coverage=metadataCoverage(games);assert.equal(coverage.total,2);
+  for(const [field] of metadataFields){
+    assert.equal(metadataMissing(games[0],field),false,field);
+    assert.equal(metadataMissing(games[1],field),true,field);
+    const row=coverage.fields.find(row=>row.id===field);
+    assert.equal(coverage.total-row.count,games.filter(game=>game.source!=='catalogue'&&metadataMissing(game,field)).length);
+  }
+});
+
 const game = (overrides = {}) => ({ source: 'rom', platform: 'ps2', installed: true, ...overrides });
 
 test('files on disk do not imply a playable installation', () => {

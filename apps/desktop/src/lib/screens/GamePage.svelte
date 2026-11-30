@@ -56,7 +56,7 @@
   let titleInput = $state<HTMLInputElement>();
   async function beginEdit() { if (!g || !offline) return; titleDraft = g.title; editing = true; await tick(); titleInput?.focus(); titleInput?.select(); }
   async function saveTitle(event: SubmitEvent) { event.preventDefault(); if (!g || !titleDraft.trim()) return; await app.rename(g, titleDraft.trim()); editing = false; }
-  function browseCatalogue() { libraryView('all').discovery = true; app.go('library'); }
+  function browseCatalogue() { libraryView('all').missingMetadata=''; libraryView('all').discovery = true; app.go('library'); }
 
 
   const launchVia = $derived(
@@ -197,7 +197,7 @@
       {#if tab === 'media'}
         {#key canonicalId(g)}<GameMediaHub gameKey={canonicalId(g)} gameTitle={cleanTitle(g.title)} editionId={offline ? g.id : ''} />{/key}
       {:else if tab === 'metadata'}
-        {#if g.source==='rom'}{#key g.id}<MetadataSearch editionId={g.id} title={cleanTitle(g.title)}/>{/key}{/if}
+        {#if g.source==='rom'}{#key g.id}<MetadataSearch editionId={g.id} title={cleanTitle(g.title)} initialProvider={savedDetails.metadataProvider}/>{/key}{/if}
         <section class="metadata-intro"><h3>Metadata and artwork</h3><p class="about">Release information and source links for this installation. Matching updates metadata; it does not change your game files, saves or launch method.</p>
           {#if offline}<button class="btn glass small" data-nav disabled={app.fetchingArt} onclick={() => app.refreshArtwork(g.id)}><Icon name="refresh" size={16} />{app.fetchingArt ? 'Refreshing…' : 'Refresh artwork and details'}</button>{/if}
         </section>

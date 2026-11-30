@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount, onDestroy, tick } from 'svelte';
   import { settingsContext, BrowseScroll } from '../browseContext';
-  import { metadataCoverage } from '../metadataCoverage';
+  import { metadataCoverage, type MetadataField } from '../metadataCoverage';
+  import { libraryView } from '../libraryView.svelte';
   const coverage = $derived(metadataCoverage(app.games));
   import { app } from '../state.svelte';
   import type { KeyInfo } from '../api/contracts';
@@ -15,6 +16,12 @@
   let category = $state<string>(settingsContext.category);
   let scroll: BrowseScroll | undefined;
   let drafts = $state<Record<string, string>>({});
+  async function reviewMissing(field: MetadataField) {
+    Object.assign(libraryView('all'), { discovery:false, query:'', platform:'', sourceFilter:'', region:'', language:'', revision:'', playerMode:'', installedOnly:false, noFiles:false, favOnly:false, missingMetadata:field, filtersOpen:true, scrollY:0 });
+    app.go('library');
+    await tick();window.scrollTo(0,0);
+    document.querySelector<HTMLInputElement>('input[aria-label="Search games"]')?.focus({preventScroll:true});
+  }
   onMount(() => { scroll = new BrowseScroll(settingsContext); void app.loadKeys().finally(async () => { await tick(); scroll?.restore(); }); });
   onDestroy(() => { settingsContext.category = category; scroll?.dispose(); });
 
@@ -87,7 +94,7 @@
   </section>
   <section class="glass-panel" hidden={category !== 'maintenance'}>
     <h2>Library maintenance</h2>
-    {#if coverage.total}<div class="metadata-coverage"><h3>Artwork and detail coverage</h3><p>Known details across {coverage.total} library entries. Open a game's Metadata tab to review a provider match and choose which missing fields to add.</p><dl>{#each coverage.fields as field}<div><dt>{field.label}</dt><dd>{field.count} / {coverage.total}<span> · {coverage.total - field.count} missing</span></dd></div>{/each}</dl></div>{/if}
+    {#if coverage.total}<div class="metadata-coverage"><h3>Artwork and detail coverage</h3><p>Known details across {coverage.total} library entries. Review missing fields to find the affected games, compare provider matches and choose which details to add.</p><dl>{#each coverage.fields as field}<div><dt>{field.label}</dt><dd>{field.count} / {coverage.total}<span> · {coverage.total - field.count} missing</span></dd>{#if field.count<coverage.total}<button class="btn glass small" data-nav onclick={()=>reviewMissing(field.id)} aria-label={`Review games missing ${field.label.toLowerCase()}`}>Review missing</button>{/if}</div>{/each}</dl></div>{/if}
     <div class="item"><div><strong>Last import</strong><span>{app.lastScan ? `${app.lastScan.added} added · ${app.lastScan.skipped_unsupported} companion or unsupported files` : 'No scan results available in this session'}</span></div><button class="btn glass small" data-nav onclick={() => app.rescan()} disabled={app.scanning}>{app.scanning ? 'Scanning…' : 'Rescan folders'}</button></div>
     <div class="item"><div><strong>Emulator detection</strong><span>Refresh after installing or moving an emulator.</span></div><button class="btn glass small" data-nav onclick={() => app.refreshRunners()}>Refresh emulators</button></div>
     <div class="item"><div><strong>Images and game details</strong><span>Fill missing covers, screenshots, backgrounds and game details. Existing covers and facts are kept; downloaded images appear in each game’s Media tab.</span></div><button class="btn glass small" data-nav onclick={() => app.refreshArtwork()} disabled={app.fetchingArt || !app.games.length}>{app.fetchingArt ? 'Refreshing…' : 'Refresh images and details'}</button></div>
@@ -436,7 +443,8 @@
 
 .metadata-coverage { padding-block: 12px; }
 .metadata-coverage p { color: var(--text-soft); font-size: var(--font-small); line-height: 1.6; }
-.metadata-coverage dl { display: grid; grid-template-columns: repeat(auto-fit,minmax(160px,1fr)); gap: 12px; }
+.metadata-coverage dl { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(160px,100%),1fr)); gap: 12px; }
+.metadata-coverage button { margin-top:10px;max-width:100%; }
 .metadata-coverage dl div { padding: 12px; background: var(--field); border-radius: 8px; }
 .metadata-coverage dt { color: var(--text-soft); font-size: var(--font-small); }
 .metadata-coverage dd { margin: 6px 0 0; font-weight: 650; }

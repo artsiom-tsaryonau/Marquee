@@ -40,7 +40,7 @@
     for (const [platform, ids] of identities) m.set(platform, ids.size);
     return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4) as [import('../types').Platform, number][];
   });
-  function browse(p: import('../types').Platform) { Object.assign(libraryView('all'), { discovery:false, platform:p, query:'', sourceFilter:'', region:'', language:'', revision:'', playerMode:'', installedOnly:false, noFiles:false, favOnly:false }); app.go('library'); }
+  function browse(p: import('../types').Platform) { Object.assign(libraryView('all'), { discovery:false, platform:p, query:'', sourceFilter:'', region:'', language:'', revision:'', playerMode:'', missingMetadata:'', installedOnly:false, noFiles:false, favOnly:false }); app.go('library'); }
 
   const g = $derived(app.mode === 'big' && app.hero?.source !== 'catalogue' ? app.hero : app.defaultHero());
   // Keep the previous image until the latest selection is decoded. Cancelling

@@ -13,6 +13,8 @@
   import Row from '../components/Row.svelte';
   import { platformShelves } from '../coverLayout';
   import { platformShortcuts } from '../platformBrowse';
+  import { metadataFields, metadataMissing } from '../metadataCoverage';
+  import { gameDetailContext } from '../browseContext';
   import GhostCover from '../components/GhostCover.svelte';
   import Icon from '../components/Icon.svelte';
   import InstallMenu from '../components/InstallMenu.svelte';
@@ -51,7 +53,9 @@
 
   const allSources = $derived([...new Set(inScope.map((g) => g.source))]);
   const noFilesCount = $derived(inScope.filter((g) => g.wanted || g.mediaMissing).length);
-  const secondaryActive = $derived([view.sourceFilter, view.region, view.language, view.revision, view.playerMode].filter(Boolean).length);
+  const secondaryActive = $derived([view.sourceFilter, view.region, view.language, view.revision, view.playerMode, view.missingMetadata].filter(Boolean).length);
+  const missingLabel = $derived(metadataFields.find(([id])=>id===view.missingMetadata)?.[1]);
+  function reviewMetadata(game: typeof app.games[number]) { const details=gameDetailContext(canonicalId(game));details.tab='metadata';details.metadataProvider=view.missingMetadata==='cover'?'artwork':'details';app.open(game); }
 
   const shown = $derived.by(() => {
     let list = inScope.filter(
@@ -59,6 +63,7 @@
         (!collection || g.platform === collection) &&
         matchesVariant(g, view.platform, '') &&
         metadataMatches(g, view.region, view.language, view.revision, view.playerMode) &&
+        (!view.missingMetadata || metadataMissing(g, view.missingMetadata)) &&
         (!view.sourceFilter || g.source === view.sourceFilter) &&
         (!view.installedOnly || g.installed) &&
         (!view.noFiles || !!g.wanted || !!g.mediaMissing) &&
@@ -97,16 +102,16 @@
 
   // A changed search or filter starts again at the top; a restored one must not.
   $effect(() => {
-    const signature = JSON.stringify([view.discovery, view.query, view.platform, view.sourceFilter, view.region, view.language, view.revision, view.playerMode, view.installedOnly, view.noFiles, view.favOnly, view.sort, collection]);
+    const signature = JSON.stringify([view.discovery, view.query, view.platform, view.sourceFilter, view.region, view.language, view.revision, view.playerMode, view.missingMetadata, view.installedOnly, view.noFiles, view.favOnly, view.sort, collection]);
     untrack(() => { if (view.signature !== signature) { view.signature = signature; view.visibleCount = PAGE; } });
   });
   const grouped = $derived(groupGames(shown, app.variantPreferences));
   const shelves = $derived(platformShelves(grouped.map(g => g.game)));
-  const showShelves = $derived(app.libraryLayout === 'platform' && !view.platform && !view.query.trim() && !view.discovery && grouped.length > 0);
+  const showShelves = $derived(app.libraryLayout === 'platform' && !view.platform && !view.query.trim() && !view.discovery && !view.missingMetadata && grouped.length > 0);
 
-  const filtering = $derived(!!view.query || !!view.platform || !!view.sourceFilter || !!view.region || !!view.language || !!view.revision || !!view.playerMode || view.installedOnly || view.noFiles || view.favOnly);
+  const filtering = $derived(!!view.query || !!view.platform || !!view.sourceFilter || !!view.region || !!view.language || !!view.revision || !!view.playerMode || !!view.missingMetadata || view.installedOnly || view.noFiles || view.favOnly);
   function changeScope(discovery: boolean) { clearFilters(); view.discovery = discovery; }
-  function clearFilters() { Object.assign(view, { query: '', platform: '', sourceFilter: '', region: '', language: '', revision: '', playerMode: '', installedOnly: false, noFiles: false, favOnly: false }); }
+  function clearFilters() { Object.assign(view, { query: '', platform: '', sourceFilter: '', region: '', language: '', revision: '', playerMode: '', missingMetadata:'', installedOnly: false, noFiles: false, favOnly: false }); }
   const dur = $derived(app.motionReduced || app.visualEffects === 'balanced' ? 0 : 260);
 
   // Cards load as the end of the list comes near; the button stays as a fallback.
@@ -225,6 +230,7 @@
     </div>
     {#if view.filtersOpen}
     <div class="filters" id="more-filters" data-nav-row>
+      {#if !view.discovery}<label class="missing-metadata">Missing details<select class="ui-select" data-nav bind:value={view.missingMetadata}><option value="">Any coverage</option>{#each metadataFields as [id,label]}<option value={id}>{label}</option>{/each}</select></label>{/if}
       <select class="ui-select" bind:value={view.sourceFilter} data-nav aria-label="Source or launcher">
         <option value="">All sources</option>
         {#each allSources as s (s)}<option value={s}>{s === 'rom' ? 'Local games' : sourceLabel[s]}</option>{/each}
@@ -237,6 +243,7 @@
     {/if}
   </div>
 
+  {#if missingLabel}<p class="metadata-review-note" role="status">Missing: {missingLabel}. Review each game to choose a provider match and the fields to add.</p>{/if}
   <div class="results"><p class="count" aria-live="polite">{#if app.libraryStatus==='loading'}Loading games…{:else}{grouped.length} {grouped.length === 1 ? 'game' : 'games'}{shown.length !== grouped.length ? ` · ${shown.length} play options` : ''}{/if}</p>{#if filtering}<button class="reset" data-nav onclick={clearFilters}>Clear filters</button>{/if}</div>
 
   {#if !shown.length && (app.libraryStatus === 'loading' || app.libraryStatus === 'failed' || view.query || inScope.length)}
@@ -246,7 +253,7 @@
       {:else if app.libraryStatus === 'failed'}
         <p>{app.loadError ?? 'Could not open the library.'}</p>
       {:else}
-        <p>{view.query ? `No games match “${view.query}” and these filters.` : 'No games match these filters.'}</p><button class="btn glass small" data-nav onclick={clearFilters}>Clear filters</button>
+        <p>{view.query ? `No games match “${view.query}” and these filters.` : missingLabel ? `No matching games with missing ${missingLabel.toLowerCase()}.` : 'No games match these filters.'}</p><button class="btn glass small" data-nav onclick={clearFilters}>Clear filters</button>
       {/if}
     </div>
   {:else if !shown.length && !view.query && inScope.length === 0}
@@ -269,6 +276,7 @@
       {@const platformTags = [...new Set(group.entries.map((e) => e.platform))]}
       <div class="grid-cell" animate:flip={{ duration: dur }} in:scale={{ start: 0.92, duration: dur }}>
         <Cover game={group.game} showTitle platformContext={!!view.platform} />
+        {#if view.missingMetadata}<button class="btn glass small review-metadata" data-nav aria-label={`Review metadata for ${group.game.title}`} onclick={()=>reviewMetadata(group.game)}>Review metadata</button>{/if}
         {#if platformTags.length > 1}
           <div class="platform-tags" aria-label="Platforms">
             {#each platformTags as p}<span class="tag"><PlatformIcon platform={p} size={18} />{platformLabel[p]}</span>{/each}
@@ -293,6 +301,9 @@
 </div>
 
 <style>
+  .missing-metadata { display:grid;gap:6px;color:var(--text-soft);font-size:var(--font-caption); }
+  .metadata-review-note { font-size:var(--font-small);color:var(--text-soft);line-height:1.6; }
+  .review-metadata { align-self:start;justify-content:center; }
   :global(:root[data-mode='big']) .library { padding-top:12px; }
   :global(:root[data-mode='big']) .library-heading { margin:0 0 12px; }
   :global(:root[data-mode='big']) .library-heading p,

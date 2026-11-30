@@ -1,16 +1,26 @@
 import type { GameEntry } from './types';
 
-/** Count known facts on personal entries; discoveries do not inflate coverage. */
+export const metadataFields = [
+  ['cover', 'Covers'], ['year', 'Release year'], ['genre', 'Genre'],
+  ['developer', 'Developer'], ['publisher', 'Publisher'], ['players', 'Players'],
+  ['description', 'Description'],
+] as const;
+export type MetadataField = typeof metadataFields[number][0];
+const knownText = (value?: string) => !!value?.trim() && !/^(unknown|n\/a|not set)$/i.test(value.trim());
+
+export function metadataMissing(game: GameEntry, field: MetadataField): boolean {
+  switch (field) {
+    case 'cover': return !game.coverUrl?.trim();
+    case 'year': return !(game.year > 0);
+    case 'players': return !((game.players ?? game.metadata?.players ?? 0) > 0);
+    default: return !knownText(game[field]);
+  }
+}
+
+/** Coverage and review filtering deliberately use the same presence rules. */
 export function metadataCoverage(games: GameEntry[]) {
   const personal = games.filter(game => game.source !== 'catalogue');
-  const text = (value?: string) => !!value?.trim();
-  return { total: personal.length, fields: [
-    { label: 'Covers', count: personal.filter(g => text(g.coverUrl)).length },
-    { label: 'Release year', count: personal.filter(g => g.year > 0).length },
-    { label: 'Genre', count: personal.filter(g => text(g.genre)).length },
-    { label: 'Developer', count: personal.filter(g => text(g.developer)).length },
-    { label: 'Publisher', count: personal.filter(g => text(g.publisher)).length },
-    { label: 'Players', count: personal.filter(g => (g.players ?? 0) > 0).length },
-    { label: 'Description', count: personal.filter(g => text(g.description)).length },
-  ] };
+  return { total: personal.length, fields: metadataFields.map(([id, label]) => ({
+    id, label, count: personal.filter(game => !metadataMissing(game, id)).length,
+  })) };
 }

@@ -95,6 +95,29 @@ track; splitting by chapters is future work.
 
 ## Verification
 
+### Metadata review follow-up
+
+Refreshed the four uncovered console entries through the existing conservative
+provider flow: Gran Turismo, Gran Turismo 4, Guilty Gear -Strive- and PRAGMATA.
+This added four covers, six collection images and two edition-detail records;
+all four reports had zero failures. The local store now has **84 covers**, **136
+images** and **69 edition-detail records** across 118 entries. No console entries
+remain without a stored cover. The 34 remaining cover gaps are Windows/Ren'Py
+entries, including application launchers; they need local artwork or a reviewed
+match rather than an automatic console-art guess.
+
+Settings → Library maintenance → Artwork and detail coverage now offers
+**Review missing** per field. It opens Games with a visible Missing details
+filter and individual **Review metadata** actions opening the game's Metadata
+tab, opening artwork search for covers and game-details search for other fields.
+The queue follows ordinary search/platform filters, result counts and Clear
+filters, and retains its state when returning from a game. Completing a
+missing field removes that entry from the corresponding queue. Home platform
+shortcuts, legacy native-port navigation and catalogue browsing reset this new
+filter when changing scope. Coverage and review use the same presence rules;
+unknown/blank text does not count as collected metadata. Catalogue discoveries
+do not inflate personal-library coverage. Live layout acceptance remains pending.
+
 Regression coverage includes shared client API routing, tab/category context,
 bounded audio-tag parsing, preservation of existing titles, converted-file import,
 duplicate import, cancellation, staging cleanup and invalid-source rejection.

@@ -1,5 +1,6 @@
 import type { Platform, Source } from './types';
 import type { PlayerMode } from './metadata';
+import type { MetadataField } from './metadataCoverage';
 
 export type SortKey = 'title' | 'recent' | 'playtime' | 'added' | 'critic' | 'short' | 'source';
 
@@ -20,6 +21,7 @@ export interface LibraryView {
   language: string;
   revision: string;
   playerMode: PlayerMode;
+  missingMetadata: MetadataField | '';
   installedOnly: boolean;
   noFiles: boolean;
   favOnly: boolean;
@@ -37,7 +39,7 @@ const views = new Map<string, LibraryView>();
 function fresh(): LibraryView {
   const view = $state<LibraryView>({
     query: '', discovery: false, discoveryKind: 'native', addMenuOpen: false, platform: '', sourceFilter: '', region: '', language: '', revision: '', playerMode: '',
-    installedOnly: false, noFiles: false, favOnly: false, sort: 'title', filtersOpen: false,
+    missingMetadata: '', installedOnly: false, noFiles: false, favOnly: false, sort: 'title', filtersOpen: false,
     visibleCount: PAGE, scrollY: 0, signature: '',
   });
   return view;

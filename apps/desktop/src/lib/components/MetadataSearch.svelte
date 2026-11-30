@@ -7,9 +7,9 @@
   import { systemLabel } from '../labels';
   import Icon from './Icon.svelte';
 
-  let { editionId, title }: { editionId: string; title: string } = $props();
+  let { editionId, title, initialProvider='details' }: { editionId: string; title: string; initialProvider?:'details'|'artwork' } = $props();
   let query = $state(untrack(() => title));
-  let provider = $state<'details' | 'artwork'>('details');
+  let provider = $state<'details' | 'artwork'>(untrack(()=>initialProvider));
   let review = $state<MetadataReview | null>(null);
   let chosen = $state<MetadataCandidate | null>(null);
   let selectedFields = $state<FactField[]>([]);

@@ -2,10 +2,10 @@ import type { ToolAvailability } from './toolBrowser';
 import type { GameDetailTab } from './gameDetails';
 
 export const settingsContext = { category: 'appearance', scrollY: 0 };
-const gameDetails = new Map<string, { tab: GameDetailTab }>();
+const gameDetails = new Map<string, { tab: GameDetailTab; metadataProvider:'details'|'artwork' }>();
 export function gameDetailContext(key: string) {
   let state = gameDetails.get(key);
-  if (!state) { state = { tab: 'overview' }; gameDetails.set(key, state); }
+  if (!state) { state = { tab: 'overview', metadataProvider:'details' }; gameDetails.set(key, state); }
   return state;
 }
 
