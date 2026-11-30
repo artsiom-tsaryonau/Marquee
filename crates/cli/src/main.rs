@@ -76,6 +76,18 @@ enum Command {
         /// Allow packages that run an installer (PS3)
         #[arg(long)]
         install: bool,
+        /// Do not set up what an added game still needs (emulator, build)
+        #[arg(long)]
+        no_setup: bool,
+    },
+    /// What a library game or a title needs, and set it up
+    Setup {
+        /// A library edition ID, or `<system> <title ID>`
+        #[arg(required = true, num_args = 1..=2)]
+        game: Vec<String>,
+        /// Only say what is needed; change nothing
+        #[arg(long)]
+        check: bool,
     },
     /// Remove entries whose files are gone (never played, not favourites).
     Prune,
@@ -1180,8 +1192,10 @@ fn run() -> marquee_core::error::Result<()> {
             dry_run,
             delete,
             install,
+            no_setup,
         } => {
             use marquee_core::add::{AddOptions, Route};
+            let mut to_set_up: Vec<(String, String)> = Vec::new();
             let options = AddOptions {
                 delete_source: delete,
                 allow_install: install,
@@ -1209,6 +1223,14 @@ fn run() -> marquee_core::error::Result<()> {
                     line.push_str(&format!(" | {:.1} GB", plan.bytes as f64 / 1e9));
                 }
                 println!("{line}");
+                for need in &plan.setup {
+                    let how = if need.automatic {
+                        "Marquee sets it up"
+                    } else {
+                        "add it yourself"
+                    };
+                    println!("  needs: {} ({how})", need.name);
+                }
                 if dry_run || !plan.actionable() {
                     if !plan.note.is_empty() {
                         println!("  {}", plan.note);
@@ -1223,6 +1245,12 @@ fn run() -> marquee_core::error::Result<()> {
                     Ok(report) => {
                         changed |= report.changed;
                         println!("  {}", report.message);
+                        if report.changed && plan.setup.iter().any(|n| n.automatic) {
+                            if let (Some(system), Some(id)) = (&plan.system, &plan.id) {
+                                let id = id.split(' ').next().unwrap_or(id);
+                                to_set_up.push((system.clone(), id.to_string()));
+                            }
+                        }
                     }
                     Err(e) => {
                         failed += 1;
@@ -1234,11 +1262,48 @@ fn run() -> marquee_core::error::Result<()> {
                 let report = core.scan(None, None)?;
                 println!("{}", serde_json::to_string_pretty(&report)?);
             }
+            if !no_setup {
+                for (system, id) in &to_set_up {
+                    println!("Setting up {system} {id}");
+                    match core.run_setup(system, id, core.hub(), &|step| println!("  {step}")) {
+                        Ok(done) => println!("  ready: {}", done.join(", ")),
+                        Err(e) => {
+                            failed += 1;
+                            println!("  error {} - {}", e.code, e.message);
+                        }
+                    }
+                }
+            }
             if failed > 0 {
                 return Err(AppError::new(
                     "ADD_FAILED",
                     format!("{failed} item(s) failed; the others were kept"),
                 ));
+            }
+        }
+        Command::Setup { game, check } => {
+            let setup = match game.as_slice() {
+                [edition] => core.edition_setup(edition)?,
+                [system, id] => core.title_setup(system, id)?,
+                _ => unreachable!("clap takes one or two values"),
+            };
+            if setup.needs.is_empty() {
+                println!("Nothing special is needed.");
+            }
+            for need in &setup.needs {
+                let state = if need.ready { "ready  " } else { "missing" };
+                let how = if need.ready || need.automatic {
+                    ""
+                } else {
+                    " (add it yourself)"
+                };
+                println!("{state}  {}{how}", need.name);
+            }
+            if !check && setup.pending() {
+                let done = core.run_setup(&setup.system, &setup.title_id, core.hub(), &|step| {
+                    println!("{step}")
+                })?;
+                println!("Set up: {}", done.join(", "));
             }
         }
         Command::Prune => {

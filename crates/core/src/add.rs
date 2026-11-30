@@ -5,6 +5,7 @@ use crate::intake::{
     ext_of, game_roots, identify_game, kind_of, list_entries_within, system_for, Entry,
     IntakeReport, Outcome, Source, GAME_MAX_ENTRIES, GAME_MAX_TOTAL,
 };
+use crate::setup::Need;
 use crate::Core;
 use serde::Serialize;
 use std::fs;
@@ -51,6 +52,8 @@ pub struct Plan {
     pub bytes: u64,
     /// It runs an installer, so adding it needs `allow_install`.
     pub needs_confirmation: bool,
+    /// What the game still lacks to play: Marquee sets up the automatic ones.
+    pub setup: Vec<Need>,
     pub note: String,
 }
 
@@ -81,6 +84,7 @@ impl Plan {
             id: None,
             bytes: fs::metadata(path).map_or(0, |m| if m.is_file() { m.len() } else { 0 }),
             needs_confirmation: false,
+            setup: Vec::new(),
             note: note.into(),
         }
     }
@@ -226,13 +230,23 @@ impl Core {
     /// One file or game folder. A problem reading it is a refusal, not an error,
     /// so one bad download never hides the rest.
     fn plan(&self, path: &Path) -> Plan {
-        self.try_plan(path).unwrap_or_else(|e| {
+        let mut plan = self.try_plan(path).unwrap_or_else(|e| {
             let note = match e.code.as_str() {
                 "INTAKE_FORMAT" => format!("Damaged or incomplete archive: {}", e.message),
                 _ => e.message,
             };
             Plan::new(path, Route::Refused, note)
-        })
+        });
+        if !matches!(plan.route, Route::Refused | Route::Unknown) {
+            if let (Some(system), Some(id)) = (&plan.system, &plan.id) {
+                // A disc serial carries its region in brackets.
+                let id = id.split(' ').next().unwrap_or(id);
+                if let Ok(setup) = self.title_setup(system, id) {
+                    plan.setup = setup.needs.into_iter().filter(|n| !n.ready).collect();
+                }
+            }
+        }
+        plan
     }
 
     fn in_library(&self, path: &Path) -> Result<bool> {
@@ -261,6 +275,7 @@ impl Core {
             let mut plan = Plan::new(path, Route::ImportPackage, report.warnings.join(" "))
                 .system(report.platform);
             plan.title = Some(report.title);
+            plan.id = Some(report.title_id).filter(|id| !id.is_empty());
             plan.bytes = report.bytes;
             return Ok(plan);
         }

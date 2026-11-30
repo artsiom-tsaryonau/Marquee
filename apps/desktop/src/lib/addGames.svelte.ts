@@ -1,9 +1,10 @@
 /** The Add games flow: say what each file or folder is, then add the chosen ones.
  * It lives outside the dialog, so closing the dialog never stops an import. */
 import type { AddPlan, LibraryApi } from './api/contracts';
+import { setupKey } from './setup.svelte';
 
 export type AddStatus = 'ready' | 'adding' | 'added' | 'failed';
-export interface AddItem { plan: AddPlan; selected: boolean; status: AddStatus; message: string }
+export interface AddItem { plan: AddPlan; selected: boolean; status: AddStatus; message: string; setupKey?: string }
 export interface AddProblem { path: string; error: string }
 
 export const addable = (plan: AddPlan) => !['in_library', 'refused', 'unknown'].includes(plan.route);
@@ -15,6 +16,8 @@ export interface AddHost {
   /** Rescan the library and show the result. Throws when that fails. */
   refresh(): Promise<void>;
   notify(message: string): void;
+  /** Set up what an added game still needs; it carries on by itself. */
+  setUp(system: string, titleId: string): void;
 }
 
 export class AddFlow {
@@ -106,6 +109,7 @@ export class AddFlow {
     let rescan = false;
     let added = 0;
     let failed = 0;
+    const needed: [string, string][] = [];
     try {
       for (const [index, path] of batch.entries()) {
         const item = this.items.find((other) => other.plan.path === path);
@@ -119,7 +123,15 @@ export class AddFlow {
           item.plan = report.plan;
           item.message = report.source_removed ? `${report.message} The archive was deleted.` : report.message;
           item.status = report.changed ? 'added' : 'failed';
-          if (report.changed) { item.selected = false; added++; rescan = true; } else failed++;
+          if (report.changed) {
+            item.selected = false; added++; rescan = true;
+            // A disc serial carries its region in brackets.
+            const titleId = report.plan.id?.split(' ')[0];
+            if (report.plan.system && titleId && report.plan.setup.some((need) => need.automatic)) {
+              item.setupKey = setupKey(report.plan.system, titleId);
+              needed.push([report.plan.system, titleId]);
+            }
+          } else failed++;
         } catch (err) {
           item.status = 'failed';
           item.message = messageOf(err, 'Could not add this.');
@@ -129,6 +141,7 @@ export class AddFlow {
         }
       }
       if (rescan) await this.rescan();
+      for (const [system, titleId] of needed) this.host.setUp(system, titleId);
       this.progress = `Added ${added} of ${batch.length}${failed ? ` · ${failed} need attention` : ''}`;
       this.host.notify(this.progress);
     } finally {

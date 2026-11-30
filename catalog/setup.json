@@ -1,0 +1,37 @@
+{
+  "builds": [
+    {
+      "id": "kyty-re-engine",
+      "name": "RE Engine build of KytyPS5",
+      "system": "ps5",
+      "titles": ["PPSA02530"],
+      "emulator": "kytyps5",
+      "program": "builds/kyty-re-engine/kyty_emulator",
+      "script": "kyty-re-engine/build.sh",
+      "required": true,
+      "why": "The official KytyPS5 hangs while loading PRAGMATA."
+    },
+    {
+      "id": "kyty-demons-souls-keyboard",
+      "name": "Demon's Souls keyboard and shader build",
+      "system": "ps5",
+      "titles": ["PPSA01341", "PPSA01342"],
+      "emulator": "kyty-demons-souls",
+      "program": "builds/kyty-demons-souls/kyty_emulator",
+      "script": "kyty-demons-souls/build.sh",
+      "required": false,
+      "why": "Keeps the keyboard working under non-Latin layouts and adds the shader precompiler."
+    },
+    {
+      "id": "shadps4-ngs2",
+      "name": "shadPS4 with Marquee's audio patch",
+      "system": "ps4",
+      "titles": ["CUSA03745"],
+      "emulator": "shadps4-ngs2",
+      "program": "builds/shadps4-ngs2/shadps4",
+      "script": "shadps4/build.sh",
+      "required": true,
+      "why": "The Last Guardian has no sound without the audio patch."
+    }
+  ]
+}

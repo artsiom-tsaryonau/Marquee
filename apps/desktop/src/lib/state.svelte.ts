@@ -1,4 +1,5 @@
 import { AddFlow } from './addGames.svelte';
+import { SetupRunner } from './setup.svelte';
 import { createApi, loadArtKey, type LibraryApi } from './api';
 import { activityCounts } from './downloads';
 import { gamesFromSnapshot, pickRunner, runnerSupports } from './api/map';
@@ -86,6 +87,17 @@ class AppState {
     api: () => this.api,
     refresh: async () => {
       this.lastScan = await this.api.scan();
+      this.applySnapshot(await this.api.snapshot());
+    },
+    notify: (message) => this.notify(message),
+    setUp: (system, titleId) => { void this.setup.request(system, titleId); },
+  });
+  /** Bumped when a setup ends, so game pages look again. */
+  setupRevision = $state(0);
+  setup = new SetupRunner({
+    api: () => this.api,
+    refresh: async () => {
+      this.setupRevision++;
       this.applySnapshot(await this.api.snapshot());
     },
     notify: (message) => this.notify(message),

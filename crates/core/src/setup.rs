@@ -1,0 +1,515 @@
+//! What a game needs before it plays: its emulator, a build of Marquee's own
+//! where the downloaded one is not enough, and firmware. `catalog/setup.json`
+//! names the builds. A package or an import names needs by ID only: nothing in
+//! a game file is ever run.
+use crate::error::{AppError, Result};
+use crate::sessions::EventSink;
+use crate::Core;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::Arc;
+
+/// The reviewed recipes, as built into this Marquee, by their place under
+/// `catalog/source-builds/`.
+const RECIPE_FILES: &[(&str, &str)] = &[
+    (
+        "kyty-re-engine/build.sh",
+        include_str!("../../../catalog/source-builds/kyty-re-engine/build.sh"),
+    ),
+    (
+        "kyty-re-engine/linux.patch",
+        include_str!("../../../catalog/source-builds/kyty-re-engine/linux.patch"),
+    ),
+    (
+        "kyty-demons-souls/build.sh",
+        include_str!("../../../catalog/source-builds/kyty-demons-souls/build.sh"),
+    ),
+    (
+        "kyty-demons-souls/Containerfile",
+        include_str!("../../../catalog/source-builds/kyty-demons-souls/Containerfile"),
+    ),
+    (
+        "kyty-demons-souls/marquee-layout.patch",
+        include_str!("../../../catalog/source-builds/kyty-demons-souls/marquee-layout.patch"),
+    ),
+    (
+        "kyty-demons-souls/precompile.sh",
+        include_str!("../../../catalog/source-builds/kyty-demons-souls/precompile.sh"),
+    ),
+    (
+        "shadps4/build.sh",
+        include_str!("../../../catalog/source-builds/shadps4/build.sh"),
+    ),
+    (
+        "shadps4/Containerfile",
+        include_str!("../../../catalog/source-builds/shadps4/Containerfile"),
+    ),
+    (
+        "shadps4/marquee-ngs2.patch",
+        include_str!("../../../catalog/source-builds/shadps4/marquee-ngs2.patch"),
+    ),
+];
+const CATALOGUE: &str = include_str!("../../../catalog/setup.json");
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct BuildNeed {
+    pub id: String,
+    pub name: String,
+    pub system: String,
+    pub titles: Vec<String>,
+    /// The emulator whose game this build serves.
+    pub emulator: String,
+    /// Present, relative to Marquee's data folder, once built.
+    pub program: String,
+    pub script: String,
+    pub required: bool,
+    pub why: String,
+}
+
+pub fn builds() -> Result<Vec<BuildNeed>> {
+    #[derive(Deserialize)]
+    struct File {
+        builds: Vec<BuildNeed>,
+    }
+    Ok(serde_json::from_str::<File>(CATALOGUE)?.builds)
+}
+
+/// The builds a title has, required ones and others.
+pub fn builds_for(system: &str, title_id: &str) -> Result<Vec<BuildNeed>> {
+    Ok(builds()?
+        .into_iter()
+        .filter(|b| b.system == system && b.titles.iter().any(|t| t == title_id))
+        .collect())
+}
+
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum NeedKind {
+    Emulator,
+    Build,
+    Firmware,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct Need {
+    pub id: String,
+    pub kind: NeedKind,
+    pub name: String,
+    pub why: String,
+    pub ready: bool,
+    /// The game does not work properly without it.
+    pub required: bool,
+    /// Marquee can set it up itself. Firmware and keys stay the owner's job.
+    pub automatic: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Setup {
+    pub system: String,
+    pub title_id: String,
+    pub needs: Vec<Need>,
+}
+
+impl Setup {
+    /// Something Marquee can set up is still missing.
+    pub fn pending(&self) -> bool {
+        self.needs.iter().any(|n| !n.ready && n.automatic)
+    }
+
+    /// Missing needs, one line each.
+    pub fn missing(&self) -> Vec<String> {
+        self.needs
+            .iter()
+            .filter(|n| !n.ready)
+            .map(|n| {
+                let how = if n.automatic {
+                    "Marquee can set this up"
+                } else {
+                    "add it yourself"
+                };
+                let optional = if n.required { "" } else { ", optional" };
+                format!("{} ({how}{optional})", n.name)
+            })
+            .collect()
+    }
+}
+
+#[derive(Default)]
+pub struct SetupJob {
+    running: bool,
+    subject: Option<String>,
+    step: Option<String>,
+    error: Option<AppError>,
+    finished: Vec<String>,
+}
+
+/// The emulator that starts this title: its own one, else the system's.
+fn emulator_for(system: &str, title_id: &str) -> Result<Option<crate::emulators::EmulatorDef>> {
+    let own = crate::emulators::catalogue()?
+        .into_iter()
+        .find(|d| d.systems.iter().any(|s| s == system) && d.titles.iter().any(|t| t == title_id));
+    Ok(match own {
+        Some(own) => Some(own),
+        None => match crate::catalog::by_id(system)?.emulator {
+            Some(id) => Some(crate::emulators::find(&id)?),
+            None => None,
+        },
+    })
+}
+
+/// Write the built-in recipes under `<data>/recipes/` and return one script.
+fn write_recipes(data: &Path, script: &str) -> Result<PathBuf> {
+    let base = data.join("recipes");
+    for (name, content) in RECIPE_FILES {
+        let path = base.join(name);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        fs::write(path, content)?;
+    }
+    if !RECIPE_FILES.iter().any(|(name, _)| *name == script) {
+        return Err(AppError::new("SETUP", "This build has no built-in recipe"));
+    }
+    Ok(base.join(script))
+}
+
+impl Core {
+    /// What this title needs and what is already there. Changes nothing.
+    pub fn title_setup(&self, system: &str, title_id: &str) -> Result<Setup> {
+        let mut needs = Vec::new();
+        let builds = builds_for(system, title_id)?;
+        if let Some(def) = emulator_for(system, title_id)? {
+            // An emulator Marquee only builds is covered by its build.
+            if def.download.is_some() || !def.github.is_empty() {
+                let ready = self
+                    .with_db(|db| crate::emulators::installed(db, &def.id))?
+                    .is_some();
+                needs.push(Need {
+                    id: def.id.clone(),
+                    kind: NeedKind::Emulator,
+                    name: def.name.clone(),
+                    why: "Starts the game.".into(),
+                    ready,
+                    required: true,
+                    automatic: true,
+                });
+            }
+            for file in crate::emulators::firmware_status(&self.paths, &def) {
+                if file.required {
+                    needs.push(Need {
+                        id: format!("firmware:{}", file.name),
+                        kind: NeedKind::Firmware,
+                        name: file.name,
+                        why: file.note,
+                        ready: file.present,
+                        required: true,
+                        automatic: false,
+                    });
+                }
+            }
+        }
+        if matches!(system, "ps1" | "ps2") {
+            let ready = crate::bios::list(&self.paths)?
+                .iter()
+                .any(|b| b.system == system);
+            needs.push(Need {
+                id: format!("bios:{system}"),
+                kind: NeedKind::Firmware,
+                name: format!("A {} BIOS", system.to_uppercase()),
+                why: "Dumped from your own console. Import it in Tools.".into(),
+                ready,
+                required: true,
+                automatic: false,
+            });
+        }
+        for build in builds {
+            needs.push(Need {
+                ready: self.paths.data_dir.join(&build.program).is_file(),
+                id: build.id,
+                kind: NeedKind::Build,
+                name: build.name,
+                why: build.why,
+                required: build.required,
+                automatic: true,
+            });
+        }
+        Ok(Setup {
+            system: system.into(),
+            title_id: title_id.into(),
+            needs,
+        })
+    }
+
+    /// The setup of a game already in the library.
+    pub fn edition_setup(&self, edition_id: &str) -> Result<Setup> {
+        let snapshot = self.snapshot()?;
+        let edition = snapshot
+            .editions
+            .iter()
+            .find(|e| e.id == edition_id)
+            .ok_or_else(|| AppError::new("NOT_FOUND", "title is not in the library"))?;
+        let media = snapshot.media.iter().find(|m| m.edition_id == edition.id);
+        let title_id = media
+            .and_then(|m| {
+                match edition.system.as_str() {
+                    "ps5" => crate::library::ps5_param(&m.path),
+                    "ps4" => crate::library::ps4_param(&m.path),
+                    "ps3" => crate::library::ps3_folder_param(&m.path),
+                    _ => None,
+                }
+                .map(|meta| meta.title_id)
+                .or_else(|| m.serial.clone())
+            })
+            .unwrap_or_default();
+        self.title_setup(&edition.system, &title_id)
+    }
+
+    /// Set up everything missing that Marquee can: install the emulator, then
+    /// run the title's build recipes. Blocks; builds take minutes. `step` hears
+    /// what is happening.
+    pub fn run_setup(
+        &self,
+        system: &str,
+        title_id: &str,
+        sink: Arc<dyn EventSink>,
+        step: &dyn Fn(&str),
+    ) -> Result<Vec<String>> {
+        let setup = self.title_setup(system, title_id)?;
+        let builds = builds_for(system, title_id)?;
+        let mut done = Vec::new();
+        for need in setup.needs.iter().filter(|n| !n.ready && n.automatic) {
+            match need.kind {
+                NeedKind::Emulator => {
+                    step(&format!("Installing {}", need.name));
+                    self.install_emulator(&need.id, Arc::clone(&sink))?;
+                }
+                NeedKind::Build => {
+                    let build = builds
+                        .iter()
+                        .find(|b| b.id == need.id)
+                        .ok_or_else(|| AppError::new("SETUP", "Unknown build"))?;
+                    step(&format!(
+                        "Building {} (this can take 10 minutes or more)",
+                        need.name
+                    ));
+                    self.run_build(build)?;
+                }
+                NeedKind::Firmware => continue,
+            }
+            done.push(need.name.clone());
+        }
+        Ok(done)
+    }
+
+    fn run_build(&self, build: &BuildNeed) -> Result<()> {
+        for tool in ["podman", "git"] {
+            if Command::new(tool)
+                .arg("--version")
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .map_or(true, |s| !s.success())
+            {
+                return Err(AppError::new(
+                    "SETUP",
+                    format!("Building needs {tool}, which is not available"),
+                ));
+            }
+        }
+        let script = write_recipes(&self.paths.data_dir, &build.script)?;
+        let log = self
+            .paths
+            .data_dir
+            .join("recipes")
+            .join(format!("{}.log", build.id));
+        let out = fs::File::create(&log)?;
+        // Low priority and half the cores: a game may be running.
+        let jobs = (std::thread::available_parallelism().map_or(4, |n| n.get()) / 2).max(2);
+        let status = Command::new("nice")
+            .args(["-n", "15", "sh"])
+            .arg(&script)
+            .arg(&self.paths.data_dir)
+            .env("BUILD_JOBS", jobs.to_string())
+            .env_remove("BUILD_ONLY")
+            .stdin(Stdio::null())
+            .stdout(out.try_clone()?)
+            .stderr(out)
+            .status()?;
+        if !status.success() || !self.paths.data_dir.join(&build.program).is_file() {
+            return Err(AppError::new(
+                "SETUP",
+                format!("Building {} failed. See {}", build.name, log.display()),
+            ));
+        }
+        Ok(())
+    }
+
+    pub fn setup_status(&self) -> Value {
+        let job = self.setup_job.lock().unwrap_or_else(|e| e.into_inner());
+        json!({"running":job.running,"subject":job.subject,"step":job.step,"error":job.error,"finished":job.finished})
+    }
+
+    /// Run `run_setup` on its own thread, one at a time; poll `setup_status`.
+    pub fn start_setup(self: &Arc<Self>, system: &str, title_id: &str) -> Result<()> {
+        let subject = format!("{system}:{title_id}");
+        {
+            let mut job = self.setup_job.lock().unwrap_or_else(|e| e.into_inner());
+            if job.running {
+                return Err(AppError::new(
+                    "SETUP_BUSY",
+                    "Another setup is still running",
+                ));
+            }
+            *job = SetupJob {
+                running: true,
+                subject: Some(subject),
+                ..SetupJob::default()
+            };
+        }
+        let core = Arc::clone(self);
+        let (system, title_id) = (system.to_string(), title_id.to_string());
+        std::thread::spawn(move || {
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let sink: Arc<dyn EventSink> = core.hub();
+                core.run_setup(&system, &title_id, sink, &|step| {
+                    core.setup_job
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .step = Some(step.to_string());
+                })
+            }))
+            .unwrap_or_else(|_| Err(AppError::new("SETUP", "The setup stopped unexpectedly")));
+            let mut job = core.setup_job.lock().unwrap_or_else(|e| e.into_inner());
+            job.running = false;
+            job.step = None;
+            match result {
+                Ok(done) => job.finished = done,
+                Err(error) => job.error = Some(error),
+            }
+        });
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_build_names_a_built_in_recipe_and_a_known_emulator() {
+        let builds = builds().unwrap();
+        assert!(!builds.is_empty());
+        for build in &builds {
+            assert!(
+                RECIPE_FILES.iter().any(|(n, _)| *n == build.script),
+                "{}",
+                build.id
+            );
+            let emulator = crate::emulators::find(&build.emulator).unwrap();
+            assert!(emulator.systems.contains(&build.system), "{}", build.id);
+            assert!(build.program.starts_with("builds/") && !build.program.contains(".."));
+            assert!(!build.titles.is_empty());
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        for build in &builds {
+            let script = write_recipes(tmp.path(), &build.script).unwrap();
+            assert!(script.is_file());
+        }
+        // The RE Engine recipe reads the image recipe beside it.
+        assert!(tmp
+            .path()
+            .join("recipes/kyty-demons-souls/Containerfile")
+            .is_file());
+        assert!(write_recipes(tmp.path(), "../outside.sh").is_err());
+    }
+
+    #[test]
+    fn a_package_carries_its_build_by_name_and_the_importer_hears_what_is_missing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let source = Core::open_isolated(Some(tmp.path().join("source")), false).unwrap();
+        let games = tmp.path().join("games");
+        let game = games.join("Fake Game");
+        fs::create_dir_all(game.join("sce_sys")).unwrap();
+        fs::write(game.join("eboot.bin"), b"program").unwrap();
+        fs::write(
+            game.join("sce_sys/param.json"),
+            br#"{"titleId":"PPSA02530","localizedParameters":{"defaultLanguage":"en-US","en-US":{"titleName":"Fake"}}}"#,
+        )
+        .unwrap();
+        source.add_root("ps5", games, None).unwrap();
+        source.scan(None, None).unwrap();
+        let edition = source.snapshot().unwrap().editions[0].id.clone();
+        let setup = source.edition_setup(&edition).unwrap();
+        assert_eq!(setup.title_id, "PPSA02530");
+        let exported = source
+            .export_package(&edition, &tmp.path().join("out"))
+            .unwrap();
+
+        let other = Core::open_isolated(Some(tmp.path().join("other")), false).unwrap();
+        let library = tmp.path().join("library");
+        fs::create_dir_all(&library).unwrap();
+        other.add_root("ps5", library, None).unwrap();
+        let preview = other.import_package(&exported.package, None, true).unwrap();
+        assert_eq!(preview.title_id, "PPSA02530");
+        assert!(
+            preview
+                .warnings
+                .iter()
+                .any(|w| w.contains("RE Engine build") && w.contains("can set this up")),
+            "{:?}",
+            preview.warnings
+        );
+        let plan = &other.identify_add(&exported.package).unwrap()[0];
+        assert!(
+            plan.setup.iter().any(|n| n.id == "kyty-re-engine"),
+            "{plan:?}"
+        );
+        let file = fs::File::open(&exported.package).unwrap();
+        let mut zip = zip::ZipArchive::new(file).unwrap();
+        let mut manifest = String::new();
+        std::io::Read::read_to_string(&mut zip.by_name("marquee.json").unwrap(), &mut manifest)
+            .unwrap();
+        assert!(manifest.contains("kyty-re-engine"));
+        // Names only: no recipe, script or program travels in a package.
+        assert!(!zip
+            .file_names()
+            .any(|n| n.ends_with(".sh") || n.contains("kyty_emulator")));
+    }
+
+    #[test]
+    fn a_title_needs_its_emulator_and_its_build_until_they_are_there() {
+        let tmp = tempfile::tempdir().unwrap();
+        let core = Core::open_isolated(Some(tmp.path().to_path_buf()), false).unwrap();
+        let need = |setup: &Setup, id: &str| setup.needs.iter().find(|n| n.id == id).cloned();
+        let pragmata = core.title_setup("ps5", "PPSA02530").unwrap();
+        assert!(!need(&pragmata, "kytyps5").unwrap().ready);
+        let build = need(&pragmata, "kyty-re-engine").unwrap();
+        assert!(!build.ready && build.required && build.automatic);
+        assert!(pragmata.pending());
+        // Another PS5 game needs no build of Marquee's own.
+        let other = core.title_setup("ps5", "PPSA02257").unwrap();
+        assert!(need(&other, "kyty-re-engine").is_none());
+        // Its own runner replaces the system's.
+        let souls = core.title_setup("ps5", "PPSA01342").unwrap();
+        assert!(need(&souls, "kyty-demons-souls").is_some() && need(&souls, "kytyps5").is_none());
+        assert!(!need(&souls, "kyty-demons-souls-keyboard").unwrap().required);
+        // A runner that is only built is not offered as a download.
+        let guardian = core.title_setup("ps4", "CUSA03745").unwrap();
+        assert!(guardian.needs.iter().all(|n| n.kind != NeedKind::Emulator));
+        let program = core
+            .paths
+            .data_dir
+            .join("builds/kyty-re-engine/kyty_emulator");
+        fs::create_dir_all(program.parent().unwrap()).unwrap();
+        fs::write(program, b"x").unwrap();
+        let ready = core.title_setup("ps5", "PPSA02530").unwrap();
+        assert!(need(&ready, "kyty-re-engine").unwrap().ready);
+        // PlayStation needs the owner's BIOS, which Marquee cannot set up.
+        let ps2 = core.title_setup("ps2", "SCES_517.19").unwrap();
+        let bios = need(&ps2, "bios:ps2").unwrap();
+        assert!(!bios.ready && !bios.automatic);
+    }
+}

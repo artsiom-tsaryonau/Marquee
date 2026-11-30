@@ -52,6 +52,7 @@ pub mod romfacts;
 pub mod runners;
 pub mod server;
 pub mod sessions;
+pub mod setup;
 pub mod snapshots;
 pub mod source_builds;
 pub mod steam;
@@ -101,6 +102,7 @@ pub struct Core {
     pub(crate) storage: Mutex<storage::ScanState>,
     pub(crate) storage_moves: Mutex<storage_moves::MoveState>,
     pub(crate) package_job: Mutex<package_jobs::PackageJob>,
+    pub(crate) setup_job: Mutex<setup::SetupJob>,
     pub(crate) music_download: Mutex<music_download::AudioDownload>,
     pub(crate) transfers: transfer::Transfers,
     pub(crate) preparation: marquee_manager::Client,
@@ -126,6 +128,7 @@ impl Core {
             storage: Mutex::new(storage::ScanState::default()),
             storage_moves: Mutex::new(storage_moves::MoveState::default()),
             package_job: Mutex::new(package_jobs::PackageJob::default()),
+            setup_job: Mutex::new(setup::SetupJob::default()),
             music_download: Mutex::new(music_download::AudioDownload::default()),
             source_builds: source_builds::Manager::default(),
             headless: Mutex::new(streaming::headless::State::default()),

@@ -85,9 +85,13 @@ A package is a ZIP64 with stored (uncompressed) members: `marquee.json`
 | Ren'Py | The game folder with its mods and execute bits, without saves and logs |
 | Windows | The program's folder; importing needs `--into` and creates a new prefix |
 
+**Setup travels as names.** A game that needs a build of Marquee's own lists its
+ID in the manifest's `needs`; the receiving Marquee looks it up in its own
+catalogue ([game setup](#game-setup)).
+
 **Never packaged:** saves, BIOS, firmware, keys (`.dkey`, `prod.keys`), `.rap`
-licences, emulators, per-title fixes and key bindings (the receiving Marquee
-seeds those from its catalogue). Windows programs installed inside a Wine prefix
+licences, emulators, build recipes, per-title fixes and key bindings (the
+receiving Marquee seeds those from its catalogue). Windows programs installed inside a Wine prefix
 (store launchers) are refused, because the prefix holds accounts. Ren'Py saves
 under `~/.renpy` and Windows saves in the prefix stay where they are; copy them
 yourself when moving to another PC. `.gdi`, `.m3u`, `.ccd` and `.mds` sets and
@@ -127,6 +131,45 @@ the library, firmware, BIOS, keys and licences stay in
 
 Emulator packages are worth adding only for a locally modified emulator or an
 offline second PC; no emulator has been modified so far.
+
+## Game setup
+
+Added 2026-11-30. For a title, Marquee works out from its own catalogue what
+playing it takes:
+
+| Need | Source | Who provides it |
+| --- | --- | --- |
+| The emulator (the title's own runner, else the system's) | `catalog/emulators` | Marquee downloads it, when the catalogue has a download |
+| A build of Marquee's own | [`catalog/setup.json`](../catalog/setup.json) | Marquee builds it from the recipe in `catalog/source-builds/` |
+| Required firmware; a PS1 or PS2 BIOS | emulator status, BIOS list | You |
+
+Builds listed now: the PRAGMATA RE Engine build (required), the Demon's Souls
+keyboard and shader build (optional) and The Last Guardian's shadPS4 audio build
+(required). Recipes are compiled into Marquee, so an imported package or another
+PC needs no checkout. A build needs `podman` and `git`, downloads source, uses
+half the cores at low priority and can take 10 minutes or more. Its log is
+`<data>/recipes/<id>.log`.
+
+- `marquee add` and the app's Add games window list what each game still lacks,
+  and set up the automatic ones after adding (CLI: `--no-setup` to skip).
+- A game's page shows what is missing, with **Set up now**.
+- `marquee setup <edition-id>` or `marquee setup <system> <title-id>` does the
+  same; `--check` only reports.
+- Importing a package warns about what is still needed, and about a build ID
+  this Marquee does not know (it is older than the exporter's). A package import
+  alone does not start a build.
+
+One setup runs at a time. It has no cancel, and the app forgets a queued setup
+if it is closed. A new fix needs its recipe, a `setup.json` entry and the recipe
+files listed in `crates/core/src/setup.rs`. Title settings and key bindings are
+still seeded by the catalogue as before. Code: `setup.rs`, `setup.svelte.ts`,
+`SetupNeeds.svelte`.
+
+Checked 2026-11-30: tests cover export and import of a stand-in RE Engine game
+(the package holds the build's ID and no script or program), and the app's
+queue and error handling. On this PC `setup --check` reports PRAGMATA, Demon's
+Souls, The Last Guardian and Gran Turismo 4 ready. The app's setup panel was not
+tried with a real build.
 
 ## Implementation sequence
 

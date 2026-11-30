@@ -106,16 +106,12 @@ for a while, not completed, and play checks do not judge sound by themselves.
   `license_mask = 0`; for the four from that disc the owner turned full mode on
   in per-game files ([console preparation](CONSOLE_PREPARATION.md#xbox-360-arcade-full-mode-and-pop-ups-2026-11-29)).
   Packages with separate data files are not supported.
-- **Packages that carry their setup (owner goal, 2026-11-30; not started).**
-  One package shape for every game, from which Marquee can set the game up
-  without hand work. Today's [`.marquee` packages](PORTABLE_PACKAGES.md) carry
-  game files (with updates and add-ons for some systems), the entry and the
-  runner ID and version. Missing: which per-title fix or emulator build is needed
-  (PRAGMATA's RE Engine build, Demon's Souls' patched fork, patched shadPS4
-  builds), allowed title settings and key bindings, and the firmware, BIOS or
-  keys the destination must have. Proposed: the manifest names reviewed recipes
-  by ID, import checks them and builds or installs what is missing; a package
-  never carries scripts, emulator programs, firmware, keys or (by default) saves.
+- **Packages that carry their setup (owner goal, 2026-11-30).** Done: packages
+  name the builds a title needs, and Add games, the game page, package import and
+  `marquee setup` report or set up the emulator and build
+  ([game setup](PORTABLE_PACKAGES.md#game-setup)). Open: a setup run from the
+  app with a real build, starting setup from a package import, progress and
+  cancel; title settings and key bindings inside the package.
 - **One way to add games:** `marquee add` and the app's Add games window
   (desktop and browser) identify and add files, game folders and download folders
   ([intake](INTAKE.md#adding-games-one-entry-2026-11-30)). Open, in order: the

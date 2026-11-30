@@ -538,7 +538,7 @@ test('port installation errors remain visible after busy clears and successful r
   } finally {app.api=api;}
 });
 
-const addPlan = (path, route = 'unpack', over = {}) => ({ path, route, system: 'ps5', title: null, id: null, bytes: 5e9, needs_confirmation: false, note: '', ...over });
+const addPlan = (path, route = 'unpack', over = {}) => ({ path, route, system: 'ps5', title: null, id: null, bytes: 5e9, needs_confirmation: false, setup: [], note: '', ...over });
 const addReport = (plan, changed = true, message = 'Added.') => ({ plan, changed, message, source_removed: false });
 async function withAddApi(over, run) {
   const api = app.api, apply = app.applySnapshot;
@@ -643,6 +643,34 @@ test('a failed library refresh is kept apart from the import and can be retried'
     assert.equal(app.adds.items[0].status, 'added'); assert.equal(app.adds.scanError, 'Drive offline'); assert.equal(applied(), 0);
     fail = false; await app.adds.rescan();
     assert.equal(app.adds.scanError, null); assert.equal(adds, 1); assert.equal(applied(), 1);
+  });
+});
+
+const need = (over = {}) => ({ id: 'kyty-re-engine', kind: 'build', name: 'RE Engine build', why: '', ready: false, required: true, automatic: true, ...over });
+
+test('an added game that needs setting up is set up automatically, one at a time', async () => {
+  const started = [];
+  let status = { running: false, subject: null, step: null, error: null, finished: [] };
+  await withAddApi({
+    identifyAdd: async () => [
+      addPlan('/g/pragmata.rar', 'unpack', { id: 'PPSA02530', setup: [need()] }),
+      addPlan('/g/disc.rar', 'unpack', { system: 'ps2', id: 'SCES_517.19 (PAL)', setup: [need({ id: 'bios:ps2', kind: 'firmware', automatic: false })] }),
+      addPlan('/g/other.rar', 'unpack', { id: 'PPSA09999', setup: [need()] }),
+    ],
+    addPath: async (path) => addReport((await app.api.identifyAdd()).find((p) => p.path === path)),
+    startSetup: async (system, titleId) => { started.push(`${system}:${titleId}`); status = { running: false, subject: `${system}:${titleId}`, step: null, error: titleId === 'PPSA09999' ? { message: 'Building needs podman' } : null, finished: ['RE Engine build'] }; return status; },
+    setupStatus: async () => status,
+  }, async () => {
+    app.setup.states = {};
+    await app.adds.check(['/g']);
+    await app.adds.addSelected();
+    await app.setup.request('ps5', 'PPSA09999');
+    // Firmware the owner must supply starts nothing.
+    assert.deepEqual(started.slice(0, 2), ['ps5:PPSA02530', 'ps5:PPSA09999']);
+    assert.equal(app.setup.states['ps5:PPSA02530'].state, 'done');
+    assert.equal(app.setup.states['ps5:PPSA09999'].state, 'failed');
+    assert.equal(app.setup.states['ps5:PPSA09999'].message, 'Building needs podman');
+    assert.deepEqual(app.adds.items.map((i) => i.setupKey), ['ps5:PPSA02530', undefined, 'ps5:PPSA09999']);
   });
 });
 

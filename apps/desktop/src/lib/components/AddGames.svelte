@@ -29,6 +29,8 @@
   const nameOf = (path: string) => path.split('/').filter(Boolean).at(-1) ?? path;
   const details = (item: AddItem) => [routes[item.plan.route], item.plan.system ? systemLabel(item.plan.system) : '', item.plan.id ?? '', size(item.plan.bytes)].filter(Boolean).join(' · ');
 
+  const needsText = (plan: AddPlan) => plan.setup.map((need) => `${need.name} (${need.automatic ? 'set up automatically after adding' : 'you add this yourself'})`).join(', ');
+
   async function choose(pick: () => Promise<string[]>) {
     error = '';
     try { await flow.check(await pick()); }
@@ -100,6 +102,8 @@
                   {#if item.plan.title}<span>{nameOf(item.plan.path)}</span>{/if}
                   {#if item.message}<span class="outcome">{item.status === 'failed' ? `${states.failed}: ` : ''}{item.message}</span>{:else if item.status !== 'ready'}<span class="outcome">{states[item.status]}</span>{:else if item.plan.note}<span>{item.plan.note}</span>{/if}
                   {#if item.plan.needs_confirmation && item.status === 'ready'}<span class="warn">Tick to allow the installer to run.</span>{/if}
+                  {#if item.status === 'ready' && item.plan.setup.length}<span class="warn">Also needs: {needsText(item.plan)}</span>{/if}
+                  {#if item.setupKey && app.setup.states[item.setupKey]}<span class="warn" role="status">{app.setup.states[item.setupKey].message}</span>{/if}
                 </span>
               </label>
               <button class="btn glass small" data-nav disabled={flow.adding} aria-label={`Remove ${nameOf(item.plan.path)} from the list`} onclick={() => flow.remove(item.plan.path)}><Icon name="x" size={14} /></button>

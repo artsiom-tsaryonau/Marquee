@@ -30,6 +30,10 @@ pub struct Manifest {
     pub entry: String,
     pub files: Vec<PayloadFile>,
     pub runtime: RuntimeRef,
+    /// IDs of the builds from Marquee's catalogue this game uses, so that a
+    /// Marquee without one can say so. Names only: nothing here is ever run.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub needs: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

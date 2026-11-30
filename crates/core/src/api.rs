@@ -467,6 +467,13 @@ fn run(core: &Arc<Core>, cmd: &str, args: Value) -> Result<Value> {
             out(core.start_preparation(&text(&args, "id")?, &text(&args, "review_token")?)?)
         }
         "cancel_preparation" => out(core.cancel_preparation(&text(&args, "id")?)?),
+        "title_setup" => out(core.title_setup(&text(&args, "system")?, &text(&args, "title_id")?)?),
+        "edition_setup" => out(core.edition_setup(&text(&args, "edition_id")?)?),
+        "setup_status" => out(core.setup_status()),
+        "start_setup" => {
+            core.start_setup(&text(&args, "system")?, &text(&args, "title_id")?)?;
+            out(core.setup_status())
+        }
         "identify_add" => out(core.identify_add(std::path::Path::new(&text(&args, "path")?))?),
         "add_path" => {
             let flag = |name: &str| args.get(name).and_then(|v| v.as_bool()).unwrap_or(false);

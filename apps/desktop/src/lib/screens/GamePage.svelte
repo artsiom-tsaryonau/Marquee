@@ -1,6 +1,7 @@
 <script lang="ts">
   import { fly } from 'svelte/transition';
   import GamePackages from '../components/GamePackages.svelte';
+  import SetupNeeds from '../components/SetupNeeds.svelte';
   import ProtonChoice from '../components/ProtonChoice.svelte';
   import { tick, untrack, onDestroy } from 'svelte';
   import { gameDetailContext } from '../browseContext';
@@ -281,6 +282,7 @@
         <button class="btn glass" data-nav onclick={() => app.openPortFolder(port)}><Icon name="folder" /> Folder</button>
       {/if}
       </div>{/if}
+      {#if offline && g.source === 'rom' && g.platform !== 'renpy'}{#key g.id}<SetupNeeds editionId={g.id} />{/key}{/if}
       {#if offline && g.source === 'rom' && g.platform !== 'renpy'}{#key g.id}<div class="side-actions"><GamePackages editionId={g.id} /></div>{/key}{/if}
       <section class="identity"><h4>Identification</h4><dl>
         {#if g.serial}<dt>Serial</dt><dd>{g.serial}</dd>{/if}

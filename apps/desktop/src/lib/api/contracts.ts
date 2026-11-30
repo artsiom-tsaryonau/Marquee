@@ -157,8 +157,14 @@ export interface AddPlan {
   id: string | null;
   bytes: number;
   needs_confirmation: boolean;
+  /** What the game still lacks to play. */
+  setup: SetupNeed[];
   note: string;
 }
+/** `crates/core/src/setup.rs`. */
+export interface SetupNeed { id: string; kind: 'emulator' | 'build' | 'firmware'; name: string; why: string; ready: boolean; required: boolean; automatic: boolean }
+export interface GameSetup { system: string; title_id: string; needs: SetupNeed[] }
+export interface SetupStatus { running: boolean; subject: string | null; step: string | null; error: { message: string } | null; finished: string[] }
 export interface AddReport { plan: AddPlan; changed: boolean; message: string; source_removed: boolean }
 export interface AddOptions { deleteSource: boolean; allowInstall: boolean }
 
@@ -624,6 +630,9 @@ export interface LibraryApi {
   /** Adds one file or game folder. Does not rescan: rescan after the batch. */
   addPath(path: string, options: AddOptions): Promise<AddReport>;
   pickGameFiles(): Promise<string[]>;
+  editionSetup(editionId: string): Promise<GameSetup>;
+  startSetup(system: string, titleId: string): Promise<SetupStatus>;
+  setupStatus(): Promise<SetupStatus>;
   pickArchives(): Promise<string[]>;
   pickConsoleContent(): Promise<string | null>;
   inspectConsole(path:string, system: 'ps4'|'ps5'|'xbox'|'xbox360'): Promise<ConsoleInspection>;

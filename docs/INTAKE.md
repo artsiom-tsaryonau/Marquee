@@ -42,6 +42,10 @@ desktop pickers and drop were not tried.
 | PS4 / PS5 / PSP / Vita `.pkg` (also inside archives), PS4 updates, Vita folders, Windows programs, Xbox 360 discs | Refused with the reason |
 | Unfinished (`.part`, empty placeholder) or unreadable downloads | Refused with the reason |
 
+After adding, Marquee shows what the game still needs and
+[sets up](PORTABLE_PACKAGES.md#game-setup) its emulator or special build;
+`--no-setup` skips that, and firmware or a BIOS stays yours to add.
+
 Sources are never removed, except an archive with `--delete` after its files
 verified. Something unrecognised is left out of a folder's list. A `.md` file
 counts as a cartridge only with the Mega Drive header, and a `.sh` script as

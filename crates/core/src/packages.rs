@@ -153,6 +153,8 @@ pub struct ImportReport {
     pub creates: Vec<PathBuf>,
     pub warnings: Vec<String>,
     pub imported: bool,
+    /// Serial or title ID from the manifest; empty when the platform has none.
+    pub title_id: String,
 }
 
 fn invalid(message: impl Into<String>) -> AppError {
@@ -559,7 +561,12 @@ fn plan_export(db: &Db, paths: &Paths, edition_id: &str) -> Result<Plan> {
             }
         }
     }
+    let needs = crate::setup::builds_for(&system, &title_id)?
+        .into_iter()
+        .map(|build| build.id)
+        .collect();
     let manifest = Manifest {
+        needs,
         schema: portable::SCHEMA,
         platform: system,
         title_id,
@@ -981,6 +988,7 @@ fn import_into(
     }
     Ok(ImportReport {
         title: manifest.title.clone(),
+        title_id: manifest.title_id.clone(),
         platform: manifest.platform.clone(),
         files: manifest.files.len(),
         bytes: manifest.total_bytes(),
@@ -1065,9 +1073,36 @@ impl Core {
         dry_run: bool,
     ) -> Result<ImportReport> {
         let (_, manifest) = open_package(package)?;
+        let mut report = self.import_files(package, into, dry_run, &manifest)?;
+        report.title_id = manifest.title_id.clone();
+        // What this Marquee still lacks to play it.
+        let known = crate::setup::builds()?;
+        for id in &manifest.needs {
+            if !known.iter().any(|build| &build.id == id) {
+                report.warnings.push(format!(
+                    "This package uses a setup this Marquee does not know ({id}); update Marquee."
+                ));
+            }
+        }
+        for line in self
+            .title_setup(&manifest.platform, &manifest.title_id)?
+            .missing()
+        {
+            report.warnings.push(format!("Still needed: {line}."));
+        }
+        Ok(report)
+    }
+
+    fn import_files(
+        &self,
+        package: &Path,
+        into: Option<&Path>,
+        dry_run: bool,
+        manifest: &Manifest,
+    ) -> Result<ImportReport> {
         let system = manifest.platform.clone();
         let into = into.map(fs::canonicalize).transpose()?;
-        if let Some(hdd) = emulator_home(&self.paths, &manifest) {
+        if let Some(hdd) = emulator_home(&self.paths, manifest) {
             let report = self.with_db(|db| import_into(db, &self.paths, package, &hdd, dry_run))?;
             if report.imported {
                 // A new library does not list the emulator's game folder yet.
@@ -1198,6 +1233,7 @@ mod tests {
         .unwrap();
         collect(&addons, "addcont", &mut sources).unwrap();
         let manifest = Manifest {
+            needs: Vec::new(),
             schema: portable::SCHEMA,
             platform: "ps4".into(),
             title_id: "CUSA00000".into(),
@@ -1279,6 +1315,7 @@ mod tests {
         sources: Vec<(String, PathBuf)>,
     ) -> (Exported, Vec<Move>) {
         let manifest = Manifest {
+            needs: Vec::new(),
             schema: portable::SCHEMA,
             platform: platform.into(),
             title_id: title_id.into(),
