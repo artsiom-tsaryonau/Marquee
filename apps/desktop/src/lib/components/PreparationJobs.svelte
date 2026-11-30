@@ -46,7 +46,7 @@
     finally { refreshing = false; }
   }
   async function inspect() {
-    if (!system || inspecting || app.intakeBusy) return;
+    if (!system || inspecting) return;
     inspecting = true; error = '';
     const failures: string[] = [];
     for (const path of [...paths]) {
@@ -110,12 +110,12 @@
   <p>Choose the platform, then inspect the selected archives. Originals are always kept. Firmware, installers, updates and unsupported console packages need their own setup workflow.</p>
   {#if paths.length}
     <label>Platform
-      <select class="ui-select" data-nav bind:value={system} disabled={inspecting || app.intakeBusy}>
+      <select class="ui-select" data-nav bind:value={system} disabled={inspecting}>
         <option value="">Choose a supported platform…</option>
         {#each systems as option}<option value={option.id}>{option.name}</option>{/each}
       </select>
     </label>
-    <button class="btn primary" data-nav disabled={!system || inspecting || app.intakeBusy || jobs.some(j => j.state === 'preparing')} onclick={inspect}>{inspecting ? 'Inspecting archives…' : 'Inspect selected archives'}</button>
+    <button class="btn primary" data-nav disabled={!system || inspecting || jobs.some(j => j.state === 'preparing')} onclick={inspect}>{inspecting ? 'Inspecting archives…' : 'Inspect selected archives'}</button>
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if refreshError}<p class="error" role="alert">{refreshError}</p>{/if}
@@ -149,7 +149,7 @@
               {#each systems as option}<option value={option.id}>{option.name}</option>{/each}
             </select>
           </label>
-          <button class="btn glass small" data-nav disabled={inspecting || app.intakeBusy || !browserSystems[job.job_id] || job.source_available === false} onclick={() => inspectBrowser(job)}>{inspecting ? 'Inspecting archive…' : 'Inspect downloaded archive'}</button>
+          <button class="btn glass small" data-nav disabled={inspecting || !browserSystems[job.job_id] || job.source_available === false} onclick={() => inspectBrowser(job)}>{inspecting ? 'Inspecting archive…' : 'Inspect downloaded archive'}</button>
         {:else}<p>Add the downloaded game folder through Library to scan supported media.</p>{/if}
       {:else if ['waiting', 'downloading'].includes(job.state)}
         <button class="btn glass small" data-nav disabled={job.cancel_requested} onclick={() => cancelBrowser(job)}>Request cancellation</button>
@@ -177,7 +177,7 @@
               {#each systems as option}<option value={option.id}>{option.name}</option>{/each}
             </select>
           </label>
-          <button class="btn glass small" data-nav disabled={inspecting || app.intakeBusy || !download.available || !torrentSystems[`${download.info_hash}/${file.path}`]} onclick={() => inspectTorrent(download, file.path)}>{inspecting ? 'Verifying and inspecting…' : 'Inspect torrent archive'}</button>
+          <button class="btn glass small" data-nav disabled={inspecting || !download.available || !torrentSystems[`${download.info_hash}/${file.path}`]} onclick={() => inspectTorrent(download, file.path)}>{inspecting ? 'Verifying and inspecting…' : 'Inspect torrent archive'}</button>
         {/if}
       {/each}
       {#if download.files.length > (fileLimits[download.info_hash] ?? 50)}<button class="btn glass small" data-nav onclick={() => fileLimits[download.info_hash] = (fileLimits[download.info_hash] ?? 50) + 50}>Show more files · {Math.min(fileLimits[download.info_hash] ?? 50, download.files.length)} of {download.files.length}</button>{/if}
@@ -197,7 +197,7 @@
       {#if job.state === 'registered'}<p>Preparation did not delete the source archive. Game launch and compatibility have not been tested by this operation.</p>
       {:else if !['preparing', 'cancelled'].includes(job.state)}
         <div class="actions">
-          <button class="btn primary small" data-nav disabled={inspecting || app.intakeBusy || jobs.some(j => j.state === 'preparing')} onclick={() => run(job)}>{job.state === 'awaiting_review' ? 'Approve and prepare' : job.receipt ? 'Retry registration' : 'Retry preparation'}</button>
+          <button class="btn primary small" data-nav disabled={inspecting || jobs.some(j => j.state === 'preparing')} onclick={() => run(job)}>{job.state === 'awaiting_review' ? 'Approve and prepare' : job.receipt ? 'Retry registration' : 'Retry preparation'}</button>
           {#if !job.receipt}<button class="btn glass small" data-nav disabled={inspecting || jobs.some(j => j.state === 'preparing')} onclick={() => cancel(job)}>Cancel job</button>{/if}
         </div>
       {/if}

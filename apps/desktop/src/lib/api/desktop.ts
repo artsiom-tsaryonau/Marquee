@@ -64,7 +64,11 @@ export const desktopApi: LibraryApi = {
     const selected = await open({ directory:false, multiple:true, title:'Import ZIP, 7z or RAR game archives', filters:[{name:'Game archives',extensions:['zip','7z','rar']}] });
     return typeof selected === 'string' ? [selected] : selected ?? [];
   },
-  onArchiveDrop: (handler) => getCurrentWebview().onDragDropEvent((event) => { if (event.payload.type === 'drop') handler(event.payload.paths); }),
+  async pickGameFiles() {
+    const selected = await open({ directory:false, multiple:true, title:'Add game files' });
+    return typeof selected === 'string' ? [selected] : selected ?? [];
+  },
+  onFileDrop: (handler) => getCurrentWebview().onDragDropEvent((event) => { if (event.payload.type === 'drop') handler(event.payload.paths); }),
   async pickRoot(title) {
     const selected = await open({ directory: true, multiple: false, title: title ?? 'Choose a folder of game files' });
     return typeof selected === 'string' ? selected : null;

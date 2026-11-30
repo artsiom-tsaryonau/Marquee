@@ -477,7 +477,8 @@ fn run(core: &Arc<Core>, cmd: &str, args: Value) -> Result<Value> {
                     allow_install: flag("allow_install"),
                 },
             )?;
-            if report.changed {
+            // A caller adding several passes `scan: false` and rescans once.
+            if report.changed && args.get("scan").and_then(Value::as_bool) != Some(false) {
                 core.scan(None, None)?;
             }
             out(report)

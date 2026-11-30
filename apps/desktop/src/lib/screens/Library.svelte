@@ -159,8 +159,10 @@
       <button class="btn glass small" data-nav onclick={() => app.go('tools')}><Icon name="controller" size={16} /> Tools & launchers</button>
       <details class="add-menu" bind:this={addMenu} bind:open={view.addMenuOpen}>
         <summary class="btn primary small" data-nav><Icon name="plus" size={16} /> Add games</summary>
-        <div class="add-list glass-panel" role="menu" aria-label="Add a folder of games">
-          <span class="add-hint">Pick the system, then the folder that holds its games.</span>
+        <div class="add-list glass-panel" role="menu" aria-label="Add games">
+          <button class="add-item" role="menuitem" data-nav onclick={() => { addMenu.open = false; app.adds.open = true; }}>Add files or folders…</button>
+          <hr />
+          <span class="add-hint">Or keep a folder where it is: pick its system, then the folder.</span>
           {#each addTargets as t (t.id)}<button class="add-item" role="menuitem" data-nav onclick={() => addFolder(t.id)}>{t.label}</button>{/each}
           <button class="add-item" role="menuitem" data-nav onclick={() => { addMenu.open = false; app.intakeOpen = true; }}>Downloads and archives{app.downloadCount ? ` · ${app.downloadCount} to review` : ''}</button>
           <button class="add-item" role="menuitem" data-nav onclick={() => app.go('tools')}>Set up a native port…</button>
@@ -176,7 +178,7 @@
     <button class="chip" class:on={!view.discovery} data-nav aria-pressed={!view.discovery} onclick={() => changeScope(false)}>Your library</button>
     <button class="chip" class:on={view.discovery} data-nav aria-pressed={view.discovery} onclick={() => changeScope(true)}>Discover games</button>
   </div>
-  <div class="archive-entry"><button class="btn glass small" data-nav onclick={() => (app.intakeOpen = true)}><Icon name="download" size={16} />{app.intakeBusy ? app.intakeProgress : app.downloadCount ? `${app.downloadCount} downloads to review` : app.intakeResults.length ? 'Review archive import' : 'Downloads and archives'}</button><span>{app.downloadCount ? 'Open to review preparation, torrents and companion downloads.' : app.api.kind === 'desktop' ? 'Import ZIP/7z/RAR files or review companion downloads.' : 'Imports use paths on the Marquee computer.'}</span></div>
+  <div class="archive-entry"><button class="btn glass small" data-nav onclick={() => (app.adds.open = true)}><Icon name="plus" size={16} />{app.adds.adding ? app.adds.progress : 'Add files or folders'}</button><button class="btn glass small" data-nav onclick={() => (app.intakeOpen = true)}><Icon name="download" size={16} />{app.downloadCount ? `${app.downloadCount} downloads to review` : 'Downloads'}</button><span>{app.api.kind === 'desktop' ? 'Choose or drop any download; Marquee says what it is first.' : 'Adding uses paths on the Marquee computer.'}</span></div>
   {#if adding}
     <form class="add-game glass-panel" onsubmit={(e) => { e.preventDefault(); void saveGame(); }}>
       <strong>Add a game without files</strong>

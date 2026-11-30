@@ -40,7 +40,7 @@ beforeEach(() => {
   app.portDialogId = null;
   app.portErrors = {};
   app.portBusy = {};
-  app.intakeOpen=false; app.intakeBusy=false; app.intakePaths=[]; app.intakeResults=[]; app.intakeDelete=false; app.intakeScanError=null;
+  app.intakeOpen=false; app.intakePaths=[]; app.adds.open=false;
   app.history = [];
   app.route = 'home';
   app.gameId = null;
@@ -538,66 +538,120 @@ test('port installation errors remain visible after busy clears and successful r
   } finally {app.api=api;}
 });
 
-const intakeReport = (path, outcome = 'imported') => ({ archive:path, outcome, system:'nes',dest:'/games/nes',files:['Game.nes'],message:'Imported',source_removed:false });
-const scanReport = () => ({scanned:1,added:1,updated:0,skipped_unsupported:0,skipped_by_kind:[],unresolved_serial:0,missing:0});
-
-test('archive batches deduplicate paths, continue after failures and scan once after extraction', async () => {
-  const api=app.api; let scans=0; const calls=[];
+const addPlan = (path, route = 'unpack', over = {}) => ({ path, route, system: 'ps5', title: null, id: null, bytes: 5e9, needs_confirmation: false, note: '', ...over });
+const addReport = (plan, changed = true, message = 'Added.') => ({ plan, changed, message, source_removed: false });
+async function withAddApi(over, run) {
+  const api = app.api, apply = app.applySnapshot;
+  let scans = 0, applied = 0;
   try {
-    app.api={...api,intakeArchive:async(path,remove)=>{calls.push([path,remove]);if(path.endsWith('bad.zip'))throw new Error('Unsafe archive');return intakeReport(path);},scan:async()=>{scans++;return scanReport();},snapshot:async()=>discSnapshot()};
-    await app.importArchives(['/archives/bad.zip','/archives/game.zip','/archives/game.zip']);
-    assert.deepEqual(calls,[['/archives/bad.zip',false],['/archives/game.zip',false]]);
-    assert.equal(scans,1); assert.equal(app.intakeResults.length,2); assert.equal(app.intakeResults[0].error,'Unsafe archive');
-    assert.deepEqual(app.intakePaths,['/archives/bad.zip']); assert.equal(app.intakeBusy,false);
-  } finally {app.api=api;}
+    app.adds.open = false; app.adds.clear();
+    app.api = { ...api, scan: async () => { scans++; return { added: 1, updated: 0, skipped_unsupported: 0, skipped_by_kind: [], unresolved_serial: 0, missing: 0 }; }, snapshot: async () => ({}), ...over };
+    app.applySnapshot = () => { applied++; };
+    await run(() => scans, () => applied);
+  } finally { app.api = api; app.applySnapshot = apply; app.adds.clear(); app.adds.open = false; }
+}
+
+test('checking says what each thing is, changes nothing and leaves installers unticked', async () => {
+  const calls = [];
+  await withAddApi({
+    identifyAdd: async (path) => { calls.push(path); return path === '/dl' ? [addPlan('/dl/a.rar'), addPlan('/dl/b.pkg', 'install_ps3', { needs_confirmation: true }), addPlan('/dl/c.part', 'refused', { note: 'Not finished' })] : []; },
+    addPath: async () => { throw new Error('nothing may be added by checking'); },
+  }, async (scans) => {
+    await app.adds.check([' /dl ', '/dl', 'relative.rar', '/empty']);
+    assert.deepEqual(calls, ['/dl', '/empty']);
+    assert.equal(app.adds.open, true); assert.equal(app.adds.checking, false);
+    assert.deepEqual(app.adds.items.map((i) => [i.plan.path, i.selected]), [['/dl/a.rar', true], ['/dl/b.pkg', false], ['/dl/c.part', false]]);
+    assert.deepEqual(app.adds.problems.map((p) => p.path), ['relative.rar', '/empty']);
+    app.adds.toggle('/dl/c.part', true);
+    assert.deepEqual(app.adds.chosen.map((i) => i.plan.path), ['/dl/a.rar']);
+    // A second check of the same file replaces its row.
+    await app.adds.check(['/dl']);
+    assert.equal(app.adds.items.length, 3);
+    assert.equal(scans(), 0);
+  });
 });
 
-test('existing archive files are rescanned while skipped archives and invalid host paths are not', async () => {
-  const api=app.api; let scans=0,imports=0;
-  try {
-    app.api={...api,intakeArchive:async(path)=>{imports++;return intakeReport(path,'already_present');},scan:async()=>{scans++;return scanReport();},snapshot:async()=>discSnapshot()};
-    await app.importArchives(['/archives/old.7z']); assert.equal(scans,1);
-    await app.importArchives(['relative.zip','/archives/no.tar']); assert.equal(imports,1); assert.equal(scans,1);
-    await app.importArchives(['/archives/game.rar']); assert.equal(imports,2); assert.equal(scans,2);
-    app.api={...app.api,intakeArchive:async(path)=>intakeReport(path,'skipped')};
-    await app.importArchives(['/archives/docs.zip']); assert.equal(scans,2);
-  } finally {app.api=api;}
+test('adding continues after a failure, allows only ticked installers and rescans once', async () => {
+  const calls = [];
+  await withAddApi({
+    identifyAdd: async () => [addPlan('/g/bad.rar'), addPlan('/g/good.rar'), addPlan('/g/dlc.pkg', 'install_ps3', { needs_confirmation: true }), addPlan('/g/gone.zip')],
+    addPath: async (path, options) => {
+      calls.push([path, options.deleteSource, options.allowInstall]);
+      if (path.endsWith('bad.rar')) throw new Error('Unsafe archive');
+      // The backend looks again and may now refuse.
+      if (path.endsWith('gone.zip')) return addReport(addPlan(path, 'refused'), false, 'The download is not finished.');
+      return addReport(addPlan(path));
+    },
+  }, async (scans) => {
+    await app.adds.check(['/g']);
+    app.adds.toggle('/g/dlc.pkg', true);
+    await app.adds.addSelected();
+    assert.deepEqual(calls, [['/g/bad.rar', false, false], ['/g/good.rar', false, false], ['/g/dlc.pkg', false, true], ['/g/gone.zip', false, false]]);
+    assert.deepEqual(app.adds.items.map((i) => i.status), ['failed', 'added', 'added', 'failed']);
+    assert.equal(app.adds.items[0].message, 'Unsafe archive');
+    assert.equal(scans(), 1);
+    assert.match(app.adds.progress, /Added 2 of 4 · 2 need attention/);
+    // Added and refused rows are not added again; the failure can be retried.
+    assert.deepEqual(app.adds.chosen.map((i) => i.plan.path), ['/g/bad.rar']);
+  });
 });
 
-test('failed post-import scan is distinct from extraction and can be retried without reimporting', async () => {
-  const api=app.api; let imports=0,fail=true;
-  try {
-    app.api={...api,intakeArchive:async(path)=>{imports++;return intakeReport(path);},scan:async()=>{if(fail)throw new Error('Drive offline');return scanReport();},snapshot:async()=>discSnapshot()};
-    await app.importArchives(['/archives/game.zip']);
-    assert.equal(app.intakeResults[0].report.outcome,'imported'); assert.equal(app.intakeScanError,'Drive offline');
-    fail=false; await app.refreshImportedGames(); assert.equal(app.intakeScanError,null); assert.equal(imports,1);
-  } finally {app.api=api;}
+test('deleting archives is an explicit choice for one batch only', async () => {
+  const deletes = [];
+  await withAddApi({
+    identifyAdd: async (path) => [addPlan(path)],
+    addPath: async (path, options) => { deletes.push(options.deleteSource); return addReport(addPlan(path)); },
+  }, async () => {
+    await app.adds.check(['/g/one.rar']);
+    assert.equal(app.adds.deleteSources, false);
+    app.adds.deleteSources = true;
+    await app.adds.addSelected();
+    assert.equal(app.adds.deleteSources, false);
+    await app.adds.check(['/g/two.rar']);
+    await app.adds.addSelected();
+    assert.deepEqual(deletes, [true, false]);
+  });
 });
 
-test('a pending batch blocks duplicate execution and queueing does not imply extraction', async () => {
-  const api=app.api; let resolve,imports=0;
-  try {
-    app.intakePaths=[]; app.queueArchives(['/archives/game.zip']); assert.equal(imports,0); assert.equal(app.intakeDelete,false);
-    app.api={...api,intakeArchive:async()=>{imports++;return new Promise(done=>{resolve=done;});}};
-    const pending=app.importArchives(); await app.importArchives(); assert.equal(imports,1);
-    resolve(intakeReport('/archives/game.zip','skipped')); await pending;
-  } finally {app.api=api;}
+test('a running import blocks a second one and closing the dialog does not stop it', async () => {
+  let finish, adds = 0;
+  await withAddApi({
+    identifyAdd: async (path) => [addPlan(path)],
+    addPath: async (path) => { adds++; await new Promise((done) => (finish = done)); return addReport(addPlan(path)); },
+  }, async (scans) => {
+    await app.adds.check(['/g/one.rar']);
+    const pending = app.adds.addSelected();
+    await app.adds.addSelected();
+    await app.adds.check(['/g/two.rar']);
+    app.adds.clear(); app.adds.remove('/g/one.rar');
+    app.back();
+    assert.equal(app.adds.open, false); assert.equal(adds, 1); assert.equal(app.adds.items.length, 1);
+    finish(); await pending;
+    assert.equal(app.adds.adding, false); assert.equal(scans(), 1);
+  });
 });
 
-test('source removal requires an explicit batch choice and resets before the next batch', async () => {
-  const api=app.api; const deletes=[];
-  try {
-    app.api={...api,intakeArchive:async(path,remove)=>{deletes.push(remove);return intakeReport(path,'skipped');}};
-    app.intakeDelete=true; await app.importArchives(['/archives/game.zip'],true); assert.equal(app.intakeDelete,false);
-    await app.importArchives(['/archives/next.zip']); assert.deepEqual(deletes,[true,false]);
-  } finally {app.api=api;}
+test('a failed library refresh is kept apart from the import and can be retried', async () => {
+  let fail = true, adds = 0;
+  await withAddApi({
+    identifyAdd: async (path) => [addPlan(path)],
+    addPath: async (path) => { adds++; return addReport(addPlan(path)); },
+    scan: async () => { if (fail) throw new Error('Drive offline'); return { added: 0, updated: 0, skipped_unsupported: 0, skipped_by_kind: [], unresolved_serial: 0, missing: 0 }; },
+  }, async (_scans, applied) => {
+    await app.adds.check(['/g/one.rar']);
+    await app.adds.addSelected();
+    assert.equal(app.adds.items[0].status, 'added'); assert.equal(app.adds.scanError, 'Drive offline'); assert.equal(applied(), 0);
+    fail = false; await app.adds.rescan();
+    assert.equal(app.adds.scanError, null); assert.equal(adds, 1); assert.equal(applied(), 1);
+  });
 });
 
-test('archive transport defaults to retaining source files on both surfaces', async () => {
-  const { commands }=await import('../src/lib/api/core'); const calls=[];
-  const api=commands(async(name,args)=>{calls.push({name,args});});
-  await api.intakeArchive('/archives/game.zip'); await api.intakeArchive('/archives/game.7z',true);
-  assert.deepEqual(calls,[{name:'intake_archive',args:{path:'/archives/game.zip',delete_source:false}},{name:'intake_archive',args:{path:'/archives/game.7z',delete_source:true}}]);
+test('adding sends the same commands on both surfaces and leaves the rescan to the batch', async () => {
+  const calls = [];
+  const { commands } = await import('../src/lib/api/core');
+  const api = commands(async (name, args) => { calls.push({ name, args }); });
+  await api.identifyAdd('/dl'); await api.addPath('/dl/a.rar', { deleteSource: false, allowInstall: false });
+  assert.deepEqual(calls, [{ name: 'identify_add', args: { path: '/dl' } }, { name: 'add_path', args: { path: '/dl/a.rar', delete_source: false, allow_install: false, scan: false } }]);
 });
 
 test('transfer persistence errors stay visible and clear after a successful refresh', async () => {

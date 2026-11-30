@@ -148,16 +148,19 @@ export interface SkipCount {
   count: number;
 }
 
-export interface IntakeReport {
-  archive: string;
-  outcome: 'imported' | 'kept_archive' | 'stored_no_emulator' | 'already_present' | 'skipped';
+/** What `identify_add` says one file or game folder is (`crates/core/src/add.rs`). */
+export interface AddPlan {
+  path: string;
+  route: 'unpack' | 'copy_game' | 'copy_files' | 'import_package' | 'install_ps3' | 'xbox360_arcade' | 'in_library' | 'refused' | 'unknown';
   system: string | null;
-  dest: string | null;
-  files: string[];
-  message: string;
-  source_removed: boolean;
+  title: string | null;
+  id: string | null;
+  bytes: number;
+  needs_confirmation: boolean;
+  note: string;
 }
-export interface IntakeResult { path: string; report: IntakeReport | null; error: string | null }
+export interface AddReport { plan: AddPlan; changed: boolean; message: string; source_removed: boolean }
+export interface AddOptions { deleteSource: boolean; allowInstall: boolean }
 
 export type PreparationState = 'awaiting_review' | 'preparing' | 'interrupted' | 'awaiting_library' | 'registered' | 'failed' | 'cancelled';
 export interface PreparationJob {
@@ -616,7 +619,11 @@ export interface LibraryApi {
   inspectPreparation(path: string, system: string): Promise<PreparationJob>;
   startPreparation(id: string, reviewToken: string): Promise<PreparationJob>;
   cancelPreparation(id: string): Promise<PreparationJob>;
-  intakeArchive(path: string, deleteSource?: boolean): Promise<IntakeReport>;
+  /** Says what a file or folder is without changing anything. */
+  identifyAdd(path: string): Promise<AddPlan[]>;
+  /** Adds one file or game folder. Does not rescan: rescan after the batch. */
+  addPath(path: string, options: AddOptions): Promise<AddReport>;
+  pickGameFiles(): Promise<string[]>;
   pickArchives(): Promise<string[]>;
   pickConsoleContent(): Promise<string | null>;
   inspectConsole(path:string, system: 'ps4'|'ps5'|'xbox'|'xbox360'): Promise<ConsoleInspection>;
@@ -628,7 +635,7 @@ export interface LibraryApi {
   installPs3Firmware(reviewToken: string): Promise<Ps3FirmwareStatus>;
   inspectPs3(path: string): Promise<Ps3Inspection>;
   pickTorrent(): Promise<string | null>;
-  onArchiveDrop(handler: (paths: string[]) => void): Promise<() => void>;
+  onFileDrop(handler: (paths: string[]) => void): Promise<() => void>;
   emulatorProfile(id: string): Promise<EmulatorProfileStatus>;
   configureEmulatorProfile(id: string, config: EmulatorProfileConfig): Promise<EmulatorProfileStatus>;
   importCatalogue(snapshot: unknown): Promise<CatalogueSnapshot>;

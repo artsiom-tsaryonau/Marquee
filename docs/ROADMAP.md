@@ -116,10 +116,11 @@ for a while, not completed, and play checks do not judge sound by themselves.
   keys the destination must have. Proposed: the manifest names reviewed recipes
   by ID, import checks them and builds or installs what is missing; a package
   never carries scripts, emulator programs, firmware, keys or (by default) saves.
-- **One way to add games:** `marquee add` identifies and routes files, game
-  folders and download folders ([intake](INTAKE.md#adding-games-one-entry-2026-11-30)).
-  Open, in order: an app and browser screen with drag and drop; BIOS and Windows
-  routes; merging the reviewed preparation route; manager jobs with progress,
+- **One way to add games:** `marquee add` and the app's Add games window
+  (desktop and browser) identify and add files, game folders and download folders
+  ([intake](INTAKE.md#adding-games-one-entry-2026-11-30)). Open, in order: the
+  desktop's pickers and drop tried by hand; BIOS and Windows routes; merging the
+  reviewed preparation route (still under Downloads); manager jobs with progress,
   cancel and history; an inbox folder; naming an archived disc before unpacking;
   PS4 and PS5 packages.
 - **Setup still done by hand:** PSN `.pkg` conversion (PSP1), Switch update/DLC

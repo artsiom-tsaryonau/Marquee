@@ -44,7 +44,7 @@ export function asError(err: unknown): AppError {
 }
 
 /** The commands are identical on every surface; only the transport (`call`) differs. */
-export function commands(call: Call): Omit<LibraryApi, 'kind' | 'pickRoot' | 'subscribe' | 'whenReady' | 'webUrl' | 'openWeb' | 'pickExecutable' | 'pickArchives' | 'pickPs3Content' | 'pickConsoleContent' | 'pickPs3Firmware' | 'pickTorrent' | 'onArchiveDrop' | 'pickMusic' | 'pickMusicCover' | 'musicUrl' | 'mediaUrl' | 'pickMedia' | 'pickMediaDisc' | 'pickPortRom' | 'pickPackage'> {
+export function commands(call: Call): Omit<LibraryApi, 'kind' | 'pickRoot' | 'subscribe' | 'whenReady' | 'webUrl' | 'openWeb' | 'pickExecutable' | 'pickArchives' | 'pickGameFiles' | 'pickPs3Content' | 'pickConsoleContent' | 'pickPs3Firmware' | 'pickTorrent' | 'onFileDrop' | 'pickMusic' | 'pickMusicCover' | 'musicUrl' | 'mediaUrl' | 'pickMedia' | 'pickMediaDisc' | 'pickPortRom' | 'pickPackage'> {
   return {
     buildInfo: () => call('build_info'),
     uiPreferences: () => call('ui_preferences'),
@@ -117,7 +117,8 @@ export function commands(call: Call): Omit<LibraryApi, 'kind' | 'pickRoot' | 'su
     inspectPreparation: (path, system) => call('inspect_preparation', { path, system }),
     startPreparation: (id, reviewToken) => call('start_preparation', { id, review_token: reviewToken }),
     cancelPreparation: (id) => call('cancel_preparation', { id }),
-    intakeArchive: (path, deleteSource = false) => call('intake_archive', { path, delete_source: deleteSource }),
+    identifyAdd: (path) => call('identify_add', { path }),
+    addPath: (path, options) => call('add_path', { path, delete_source: options.deleteSource, allow_install: options.allowInstall, scan: false }),
     emulatorProfile: (id) => call('emulator_profile', { id }),
     configureEmulatorProfile: (id, config) => call('configure_emulator_profile', { id, config }),
     importCatalogue: (snapshot) => call('import_catalogue', { snapshot }),

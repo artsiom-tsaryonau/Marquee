@@ -130,7 +130,9 @@ export const httpApi: LibraryApi = {
   async pickTorrent() {
     return window.prompt('Absolute .torrent path on the Marquee computer (not a browser upload)')?.trim() || null;
   },
-  onArchiveDrop: async () => () => {},
+  // A browser cannot name files on the Marquee computer: paths are typed instead.
+  pickGameFiles: async () => [],
+  onFileDrop: async () => () => {},
   async pickRoot(title) {
     // A browser cannot open a native folder dialog; the path is on the machine running Marquee.
     const path = window.prompt(title ? `${title}: absolute folder path on the Marquee host (not a browser upload)` : 'Folder on the Marquee machine that holds your game files');

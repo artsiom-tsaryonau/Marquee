@@ -18,9 +18,19 @@ marquee add dlc.pkg --install       # allow a PS3 package to install
 ```
 
 Core: `identify_add` and `add_path` (`crates/core/src/add.rs`), also backend
-commands with `path`, `delete_source` and `allow_install`. The app has no screen
-for them yet; its archive import uses the same importer underneath, so the rules
-for game folders and discs apply there too.
+commands with `path`, `delete_source`, `allow_install` and `scan` (`false` when
+a caller adds several and rescans once).
+
+**In the app** (desktop and browser): Games → Add games → *Add files or folders*,
+or the button above the library. The desktop picks files or a folder, or takes a
+drop; the browser takes full paths on the Marquee computer. It lists what each
+thing is before changing anything, with what can be added first. Installers
+(PS3 packages) start unticked. Deleting archives is off and applies to one batch.
+The import carries on with the window closed, a failure leaves the others, and
+the library is rescanned once at the end. Code: `AddGames.svelte` and
+`addGames.svelte.ts`. Checked 2026-11-30 in headless Chrome with sample files in
+a temporary library (preview, add, library refresh, Escape, narrow window); the
+desktop pickers and drop were not tried.
 
 | Input | What happens |
 | --- | --- |
@@ -37,7 +47,8 @@ verified. Something unrecognised is left out of a folder's list. A `.md` file
 counts as a cartridge only with the Mega Drive header, and a `.sh` script as
 Ren'Py only beside Ren'Py files (both once imported notes and tools as games).
 
-Not covered: an archive's disc is identified only after unpacking; BIOS and
+Not covered: an archive's disc is identified only after unpacking, and an archive
+of loose files already in the library is also only found then; BIOS and
 firmware (`bios import`) and Windows games (`windows add`) keep their own
 commands; the reviewed preparation below is still a second archive route; there
 is no job progress, cancel or inbox folder.
@@ -133,28 +144,6 @@ marquee intake "Game (USA).7z" --delete    # remove the archive once verified
 marquee intake x.zip --no-scan             # skip the rescan
 ```
 
-### Legacy desktop and browser UI
-
-Games → Add games → Import ZIP/7z/RAR archives opens the importer. A separate
-Library button reopens progress and results. Desktop can select multiple
-archives or drop them onto Library; dropping only queues them for review.
-Browser users enter absolute paths on the Marquee computer, with no browser
-upload or assumed local-file path. Folder import remains separate.
-
-Batches contain up to 50 unique archives, processed sequentially. Each archive
-reports its detected system, destination, outcome, filenames and retained or
-removed source. A failed archive does not hide later results. Successful and
-AlreadyPresent outcomes trigger one real scan and snapshot refresh after the
-batch. Scan failures remain separate from extraction, with a retry that does
-not re-extract successful archives. Original archives are kept unless source
-removal is explicitly selected for that batch; the choice resets afterwards.
-
-The UI shows archive-count and scan phases, not fabricated byte percentages.
-It can be closed while work continues in that window. Byte progress,
-cancellation, watched inboxes and restart-persistent import jobs are not yet
-implemented. Native drop/file-picker and rendered interaction still need live
-acceptance; tests cover shared dispatch and batch failure/recovery behavior.
-
 ### Legacy system detection
 
 | Contents | Result |
@@ -211,6 +200,7 @@ Documents and images in the archive (`.txt`, `.nfo`, `.jpg`, ...) are ignored. A
   with no crash or hang (a quick test, not fuzzing). UnRAR cut names over 1,023
   characters without saying so; this reader returns them whole. Listing a
   223,257-file archive takes about 530 MB of memory (UnRAR about 115 MB).
-- Desktop drop/file picking and browser host-path UI are implemented. Watched inbox folders and restart-persistent jobs remain open.
+- Watched inbox folders, byte progress, cancellation and restart-persistent import
+  jobs remain open.
 - Compressed disc formats (`.chd`, `.pbp`) are still filed by extension, and ROM hashes are not verified.
 - Whether a Neo Geo set actually runs depends on its BIOS and parent sets (see `neogeo.rs`).
