@@ -106,9 +106,16 @@ for a while, not completed, and play checks do not judge sound by themselves.
   - Missing: saved per-game tests (reach a known screen, compare the picture,
     record faults and frame rate). Today play checks are driven and judged by
     hand. Tests will not cover later levels or how things sound.
-  - Order: write the shadPS4 tests and record the released build; move its games
-    to the patched build if they pass (`order1886` stays until what its fork
-    needs is known); then KytyPS5, once PRAGMATA works on one build.
+  - Order (owner, 2026-11-30): PRAGMATA on one KytyPS5 first; then shadPS4
+    (write its tests, record the released build, move its games to the patched
+    build if they pass); then The Order: 1886.
+  - The Order's runner is not a shadPS4 install or a plain fork: its
+    [README](https://github.com/JulioCacko/The-Order-1886_pc) describes the
+    game's own code on the PC's processor, the PS4 system interfaces rewritten
+    for this title and a video core derived from shadPS4 (source published,
+    GPL-2.0-or-later). So first try The Order on the patched shadPS4 build,
+    which has not been done; if it fails, find out why, and move fixes over only
+    if that is small. Otherwise keep it as a separate port.
 - **TEKKEN 8 (PS5)** cannot run: both downloads have zeroed program files.
 - **Controllers (owner asked, 2026-11-30).** None is connected or tested. The
   KytyPS5 and The Order sandboxes pass `/dev/input` but not `/dev/hidraw`, so
