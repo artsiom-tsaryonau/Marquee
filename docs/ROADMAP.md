@@ -77,12 +77,21 @@ for a while, not completed, and play checks do not judge sound by themselves.
   first corridor with the same source, about 13 fps there). Open: saves, sound
   heard, frame rate, later areas
   ([investigation](CONSOLE_PREPARATION.md#pragmata-loading-hang-open-investigation-2026-11-30)).
-- **One PS5 emulator (owner goal, 2026-11-30).** Official KytyPS5 is the target
-  for every title. A separate build is kept only while it makes a game clearly
-  better, is limited to that title, is picked automatically, records why it
-  exists, and is retested when official moves (with a copy of the saves). Today:
-  PRAGMATA (next: bisect the pull request and port the few commits needed) and
-  the Demon's Souls fork (official not yet tried here).
+- **One emulator per console, fixes in one place (owner goal, 2026-11-30).**
+  Every PS5 game should run on the same KytyPS5, with the PRAGMATA fix and any
+  later fix kept together: one build, official source plus one shared, ordered
+  set of Marquee's patches in a single recipe. A patch goes in only after the
+  other PS5 games still work with it, and is dropped once official has it.
+  A title-only build is a stopgap that records why it exists and is retested
+  when official moves (with a copy of the saves). Today there are three:
+  official (the default), the RE Engine build for PRAGMATA and the Demon's Souls
+  fork. Steps: bisect the RE Engine pull request to the few changes PRAGMATA
+  needs; port them to current official; check Guilty Gear and TMNT; then try
+  Demon's Souls on that build and port what its fork has that it needs.
+  Gran Turismo Sport is a **PS4** game, so its fix belongs to shadPS4, not
+  KytyPS5. The same rule applies there: today's shadPS4 variants (official,
+  `order1886`, `shadps4-ngs2`) should end as one build, and GT Sport work goes
+  into it.
 - **TEKKEN 8 (PS5)** cannot run: both downloads have zeroed program files.
 - **Controllers (owner asked, 2026-11-30).** None is connected or tested. The
   KytyPS5 and The Order sandboxes pass `/dev/input` but not `/dev/hidraw`, so
