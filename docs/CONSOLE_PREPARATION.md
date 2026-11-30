@@ -566,14 +566,36 @@ ballots against 146, placed in different blocks. The pull request's base matched
 head there. Official's history, unlike the pull request's, should build commit by
 commit (not tried).
 
-**Next, if taken up again**
+**Official history bisected (2026-11-30, evening).** Every compute dispatch
+submitted alone, so a hang names one shader. "The job" is `0x8556beb2a0abb67a`.
 
-1. Run the base once with hang reporting and split submission (about one run). If
-   it does **not** hang on `0x8556…` (`06f62a1e…` in its naming), official broke
-   that shader after the base.
-2. Then `git bisect` official from `6aaa533296` to `61db2f8` (609 commits, about
-   10 rounds), failing only when the split report names `0x8556…`. That signal is
-   specific to one dispatch; repeat any pass before trusting it.
+| Step | Result |
+| --- | --- |
+| Pull request base `6aaa533296` | Hangs later, on `0xff6e1d1201612a7f` |
+| First bisect, to `61db2f8` (609 commits) | First hang on the job: `6030fde67f` (6 November; memory with nothing behind it reads as all ones in shaders that intersect BVHs). Its parent `b6cc1fff27` ran the job 151 times, all finished, then hung on the first dispatch of `0x6746317e10b68fd1`; `c9216bf2…` had run 63 times |
+| `61db2f8` with that line back to zero | Still hangs on the job |
+| `61db2f8` with native ray tracing on | On (`ray_query_enabled=1`), 207 compute shaders checked, no loop converted; hangs on the job |
+| Second bisect, the line undone at each step (323 commits) | `182161eb3e` good (job ran 158 times, hung on `0x6746…`), next commit `b9cb08d3` bad: it only adds an inner read-wait loop to `TrackingSpinLock` |
+| `61db2f8` with both undone | Hung on the job in 3 of 3 runs that named a shader, after it had run 90, 112 and 115 times. A fourth run died in 12 s before the job ran and is not counted |
+
+What this shows, and what it does not:
+
+- The job is not broken from its first dispatch: with both undone it finished
+  about 90 to 115 times before one dispatch hung.
+- The second "culprit" changes only how a thread waits for a lock, and undoing
+  it does not help on current code. Inference: the hang depends on timing or on
+  what the card is given, so one run per commit can point at the wrong commit,
+  as the earlier switch tests did. A third cause is not ruled out.
+- Each bisect verdict was a single run.
+- Undoing changes does not give a shared build. **More bisecting is not the
+  recommended next step.**
+
+**Next, if taken up again** (neither tried)
+
+1. See whether the other PS5 games run on the working RE Engine build. If they
+   do, it can be the one fixed base, at the price of official's newer commits.
+2. Otherwise find what the hanging dispatch waits for: compare its input buffers
+   and queue counters between a dispatch that finishes and the one that hangs.
 
 Hang reporting for either source: `hangNotes.h` and `masterSemaphore.cpp` from
 the [hang-hunting patch](../catalog/source-builds/kytyps5-debug/README.md), plus

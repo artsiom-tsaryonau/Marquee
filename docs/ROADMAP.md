@@ -88,6 +88,10 @@ for a while, not completed, and play checks do not judge sound by themselves.
   open lead is bisecting official's own history;
   [state](CONSOLE_PREPARATION.md#pragmata-loading-hang-open-investigation-2026-11-30)); port them to current official; check Guilty Gear and TMNT; then try
   Demon's Souls on that build and port what its fork has that it needs.
+  Bisecting official did not give a fix (2026-11-30): the hang looks timing
+  dependent ([findings](CONSOLE_PREPARATION.md#pragmata-loading-hang-open-investigation-2026-11-30)).
+  Proposed next: try the other PS5 games on the working RE Engine build and,
+  if they run, make it the one base.
   Gran Turismo Sport is a **PS4** game, so its fix belongs to shadPS4, not
   KytyPS5. The same rule applies there: its fixes and The Last Guardian's are
   now one build (`shadps4-ngs2`, 2026-11-30); official and `order1886` remain.
