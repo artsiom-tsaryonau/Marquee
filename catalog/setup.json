@@ -24,14 +24,15 @@
     },
     {
       "id": "shadps4-ngs2",
-      "name": "shadPS4 with Marquee's audio patch",
+      "name": "shadPS4 with Marquee's patches",
       "system": "ps4",
-      "titles": ["CUSA03745"],
+      "titles": ["CUSA03745", "CUSA02168"],
       "emulator": "shadps4-ngs2",
       "program": "builds/shadps4-ngs2/shadps4",
+      "revision": "2",
       "script": "shadps4/build.sh",
       "required": true,
-      "why": "The Last Guardian has no sound without the audio patch."
+      "why": "The released shadPS4 plays The Last Guardian without sound and stops Gran Turismo Sport after its display setup."
     }
   ]
 }

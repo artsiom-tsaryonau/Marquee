@@ -774,7 +774,7 @@ fn pick(def: &EmulatorDef, release: &serde_json::Value) -> Result<Release> {
 }
 
 /// A runner that is only a script shipped with Marquee: nothing to download.
-fn is_local(def: &EmulatorDef) -> bool {
+pub(crate) fn is_local(def: &EmulatorDef) -> bool {
     def.download.is_none() && def.github.is_empty() && def.launcher.is_some()
 }
 

@@ -340,7 +340,7 @@ fn ingest_disc(
         .map(|m| m.title.clone())
         .or_else(|| installed.as_ref().map(|m| plain_title(&m.title)))
         .or_else(|| wiiu.as_ref().map(|m| m.title.clone()))
-        .or_else(|| ps4.as_ref().map(|m| m.title.replace(['™', '®'], "")))
+        .or_else(|| ps4.as_ref().map(|m| plain_title(&m.title)))
         .or_else(|| xbox360.as_ref().and_then(|m| m.name.clone()))
         .or_else(|| {
             (descriptor.id == "windows")

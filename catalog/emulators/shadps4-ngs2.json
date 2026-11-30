@@ -1,12 +1,13 @@
 {
   "id": "shadps4-ngs2",
-  "name": "shadPS4 with Marquee's audio patch",
+  "name": "shadPS4 with Marquee's patches",
   "kind": "emulator",
   "systems": [
     "ps4"
   ],
   "titles": [
-    "CUSA03745"
+    "CUSA03745",
+    "CUSA02168"
   ],
   "binary": "marquee-run.sh",
   "launcher": "shadps4-ngs2",
@@ -23,5 +24,5 @@
     "-f",
     "false"
   ],
-  "requirement": "For The Last Guardian only. Build it first with catalog/source-builds/shadps4/build.sh (Fedora 44). Shares saves and settings with shadPS4."
+  "requirement": "For The Last Guardian and Gran Turismo Sport. Build it with `marquee setup ps4 CUSA02168` or from the game's page. Shares saves and settings with shadPS4."
 }

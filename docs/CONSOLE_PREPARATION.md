@@ -654,6 +654,41 @@ commits, is unmerged, and its author reports a Windows build with Intel and
 NVIDIA hardware. It is installed for `PPSA02530` only, picked by the launcher.
 Watch for upstream merging it in parts.
 
+## Gran Turismo Sport (PS4, 2026-11-30)
+
+CUSA02168 (Europe). The owner's base and update RARs each hold one fake-signed
+PKG. Base 1.00: ShadPKG. Update 1.69: the patched LibOrbisPkg for its files,
+ShadPKG (which then crashes) for its `sce_sys`. Both ran in a sandbox without
+network. Use the real `sce_sys/param.sfo`: `app_param.sfo` has `SYSTEM_VER=0`,
+which hangs a save search (the fork's notes).
+
+Test runs used their own profile (`HOME` and XDG folders), a hidden gamescope
+display and silent audio, on an RTX 5090.
+
+| Build | Result |
+| --- | --- |
+| Released pre-release `8317cf4`, update 1.69 | Crash 8 s in: the game's boot script reports `invalid operand ((nil)) to unary operator __not__` (`ProductBootScreen.ad:99`), then a null read. It had already written a save, which 1.00 refuses as newer. Not investigated further |
+| Same, base 1.00 | Notice, display setup at 60 fps; assert `data_format=53` (FMask) when leaving it |
+| + shader permutation fix | Intro and main menu in full 3D; assert `data_format=57 and num_format=12` in the menu |
+| + blank texture for formats without a Vulkan format | Arcade, Single Race, track, car and a race: driven to 77 mph, HUD, timer, mirror, 22–34 fps in the race, 60 in menus |
+
+- **Offline:** the game says that only Arcade Mode can be played without its
+  servers, which are shut down, and that it does not progress. Display and
+  control settings were remembered between runs.
+- **Confirm is Cross** (`N` with shadPS4's keys). R2 accelerates (`O`), L2
+  brakes (`E`), the left stick steers (`A`, `D`).
+- **Precise readbacks** (`readbacks_mode` 2) fixed wrong letters in menu text
+  ("Kfoto" for "Kyoto"); some can still appear.
+- **Open: races are tinted red.** Menus, the garage and the intro have right
+  colours. Unchanged by precise readbacks, by linear image readback, and by
+  reverting upstream's swizzle change [PR 5763](https://github.com/shadps4-emu/shadPS4/pull/5763).
+  `direct_memory_access_enabled` gave a black screen from the start. Races log
+  `Failed to compute offset for SRT walker` and many rejected descriptors with
+  meaningless addresses. Next: capture a race frame in RenderDoc and find the
+  pass where green and blue are lost.
+- **Open:** the 3D car is missing on the car, colour and difficulty screens;
+  sound unheard; a controller; finishing a race.
+
 ## Demon's Souls (PS5): KytyPS5 fork (2026-11-29)
 
 - **Game.** `sce_sys/param.json` beside `eboot.bin` makes a folder a `ps5` library

@@ -3,6 +3,17 @@
   "games": [
     {
       "system": "ps4",
+      "key": "CUSA02168",
+      "title": "Gran Turismo Sport",
+      "status": "gameplay",
+      "checked": "2026-11-30",
+      "runner": "shadps4-ngs2",
+      "caveat": "races tinted red",
+      "note": "Base 1.00 only, on Marquee's patched build, with precise readbacks. Arcade single race on Dragon Trail driven to 77 mph (test profile, same binary patches); from Play: notice, display setup and intro. RACES ARE TINTED RED, and the 3D car is missing in the showroom. 60 fps in menus, 22-34 in the race. Offline the game offers Arcade Mode only. Update 1.69 crashes at boot. Cross (N) confirms, R2 (O) accelerates. Sound recorded, not listened to.",
+      "upstream": "shadPS4's Linux report: nothing (does not start)."
+    },
+    {
+      "system": "ps4",
       "key": "CUSA00556",
       "status": "gameplay",
       "checked": "2026-11-28",
@@ -25,8 +36,8 @@
       "system": "ps4",
       "key": "CUSA03745",
       "status": "gameplay",
-      "checked": "2026-11-29",
-      "note": "Sound and play on the audio-patched build (runner shadps4-ngs2, upstream 06bff4f), which Play now picks: past the wake-up prompt, Enter then Yes (Skip) on the still scene, walking in the first cave. Sound recorded in 400 of 452 s (measured, not listened to). Released shadPS4 stays silent.",
+      "checked": "2026-11-30",
+      "note": "Sound and play on Marquee's patched build (runner shadps4-ngs2), which Play picks: past the wake-up prompt, Enter then Yes (Skip) on the still scene, walking in the first cave (2026-11-29, upstream 06bff4f). Sound recorded in 400 of 452 s (measured, not listened to). Released shadPS4 stays silent. Rebuilt on upstream 8317cf4 (2026-11-30): past the wake-up prompt again, sound in 476 of 518 s; walking not rechecked.",
       "runner": "shadps4-ngs2",
       "upstream": "shadPS4's Linux report: in-game. Its reports require the console's own firmware libraries.",
       "title": "The Last Guardian"

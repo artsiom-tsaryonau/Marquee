@@ -1,10 +1,13 @@
 #!/bin/sh
-# Build shadPS4 with Marquee's audio patch and install it for the
-# "shadps4-ngs2" runner. Needs git and rootless Podman, and about 4 GB.
+# Build shadPS4 with Marquee's patches (The Last Guardian's sound, Gran Turismo
+# Sport's rendering) and install it for the "shadps4-ngs2" runner. Needs git and rootless Podman, and about 4 GB.
 #
 #   catalog/source-builds/shadps4/build.sh [Marquee data folder]
 set -eu
-commit=06bff4f21d8894a58db7b0205a1eb8f10e95835f
+commit=8317cf44e0ac0a8f2bcde36f369ede568a1bc5a1
+# Raise with catalog/setup.json whenever the commit or a patch changes.
+revision=2
+patches="marquee-ngs2.patch marquee-gt.patch"
 recipe=$(cd "$(dirname "$0")" && pwd)
 data=${1:-${XDG_DATA_HOME:-$HOME/.local/share}/marquee}
 work=${MARQUEE_BUILD_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/marquee-builds/shadps4}
@@ -13,7 +16,7 @@ mkdir -p "$work"
 git -C "$work/src" fetch -q origin "$commit"
 git -C "$work/src" checkout -q --force "$commit"
 git -C "$work/src" submodule update -q --init --recursive --depth 1
-git -C "$work/src" apply "$recipe/marquee-ngs2.patch"
+for patch in $patches; do git -C "$work/src" apply "$recipe/$patch"; done
 podman build -q -t marquee-shadps4-build "$recipe" > "$work/image.log"
 # CMake downloads one dependency, so only this step has a network.
 podman run --rm -v "$work:/work:Z" -w /work/src marquee-shadps4-build \
@@ -23,6 +26,9 @@ podman run --rm --network=none -v "$work:/work:Z" -w /work/build marquee-shadps4
     ninja > "$work/build.log"
 # The container matches Fedora 44, so the program runs on that host as it is.
 install -D -m 755 "$work/build/shadps4" "$data/builds/shadps4-ngs2/shadps4"
-printf '%s %s\n' "$commit" "$(sha256sum "$recipe/marquee-ngs2.patch" | cut -d' ' -f1)" \
-    > "$data/builds/shadps4-ngs2/source.txt"
+{
+    echo "$commit"
+    (cd "$recipe" && sha256sum $patches)
+} > "$data/builds/shadps4-ngs2/source.txt"
+echo "$revision" > "$data/builds/shadps4-ngs2/revision"
 echo "installed $data/builds/shadps4-ngs2/shadps4"

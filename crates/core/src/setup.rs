@@ -48,6 +48,10 @@ const RECIPE_FILES: &[(&str, &str)] = &[
         include_str!("../../../catalog/source-builds/shadps4/Containerfile"),
     ),
     (
+        "shadps4/marquee-gt.patch",
+        include_str!("../../../catalog/source-builds/shadps4/marquee-gt.patch"),
+    ),
+    (
         "shadps4/marquee-ngs2.patch",
         include_str!("../../../catalog/source-builds/shadps4/marquee-ngs2.patch"),
     ),
@@ -64,9 +68,25 @@ pub struct BuildNeed {
     pub emulator: String,
     /// Present, relative to Marquee's data folder, once built.
     pub program: String,
+    /// The recipe's version, which its script writes to `revision` beside the
+    /// program. An older build then counts as missing.
+    #[serde(default)]
+    pub revision: Option<String>,
     pub script: String,
     pub required: bool,
     pub why: String,
+}
+
+impl BuildNeed {
+    /// Built, from the recipe this Marquee has.
+    pub fn built(&self, data: &Path) -> bool {
+        let program = data.join(&self.program);
+        program.is_file()
+            && self.revision.as_ref().is_none_or(|wanted| {
+                std::fs::read_to_string(program.with_file_name("revision"))
+                    .is_ok_and(|found| found.trim() == wanted)
+            })
+    }
 }
 
 pub fn builds() -> Result<Vec<BuildNeed>> {
@@ -227,7 +247,7 @@ impl Core {
         }
         for build in builds {
             needs.push(Need {
-                ready: self.paths.data_dir.join(&build.program).is_file(),
+                ready: build.built(&self.paths.data_dir) && !self.unregistered(&build)?,
                 id: build.id,
                 kind: NeedKind::Build,
                 name: build.name,
@@ -295,13 +315,28 @@ impl Core {
                         "Building {} (this can take 10 minutes or more)",
                         need.name
                     ));
-                    self.run_build(build)?;
+                    if !build.built(&self.paths.data_dir) {
+                        self.run_build(build)?;
+                    }
+                    if self.unregistered(build)? {
+                        self.install_emulator(&build.emulator, Arc::clone(&sink))?;
+                    }
                 }
                 NeedKind::Firmware => continue,
             }
             done.push(need.name.clone());
         }
         Ok(done)
+    }
+
+    /// A runner that is only a launcher for the build has nothing to download,
+    /// so building has to add it to the library too.
+    fn unregistered(&self, build: &BuildNeed) -> Result<bool> {
+        let def = crate::emulators::find(&build.emulator)?;
+        Ok(crate::emulators::is_local(&def)
+            && self
+                .with_db(|db| crate::emulators::installed(db, &def.id))?
+                .is_none())
     }
 
     fn run_build(&self, build: &BuildNeed) -> Result<()> {
@@ -338,7 +373,7 @@ impl Core {
             .stdout(out.try_clone()?)
             .stderr(out)
             .status()?;
-        if !status.success() || !self.paths.data_dir.join(&build.program).is_file() {
+        if !status.success() || !build.built(&self.paths.data_dir) {
             return Err(AppError::new(
                 "SETUP",
                 format!("Building {} failed. See {}", build.name, log.display()),
@@ -507,6 +542,32 @@ mod tests {
         fs::write(program, b"x").unwrap();
         let ready = core.title_setup("ps5", "PPSA02530").unwrap();
         assert!(need(&ready, "kyty-re-engine").unwrap().ready);
+        // A build from an older recipe counts as missing until it is rebuilt.
+        let shad = builds_for("ps4", "CUSA02168").unwrap().remove(0);
+        let folder = core.paths.data_dir.join("builds/shadps4-ngs2");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("shadps4"), b"x").unwrap();
+        assert!(!shad.built(&core.paths.data_dir));
+        fs::write(folder.join("revision"), "1\n").unwrap();
+        assert!(!shad.built(&core.paths.data_dir));
+        fs::write(
+            folder.join("revision"),
+            format!("{}\n", shad.revision.clone().unwrap()),
+        )
+        .unwrap();
+        assert!(shad.built(&core.paths.data_dir));
+        // Its runner is only a launcher, so setup still has to register it.
+        let waiting = core.title_setup("ps4", "CUSA02168").unwrap();
+        assert!(!need(&waiting, "shadps4-ngs2").unwrap().ready);
+        core.run_setup("ps4", "CUSA02168", Arc::new(crate::NoopSink), &|_| {})
+            .unwrap();
+        let registered = core.title_setup("ps4", "CUSA02168").unwrap();
+        assert!(need(&registered, "shadps4-ngs2").unwrap().ready);
+        // Its script writes the same revision the catalogue asks for.
+        assert!(
+            include_str!("../../../catalog/source-builds/shadps4/build.sh")
+                .contains(&format!("\nrevision={}\n", shad.revision.unwrap()))
+        );
         // PlayStation needs the owner's BIOS, which Marquee cannot set up.
         let ps2 = core.title_setup("ps2", "SCES_517.19").unwrap();
         let bios = need(&ps2, "bios:ps2").unwrap();

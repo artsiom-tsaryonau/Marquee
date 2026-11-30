@@ -1,0 +1,128 @@
+Marquee's Gran Turismo Sport fixes for shadPS4 (GPL-2.0-or-later, like shadPS4).
+See README.md. The shader permutation bug was first found and fixed in the
+GT-Researches fork (LeVonikke, commit 84aa8402, GPL-2.0); this version is
+rewritten for the current code. Written with AI help.
+
+diff --git a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
+index 53e582e4..71c6a488 100644
+--- a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
++++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
+@@ -749,21 +749,27 @@ PipelineCache::Result PipelineCache::GetProgram(HwStage hw_stage, SwStage sw_sta
+ 
+     const auto it = std::ranges::find(program->modules, spec, &Program::Module::spec);
+     if (it == program->modules.end()) {
+-        auto new_info = Shader::Info(hw_stage, sw_stage, params);
+-        module = CompileModule(new_info, runtime_info, params.code, perm_idx, binding);
++        auto new_info = std::make_unique<Shader::Info>(hw_stage, sw_stage, params);
++        module = CompileModule(*new_info, runtime_info, params.code, perm_idx, binding);
+ 
+-        RegisterShaderMeta(info, spec.fetch_shader_data, spec, perm_hash, perm_idx);
+-        program->AddPermut(module, std::move(spec));
++        RegisterShaderMeta(*new_info, spec.fetch_shader_data, spec, perm_hash, perm_idx);
++        program->AddPermut(module, std::move(spec), std::move(new_info));
+     } else {
+-        info.AddBindings(binding);
+         module = it->module;
+         perm_idx = std::distance(program->modules.begin(), it);
+         perm_hash = HashCombine(params.hash, perm_idx);
++        auto& bound = program->InfoFor(perm_idx);
++        if (&bound != &info) {
++            bound.pgm_base = info.pgm_base;
++            bound.user_data = info.user_data;
++            bound.RefreshFlatBuf();
++        }
++        bound.AddBindings(binding);
+     }
+     if (auto& fetch = program->modules[perm_idx].spec.fetch_shader_data; !fetch.Empty()) {
+         fetch_shader = &fetch;
+     }
+-    return std::make_tuple(&program->info, module, perm_hash);
++    return std::make_tuple(&program->InfoFor(perm_idx), module, perm_hash);
+ }
+ 
+ std::optional<vk::ShaderModule> PipelineCache::ReplaceShader(vk::ShaderModule module,
+diff --git a/src/video_core/renderer_vulkan/vk_pipeline_cache.h b/src/video_core/renderer_vulkan/vk_pipeline_cache.h
+index d863594d..bf21c035 100644
+--- a/src/video_core/renderer_vulkan/vk_pipeline_cache.h
++++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.h
+@@ -42,6 +42,11 @@ struct Program {
+     struct Module {
+         vk::ShaderModule module;
+         Shader::StageSpecialization spec;
++        // The resources this permutation was compiled with. Constant folding can leave
++        // permutations of one program with different buffer, image and sampler lists (an image
++        // that is FMask is patched out, for example), so each one binds with its own. Null when
++        // they are Program::info. Held by pointer: pipelines keep it while `modules` grows.
++        std::unique_ptr<Shader::Info> info{};
+     };
+     static constexpr size_t MaxPermutations = 8;
+     using ModuleList = boost::container::small_vector<Module, MaxPermutations>;
+@@ -53,14 +58,20 @@ struct Program {
+     Program(Shader::HwStage stage, Shader::SwStage l_stage, Shader::ShaderParams params)
+         : info{stage, l_stage, params} {}
+ 
+-    void AddPermut(vk::ShaderModule module, Shader::StageSpecialization&& spec) {
+-        modules.emplace_back(module, std::move(spec));
++    Shader::Info& InfoFor(size_t perm_idx) {
++        auto& own = modules[perm_idx].info;
++        return own ? *own : info;
+     }
+ 
+-    void InsertPermut(vk::ShaderModule module, Shader::StageSpecialization&& spec,
+-                      size_t perm_idx) {
++    void AddPermut(vk::ShaderModule module, Shader::StageSpecialization&& spec,
++                   std::unique_ptr<Shader::Info> permut_info = nullptr) {
++        modules.emplace_back(module, std::move(spec), std::move(permut_info));
++    }
++
++    void InsertPermut(vk::ShaderModule module, Shader::StageSpecialization&& spec, size_t perm_idx,
++                      std::unique_ptr<Shader::Info> permut_info = nullptr) {
+         modules.resize(std::max(modules.size(), perm_idx + 1)); // <-- beware of realloc
+-        modules[perm_idx] = {module, std::move(spec)};
++        modules[perm_idx] = {module, std::move(spec), std::move(permut_info)};
+     }
+ };
+ 
+diff --git a/src/video_core/renderer_vulkan/vk_pipeline_serialization.cpp b/src/video_core/renderer_vulkan/vk_pipeline_serialization.cpp
+index 3ca3e2de..49a97cb8 100644
+--- a/src/video_core/renderer_vulkan/vk_pipeline_serialization.cpp
++++ b/src/video_core/renderer_vulkan/vk_pipeline_serialization.cpp
+@@ -267,6 +267,7 @@ bool PipelineCache::LoadPipelineStage(Serialization::Archive& ar, size_t stage)
+ 
+     vk::ShaderModule module{};
+ 
++    std::unique_ptr<Shader::Info> permut_info;
+     auto [it_pgm, new_program] = program_cache.try_emplace(program->info.pgm_hash);
+     if (new_program) {
+         module = CompileSPV(spv, instance.GetDevice());
+@@ -289,10 +290,11 @@ bool PipelineCache::LoadPipelineStage(Serialization::Archive& ar, size_t stage)
+         } else {
+             module = CompileSPV(spv, instance.GetDevice());
+         }
++        permut_info = std::make_unique<Shader::Info>(std::move(program->info));
+     }
+-    it_pgm.value()->InsertPermut(module, std::move(spec), perm_idx);
++    it_pgm.value()->InsertPermut(module, std::move(spec), perm_idx, std::move(permut_info));
+ 
+-    infos[stage] = &it_pgm.value()->info;
++    infos[stage] = &it_pgm.value()->InfoFor(perm_idx);
+     modules[stage] = module;
+     if (auto& fetch = it_pgm.value()->modules[perm_idx].spec.fetch_shader_data; !fetch.Empty()) {
+         fetch_shader = &fetch;
+diff --git a/src/video_core/renderer_vulkan/vk_rasterizer.cpp b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
+index 86e2b8d4..64658c56 100644
+--- a/src/video_core/renderer_vulkan/vk_rasterizer.cpp
++++ b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
+@@ -922,8 +922,11 @@ void Rasterizer::PrepareTextures(const Shader::Info& stage, Shader::Backend::Bin
+             continue;
+         }
+ 
++        // A format pair Vulkan has no image format for is treated like any other bad T#.
+         if (!memory->IsValidGpuMapping(tsharp.Address(), 0) ||
+-            !magic_enum::enum_contains(data_fmt) || !magic_enum::enum_contains(num_fmt)) {
++            !magic_enum::enum_contains(data_fmt) || !magic_enum::enum_contains(num_fmt) ||
++            LiverpoolToVK::surface_format_table[LiverpoolToVK::GetSurfaceFormatTableIndex(
++                data_fmt, num_fmt)] == vk::Format::eUndefined) {
+             LOG_WARNING(Render_Vulkan,
+                         "Rejecting invalid T# address={:#x}, pitch={}, width={}, "
+                         "data_format={}, num_format={}",

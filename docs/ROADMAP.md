@@ -45,19 +45,7 @@ for a while, not completed, and play checks do not judge sound by themselves.
 - **Gran Turismo (owner, 2026-11-30).** The PAL PS1 game (`SCES_009.84`, added
   with `marquee add`) and PAL Gran Turismo 4 (`SCES_517.19` 1.00) both reached a
   race in hidden checks ([registry](../catalog/compat.json)); open: sound heard,
-  saves across a restart. Gran Turismo Sport (PS4) is two `.pkg` files in RARs,
-  not importable yet, and its DLC archive is damaged (a second download is the
-  same; raw bytes show a zeroed file header and no end record). shadPS4's Linux
-  reports for the game say it does not start
-  ([118](https://github.com/shadps4-compatibility/shadps4-game-compatibility/issues/118)).
-  Leads (2026-11-30, none tried): shadPS4 merged
-  [PR 4953](https://github.com/shadps4-emu/shadPS4/pull/4953) (menu previews) on
-  2026-11-08, after the pinned v0.21.0; the
-  [GT-Researches fork](https://github.com/LeVonikke/GT-Researches) (GPL-2.0) has
-  GT Sport notes: it boots with fixes there (a zero `SYSTEM_VER`, a save search
-  loop, a shader permutation bug) and still crashed in the intro (last work
-  2026-09-06). Next: prepare base and update, run the newest shadPS4 build, then
-  compare its failure with those notes.
+  saves across a restart.
   Neither GT4 project below takes that
   disc. Owner's links, read from their READMEs, none tried:
   [GTStaticRecomp](https://github.com/LorenzoAlfaro/GTStaticRecomp) (PS1, MIT,
@@ -68,6 +56,14 @@ for a while, not completed, and play checks do not judge sound by themselves.
   third-party binaries); [gt4-decomp](https://github.com/gustavocanepa/gt4-decomp)
   (research, MIT, v1.01, not a playable game). DuckStation and PCSX2 stay the
   default routes.
+- **Gran Turismo Sport (PS4, owner goal, 2026-11-30).** Base 1.00 is in the
+  library and drivable in Arcade on the patched shadPS4 build, which setup
+  builds ([investigation](CONSOLE_PREPARATION.md#gran-turismo-sport-ps4-2026-11-30)).
+  Open, in order: **races are tinted red** (next: a RenderDoc capture of a race
+  frame); the missing 3D car in the showroom; update 1.69, which crashes in its
+  boot script; sound heard, a controller, a finished race; PS4 `.pkg` import, so
+  this needs no hand preparation. The DLC archive is damaged (a second download
+  is the same; a zeroed file header and no end record).
 - **TMNT: Shredder's Revenge (PS5)** reached gameplay on the general `kytyps5`
   runner in a hidden check. Open: saves across a restart, sound heard.
 - **Guilty Gear -Strive- (PS5)** reached the tutorial fight on `kytyps5` in a
@@ -91,9 +87,8 @@ for a while, not completed, and play checks do not judge sound by themselves.
   [state](CONSOLE_PREPARATION.md#pragmata-loading-hang-open-investigation-2026-11-30)); port them to current official; check Guilty Gear and TMNT; then try
   Demon's Souls on that build and port what its fork has that it needs.
   Gran Turismo Sport is a **PS4** game, so its fix belongs to shadPS4, not
-  KytyPS5. The same rule applies there: today's shadPS4 variants (official,
-  `order1886`, `shadps4-ngs2`) should end as one build, and GT Sport work goes
-  into it.
+  KytyPS5. The same rule applies there: its fixes and The Last Guardian's are
+  now one build (`shadps4-ngs2`, 2026-11-30); official and `order1886` remain.
 - **TEKKEN 8 (PS5)** cannot run: both downloads have zeroed program files.
 - **Controllers (owner asked, 2026-11-30).** None is connected or tested. The
   KytyPS5 and The Order sandboxes pass `/dev/input` but not `/dev/hidraw`, so

@@ -1,18 +1,35 @@
-# shadPS4 with Marquee's audio patch
+# shadPS4 with Marquee's patches
 
-For The Last Guardian only (`catalog/emulators/shadps4-ngs2.json`); other PS4
-games keep the released shadPS4. Rebased 2026-11-29 onto upstream `06bff4f`
-(`build.sh` holds the commit), which added sampler and mastering voices but not
-the custom submixer racks this game needs: unpatched, that pre-release was silent
-in 196 s and logged "Custom rack creation is not implemented". With the patch the
-game passes the wake-up prompt (the 2026-11-28 build, on the older base, did
-not), reaches play, and sound was recorded in 400 of 452 s. Build with
-`./build.sh` on Fedora 44 x86_64, then install the runner:
-`marquee emulators install shadps4-ngs2`. The build shares saves and settings
+One build for the PS4 games that need fixes (runner `shadps4-ngs2`,
+`catalog/emulators/shadps4-ngs2.json`): The Last Guardian and Gran Turismo Sport.
+Other PS4 games keep the released shadPS4 (The Order: 1886 still has its own).
+Build with `marquee setup ps4 <title-id>`, the game's page, or `./build.sh` on
+Fedora 44 x86_64. `build.sh` holds the upstream commit (`8317cf4` since
+2026-11-30) and a revision number; raise it, also in `catalog/setup.json`, when
+the commit or a patch changes, so an older build counts as missing.
+
+## Gran Turismo Sport (`marquee-gt.patch`, 2026-11-30)
+
+| Upstream | Patch |
+| --- | --- |
+| Every permutation of a shader binds with the first one's resource list, though constant folding can leave different lists. GT Sport then bound a patched-out FMask as a texture and stopped on `Unknown data_format=53` right after display setup | Each permutation keeps and binds its own list |
+| A texture descriptor whose format pair has no Vulkan format stops the emulator (`data_format=57 and num_format=12` on entering a menu) | Bound blank with the existing "Rejecting invalid T#" warning |
+
+The first was found by the [GT-Researches fork](https://github.com/LeVonikke/GT-Researches)
+(commit `84aa8402`, GPL-2.0) and rewritten here. The second hides a bad
+descriptor, it does not explain it. What was seen is in
+[console preparation](../../../docs/CONSOLE_PREPARATION.md#gran-turismo-sport-ps4-2026-11-30).
+
+## The Last Guardian (`marquee-ngs2.patch`)
+
+The patch was written on upstream `06bff4f` (2026-11-29), which added sampler and
+mastering voices but not the custom submixer racks this game needs: unpatched,
+that pre-release was silent in 196 s and logged "Custom rack creation is not
+implemented". With the patch the game passes the wake-up prompt (the 2026-11-28 build, on the older base, did
+not), reaches play, and sound was recorded in 400 of 452 s. The build shares saves and settings
 with the released shadPS4; running it changed only the config's version stamp.
 
-`marquee-ngs2.patch` (GPL-2.0-or-later, like shadPS4) applies to the pinned
-commit in `build.sh` and changes Sony's `Ngs2` sound library:
+Both patches are GPL-2.0-or-later, like shadPS4. `marquee-ngs2.patch` changes Sony's `Ngs2` sound library:
 
 | Upstream | Patch |
 | --- | --- |

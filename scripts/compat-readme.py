@@ -45,7 +45,9 @@ def render(games):
     order = list(SYSTEMS)
     for g in sorted(named, key=lambda g: (order.index(g["system"]), g["title"].casefold())):
         title = g["title"].replace("|", "\\|")
-        lines.append(f"| {SYSTEMS[g['system']]} | {title} | {LABELS[g['status']]} |")
+        # A short fault worth knowing before choosing the game.
+        caveat = f" ({g['caveat']})" if g.get("caveat") else ""
+        lines.append(f"| {SYSTEMS[g['system']]} | {title} | {LABELS[g['status']]}{caveat} |")
     lines += ["", "| Counted only | Playable | Menus only | Starts only |", "| --- | --- | --- | --- |"]
     for system, label in COUNTED.items():
         counts = [sum(g["system"] == system and g["status"] == s for g in games)
