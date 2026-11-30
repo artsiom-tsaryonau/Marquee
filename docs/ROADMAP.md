@@ -91,6 +91,24 @@ for a while, not completed, and play checks do not judge sound by themselves.
   Gran Turismo Sport is a **PS4** game, so its fix belongs to shadPS4, not
   KytyPS5. The same rule applies there: its fixes and The Last Guardian's are
   now one build (`shadps4-ngs2`, 2026-11-30); official and `order1886` remain.
+  **How versions move (owner agreed, 2026-11-30):**
+  - One fixed upstream commit per emulator plus small, separate patches. Not a
+    permanent split: moving means applying them to newer code and testing it. A
+    patch is dropped once upstream fixes the same problem.
+  - Update when a game needs it, and look at upstream about once a month so the
+    gap stays small. A look need not end in an update.
+  - A new build is built beside the one in use and replaces it only if every
+    game on that emulator starts, reaches gameplay with a right picture and no
+    card faults, and is no worse than before. A flaky result is repeated. Saves
+    are backed up first, and the previous build is kept for going back.
+  - A title-only build is a temporary exception that records why it exists and
+    what would end it.
+  - Missing: saved per-game tests (reach a known screen, compare the picture,
+    record faults and frame rate). Today play checks are driven and judged by
+    hand. Tests will not cover later levels or how things sound.
+  - Order: write the shadPS4 tests and record the released build; move its games
+    to the patched build if they pass (`order1886` stays until what its fork
+    needs is known); then KytyPS5, once PRAGMATA works on one build.
 - **TEKKEN 8 (PS5)** cannot run: both downloads have zeroed program files.
 - **Controllers (owner asked, 2026-11-30).** None is connected or tested. The
   KytyPS5 and The Order sandboxes pass `/dev/input` but not `/dev/hidraw`, so
