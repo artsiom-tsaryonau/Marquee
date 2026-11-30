@@ -526,46 +526,60 @@ Since stores, atomics and barriers are unchanged in the first stuck shader, the
 next suspects are what the renderer gives it (inference; counts do not prove the
 data paths equal).
 
-**Switch tests (2026-11-30, third session).** One build of head with three
+**Switch tests (2026-11-30): inconclusive.** Head was built with three
 off-by-default switches
-([patch](../catalog/source-builds/kyty-re-engine/narrowing-switches.patch)); each
-run had the same automatic test, and every named switch was seen active in the log:
+([patch](../catalog/source-builds/kyty-re-engine/narrowing-switches.patch)):
+A = no buffer for memory behind a shader's pointers before it runs
+(`875f4c84`, `54c7976b`), B = no whole-mapping load after a missed pointer read
+(part of `d20d3cfb`), C = no `bda_miss` loop exit (`5f1bf285`). Single runs at
+first suggested A was needed. **That was withdrawn:** repeats did not agree.
 
-| Off | Result |
+| Off | Runs |
 | --- | --- |
-| nothing (control) | PASS, title |
-| A, B and C | `Xid 109` |
-| **A** only | `Xid 109` at about 228 compute programs, loading bar full |
-| B and C | `Xid 109` |
-| C only | PASS |
+| nothing | passed |
+| A | 1 hung (`Xid 109`), 3 passed: with dispatches submitted one by one, with hang reporting added, and the same build as the hang again |
+| A, B, C together | 1 hung |
+| B and C | 1 hung |
+| C | 1 passed |
 
-A = give memory behind a shader's pointers a buffer before it runs, and keep it
-(`875f4c84`, `54c7976b`; for write pointers this also marks pages as written by
-the card). B = after a missed pointer read, bring in the whole mapping up to
-16 MiB (part of `d20d3cfb`; its miss-count limit is already official). C = the
-`bda_miss` loop exit (`5f1bf285`). So head needs A; of B and C, C alone is not
-needed, so B is implicated (B alone was not run).
+So no switch is shown to be needed, or not needed. In the passing repeat with A
+off, the title background had no Earth or Moon (one run): A may affect what is
+drawn. **Any switch result needs several runs before it counts.**
 
-**Port attempt: no change.** Official `61db2f8` already has a small version of A
-(`3acafb35`: 3 pages after each base, compute only). Widening it to head's
-256 KiB window and committed run, plus pinning and B
-([patch](../catalog/source-builds/kyty-re-engine/official-port-attempt.patch),
-all four switches active) still hung, where plain official hangs: about 100
-compute programs, loading bar a third full (earlier official hangs: 101 to 103).
-Head without A, and the pull request's base, get much further before hanging.
-**So official may have a second, earlier hang that these changes do not touch**
-(not established: official's stuck dispatch was identified earlier as
-`0x8556…`; where head-without-A stops was not identified). The port also leaves
-out head's marking of card-written pages, and the pointers head records for
-writes through card-built buffer descriptors (`26f0e45d`; official instead
-guesses one fixed buffer, `CarriedBufferSource`, and rejects writes through raw
-pointers).
+**What has repeated**
 
-**Next:** name the stuck dispatch in the port build and in head without A (the
-[hang-hunting switches](../catalog/source-builds/kytyps5-debug/README.md),
-`KYTY_HANG_SPLIT`, need adding to those sources), to learn whether they are the
-same programs. Then look at how official resolves those programs' written
-buffers against head, before porting more.
+- Plain official hangs every time it has been run, and with dispatches submitted
+  one by one the hung one is `0x8556beb2a0abb67a` (576 x 1 x 1), alone.
+- Official with a port of A and B
+  ([patch](../catalog/source-builds/kyty-re-engine/official-port-attempt.patch):
+  official's own 3-page version of A from `3acafb35` widened to 256 KiB and the
+  committed run, pinning, whole-mapping loads) hung in 3 of 3 runs, and the
+  third named the same lone `0x8556…`. The port does not touch that hang. It
+  leaves out head's marking of card-written pages.
+- Head with everything on reached the title in every run that reached loading.
+- The pull request's base hung in both runs. Which dispatch it hung on is **not
+  known**; it got further (full loading bar) than official does (a third).
+
+**A lead not yet tested:** official's translation of `0x8556…` and head's have
+the same atomics, barriers and pointer conversions, but official has 124 subgroup
+ballots against 146, placed in different blocks. The pull request's base matched
+head there. Official's history, unlike the pull request's, should build commit by
+commit (not tried).
+
+**Next, if taken up again**
+
+1. Run the base once with hang reporting and split submission (about one run). If
+   it does **not** hang on `0x8556…` (`06f62a1e…` in its naming), official broke
+   that shader after the base.
+2. Then `git bisect` official from `6aaa533296` to `61db2f8` (609 commits, about
+   10 rounds), failing only when the split report names `0x8556…`. That signal is
+   specific to one dispatch; repeat any pass before trusting it.
+
+Hang reporting for either source: `hangNotes.h` and `masterSemaphore.cpp` from
+the [hang-hunting patch](../catalog/source-builds/kytyps5-debug/README.md), plus
+a note and an optional `Flush()` at both dispatch sites (`report.py` among the
+test tools; the shader's hash field is `stage.module->info.shader_hash` in
+official and `stage.program->shader_hash` in the pull request).
 
 **Test tools** (copies in `<data>/research/pragmata/bisect-tools/`, working
 folder `~/.cache/marquee-builds/pragmata-bisect/` with a full clone):
