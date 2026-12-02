@@ -143,6 +143,11 @@ if [[ $config == */kytyps5/xdg-config ]] && [ -x "$re_engine/kyty_emulator" ] \
     build=()
 fi
 
+# MARQUEE_KYTY_PRINTF=Console shows the emulator's own messages (window focus,
+# input) in the game log, for debugging one run.
+printf_direction=Silent
+[ "${MARQUEE_KYTY_PRINTF:-}" = Console ] && printf_direction=Console
+
 # Extra emulator switches the owner chose: KYTY_NAME=value lines in options.env.
 options=()
 if [ -f "$state/options.env" ]; then
@@ -181,11 +186,12 @@ bwrap --unshare-all --die-with-parent --new-session \
     --ro-bind "$game" /game \
     --clearenv --setenv HOME /state/home --setenv PATH /usr/bin \
     --setenv XDG_RUNTIME_DIR /tmp --setenv SDL_VIDEODRIVER x11 \
+    --setenv DBUS_SESSION_BUS_ADDRESS disabled: --setenv NO_AT_BRIDGE 1 \
     --setenv SDL_JOYSTICK_DISABLE_UDEV 1 "${forkenv[@]}" \
     "${display[@]}" "${sound[@]}" "${options[@]}" \
     --chdir /state /app/kyty_emulator --game /game "${screen[@]}" \
     --screen-width 1920 --screen-height 1080 --console-language 1 \
-    "${build[@]}" --shader-log-direction Silent --printf-direction Silent \
+    "${build[@]}" --shader-log-direction Silent --printf-direction "$printf_direction" \
     --vblank-frequency 60 --present-mode Mailbox &
 child=$!
 pids+=($child)

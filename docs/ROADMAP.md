@@ -100,24 +100,20 @@ for a while, not completed, and play checks do not judge sound by themselves.
      uses that build only for `PPSA02530`; for a test, setting
      `MARQUEE_PRAGMATA_BUILD` now picks it for any title of this runner (done
      2026-12-02; the game log names the build).
-     **Blocked (2026-12-02): hidden checks get no keyboard input.** TMNT ran at
-     60 fps on the RE Engine build, but no key passed its title screen, and the
-     official build behaved the same in the same session, so this says nothing
-     about the build. The launcher and driver are unchanged since the working
-     2026-11-29 checks. Narrowed down the same day: a bare SDL3 window (system
-     SDL3 3.4.20) on a fresh `gamescope --backend headless` gets no key or
-     click at all, with or without `SDL_VIDEO_X11_XINPUT2`. A plain Xlib window
-     on a fresh display gets no XTest key either, only MappingNotify. Keys sent
-     straight to gamescope's libei socket do not arrive either. gamescope
-     starts its Xwayland with `LIBEI_SOCKET` (it overrides any value given), so
-     Xwayland passes XTest input on to gamescope, whose log shows `Unhandled
-     libei event!`. So input from gamescope into Xwayland is lost, not the
-     game's handling of it. Suspect: Xwayland 24.1.15 (2026-12-01, security
-     fixes only); gamescope 3.16.31 dates from 2026-11-19, before the working
-     checks. Next: run gamescope with Xwayland 24.1.14 first on its PATH (it
-     starts `Xwayland` by name; the package was fetched, not yet run) to
-     confirm, then either pin that or send input another way. Meanwhile,
-     `--visible` with play by hand works.
+     **Blocked (2026-12-02): TMNT ignores the keyboard pad in hidden checks.**
+     It runs at 60 fps on the RE Engine build, but no key gets past "Press any
+     button", and the official build does the same now, so this says nothing
+     about the build. Ruled out the same day: the display (X delivers the keys
+     to the game window; a drawing SDL3 window gets them; Xwayland 24.1.14 run
+     in place of 24.1.15 behaves the same), focus (gamescope and X both focus
+     the game; Kyty logs "gained keyboard focus"), the emulator's own key
+     handling (F2 opens its overlay, F8 reassigns the keyboard player), D-Bus
+     services in the sandbox, a gamepad taking player 1 (none is assigned) and
+     leftover saves (each check starts without one). So the keys reach
+     KytyPS5 but the game sees no pad press; why it worked on 2026-11-29 with
+     the same binary is open. Next: a `--visible` run with the real keyboard
+     (tells whether XTest matters at all), then tracing the pad state the game
+     reads (`KYTY_DBG_INPUT` build or `MARQUEE_KYTY_PRINTF=Console`).
   2. Demon's Souls last and the main risk: it runs on another fork
      (`kyty-demons-souls`) with its own fixes, key layout and shader
      precompile. Back up the owner's save first.
