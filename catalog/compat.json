@@ -795,7 +795,7 @@
       "status": "gameplay",
       "checked": "2026-11-29",
       "runner": "kytyps5",
-      "note": "Official KytyPS5 2026-11-26-61db2f8, hidden check: Story, new game, character select, first level; walked, attacked, defeated enemies and scored. 60 fps by the window title. Sound recorded (not listened to). The title screen times out into the intro. Unpacked from a debug (unencrypted) package. Online features are unavailable (no network). Saving and loading across restarts not checked.",
+      "note": "Official KytyPS5 2026-11-26-61db2f8, hidden check: Story, new game, character select, first level; walked, attacked, defeated enemies and scored. 60 fps by the window title. Sound recorded (not listened to). The title screen times out into the intro. Unpacked from a debug (unencrypted) package. Online features are unavailable (no network). Saving and loading across restarts not checked. 2026-12-02: no longer passes the title screen on either build, with the hidden driver or a real keyboard. The emulator gets the keys, but the game never opens a pad (no PadOpen call in the emulator log; Guilty Gear opens one). Cause open.",
       "upstream": "No KytyPS5 report found on 2026-11-29.",
       "title": "Teenage Mutant Ninja Turtles: Shredder's Revenge"
     },
@@ -805,7 +805,7 @@
       "status": "gameplay",
       "checked": "2026-11-29",
       "runner": "kytyps5",
-      "note": "Official KytyPS5 2026-11-26-61db2f8, hidden check: title, offline notice, guide pop-ups, then the first-run tutorial fight (Sol Badguy against Ky Kiske): moved and attacked, damaged the opponent and reached the next lesson. 60 fps by the window title. Sound recorded (not listened to). Network Mode needs PlayStation Network and was not used. Not checked: a Versus or Arcade match, saving across a restart, a longer session. Stutter not measured.",
+      "note": "Official KytyPS5 2026-11-26-61db2f8, hidden check: title, offline notice, guide pop-ups, then the first-run tutorial fight (Sol Badguy against Ky Kiske): moved and attacked, damaged the opponent and reached the next lesson. 60 fps by the window title. Sound recorded (not listened to). Network Mode needs PlayStation Network and was not used. Not checked: a Versus or Arcade match, saving across a restart, a longer session. Stutter not measured. 2026-12-02: on the RE Engine build (PRAGMATA's, pull request 1495) it also reaches the tutorial fight with keys and a right picture, but at about 34 fps against 60 on official at the same point (both measured that day, hidden checks), so it stays on official.",
       "upstream": "No KytyPS5 report found on 2026-11-29.",
       "title": "Guilty Gear -Strive-"
     },

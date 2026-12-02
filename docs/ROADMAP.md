@@ -90,35 +90,24 @@ for a while, not completed, and play checks do not judge sound by themselves.
   Demon's Souls on that build and port what its fork has that it needs.
   Bisecting official did not give a fix (2026-11-30): the hang looks timing
   dependent ([findings](CONSOLE_PREPARATION.md#pragmata-loading-hang-open-investigation-2026-11-30)).
-  **Next session (agreed 2026-11-30): try the other PS5 games on the working
-  RE Engine build.** If they all do at least as well as today, it becomes the
-  one KytyPS5, giving up official's newer commits (609 between its base and
-  `61db2f8`) and making later fixes harder to bring over.
-  1. TMNT (`PPSA06732`), then Guilty Gear (`PPSA02257`), each against how it
-     does on official: reaches gameplay, right picture, frame rate, no card
-     fault. Repeat a doubtful result. Play checks restore saves. The launcher
-     uses that build only for `PPSA02530`; for a test, setting
-     `MARQUEE_PRAGMATA_BUILD` now picks it for any title of this runner (done
-     2026-12-02; the game log names the build).
-     **Blocked (2026-12-02): TMNT ignores the keyboard pad in hidden checks.**
-     It runs at 60 fps on the RE Engine build, but no key gets past "Press any
-     button", and the official build does the same now, so this says nothing
-     about the build. Ruled out the same day: the display (X delivers the keys
-     to the game window; a drawing SDL3 window gets them; Xwayland 24.1.14 run
-     in place of 24.1.15 behaves the same), focus (gamescope and X both focus
-     the game; Kyty logs "gained keyboard focus"), the emulator's own key
-     handling (F2 opens its overlay, F8 reassigns the keyboard player), D-Bus
-     services in the sandbox, a gamepad taking player 1 (none is assigned) and
-     leftover saves (each check starts without one). So the keys reach
-     KytyPS5 but the game sees no pad press; why it worked on 2026-11-29 with
-     the same binary is open. Next: a `--visible` run with the real keyboard
-     (tells whether XTest matters at all), then tracing the pad state the game
-     reads (`KYTY_DBG_INPUT` build or `MARQUEE_KYTY_PRINTF=Console`).
-  2. Demon's Souls last and the main risk: it runs on another fork
-     (`kyty-demons-souls`) with its own fixes, key layout and shader
-     precompile. Back up the owner's save first.
-  3. Only if all pass: make it the `ps5` default in one recipe, keep the
-     current builds for going back, and update `catalog/setup.json`.
+  **Tried 2026-12-02: the RE Engine build does not become the one KytyPS5.**
+  Guilty Gear reaches its tutorial fight on it with keys and a right picture,
+  but at about 34 fps against 60 on official at the same point (both measured
+  that day, the RE Engine run repeated without logging). By the rule agreed on
+  2026-11-30 that ends it: official stays the `ps5` default, the RE Engine
+  build stays a PRAGMATA-only build, and Demon's Souls keeps its fork (not
+  tried, so its save was not put at risk). `MARQUEE_PRAGMATA_BUILD` now picks
+  that build for any title of this runner, for later tests.
+  **Open: TMNT no longer passes its title screen, on either build.** No key
+  works, from the hidden driver or a real keyboard in a `--visible` run. The
+  emulator gets the keys (F2 opens its overlay, F8 reassigns the keyboard
+  player), but the game never opens a pad: no `PadOpen` in the emulator log
+  (`MARQUEE_KYTY_PRINTF=Console`), where Guilty Gear opens one. Ruled out: the
+  display, Xwayland 24.1.15 (24.1.14 behaves the same), focus, sandbox D-Bus
+  services, a gamepad taking player 1 and leftover saves. It reached the
+  first level on 2026-11-29 with the same official binary. Next: find what TMNT
+  waits for before opening its pad; its log shows Epic Online Services
+  warnings and a save mount that is not found yet.
 
   PRAGMATA itself is still only checked to the first corridor (about 13 fps);
   its saves and sound are unchecked.
