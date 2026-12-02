@@ -122,7 +122,18 @@ for a while, not completed, and play checks do not judge sound by themselves.
     card faults, and is no worse than before. A flaky result is repeated. Saves
     are backed up first, and the previous build is kept for going back.
   - A title-only build is a temporary exception that records why it exists and
-    what would end it.
+    what would end it. Keeping several builds is allowed, but each one is
+    updated and tested separately; a game is not forced onto a shared build
+    that runs it worse.
+  - Kept builds are not frozen. Podman only builds the PS4/PS5 emulators
+    (mGBA, FBNeo, melonDS and BlastEm do run in their image); the built
+    programs run on the host, against the NVIDIA driver and Fedora libraries,
+    so a driver or Fedora upgrade can break any of them. Recipes pin the
+    emulator commit and patches, not every package in the build image, and a
+    rebuild needs the source still online: keep working builds rather than
+    counting on rebuilding them. Separate builds can share saves (the patched
+    shadPS4 builds share with official; the KytyPS5 builds share one state
+    folder).
   - Missing: saved per-game tests (reach a known screen, compare the picture,
     record faults and frame rate). Today play checks are driven and judged by
     hand. Tests will not cover later levels or how things sound.
