@@ -97,9 +97,18 @@ for a while, not completed, and play checks do not judge sound by themselves.
   1. TMNT (`PPSA06732`), then Guilty Gear (`PPSA02257`), each against how it
      does on official: reaches gameplay, right picture, frame rate, no card
      fault. Repeat a doubtful result. Play checks restore saves. The launcher
-     uses that build only for `PPSA02530`; for a test, let
-     `MARQUEE_PRAGMATA_BUILD` pick it for any title of this runner
-     (`catalog/launchers/kyty-demons-souls.sh`), without changing normal Play.
+     uses that build only for `PPSA02530`; for a test, setting
+     `MARQUEE_PRAGMATA_BUILD` now picks it for any title of this runner (done
+     2026-12-02; the game log names the build).
+     **Blocked (2026-12-02): hidden checks get no keyboard input.** TMNT ran at
+     60 fps on the RE Engine build, but no key passed its title screen, and the
+     official build behaved the same in the same session, so this says nothing
+     about the build. XTest keys do reach a plain X window on that display (core
+     and XInput2 events), the game window holds focus, and refocusing it does
+     not help. The launcher and driver are unchanged since the working
+     2026-11-29 checks; Xwayland was updated to 24.1.15 on 2026-12-01 (suspect,
+     not shown). Next: find why the emulator stops taking keys (an SDL3 test
+     program on the hidden display), or run `--visible` and play by hand.
   2. Demon's Souls last and the main risk: it runs on another fork
      (`kyty-demons-souls`) with its own fixes, key layout and shader
      precompile. Back up the owner's save first.

@@ -15,8 +15,9 @@ commits behind its replacement point (2026-11-30), so do not widen it to other
 games without checking them. Why the official build hangs is still not known
 ([investigation](../../../docs/CONSOLE_PREPARATION.md#pragmata-loading-hang-open-investigation-2026-11-30)).
 
-For a test build, `MARQUEE_PRAGMATA_BUILD=<folder>` (with `kyty_emulator` and
-`assets/`) makes the launcher use that folder for one run instead.
+For a test, `MARQUEE_PRAGMATA_BUILD=<folder>` (with `kyty_emulator` and
+`assets/`) makes the launcher use that folder for one run, for any title of the
+`kytyps5` runner (to try other games on this build). Normal Play never sets it.
 
 Experiment patches (GPL-2.0, not used by any build here):
 `narrowing-switches.patch` (on `989c5dcf2e`: `KYTY_X_NO_RESIDENT`,
