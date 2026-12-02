@@ -590,12 +590,36 @@ What this shows, and what it does not:
 - Undoing changes does not give a shared build. **More bisecting is not the
   recommended next step.**
 
-**Next, if taken up again** (neither tried)
+**Next, if taken up again** (2026-11-30)
 
 1. See whether the other PS5 games run on the working RE Engine build. If they
    do, it can be the one fixed base, at the price of official's newer commits.
+   **Done 2026-12-02: no.** Guilty Gear runs at about 34 fps on it against 60
+   on official (write tracking from its old base; see the
+   [roadmap](ROADMAP.md)).
 2. Otherwise find what the hanging dispatch waits for: compare its input buffers
    and queue counters between a dispatch that finishes and the one that hangs.
+
+**Experiments on official `61db2f8` (2026-12-03).** One run each; each hung
+with a graphics card timeout unless noted. Patches and official's SPIR-V of
+both stuck shaders are in `<data>/research/pragmata/experiments-2026-12-03/`.
+
+| Experiment | Idea | Result |
+| --- | --- | --- |
+| `KYTY_X_MARK_BDA`: before every pointer-using dispatch, every buffer is synced and marked GPU-written | Official marks memory GPU-written only for descriptor buffers, never for stores through pointers (head does, `MarkBdaStores`, from `875f4c84` / `076d7d22`), so a CPU write could re-upload a stale page over the queue's counters | Hung on `0x8556…`. Not the fix |
+| `KYTY_X_SPV_DIR`: official's renderer with head's SPIR-V for `0x8556…` and `0xc921…` (same bindings, push constants and layouts; checked) | The translations differ (subgroup ballots: official 124 and 114, head 146 and 130) | Hung (shader not named). Translating these two shaders the way head does is not the fix |
+| Pull request base `6aaa533296` with head's whole `src/graphics/shader/` (two small stubs) | Split the pull request by subsystem, since its commits do not build one by one | Crashed early in host code (null pointer); mixing the two halves does not run. Not answered |
+| `KYTY_X_BACK_ALL`: every mapped range gets buffers before the next pointer dispatch, kept from garbage collection | A queue counter on a page with no buffer reads stale and loses its stores until the next fault pass, which cannot run while the card is stuck | Stalled at the first pointer dispatch (gigabytes at once); not answered |
+
+What this leaves: the fix sits in the pull request's renderer or memory code,
+not in how these two shaders are translated, and not in marking pointer
+stores. Still open, the leading idea: pages behind the job's pointers that have
+no buffer when it runs. Official logged 795 such reads (`Accessed non-GPU cached
+memory`, with `MARQUEE_KYTY_PRINTF=Console`); reads made by the hung dispatch
+are never logged, because the fault pass runs on the card after it. Next: back
+only the pages a pointer dispatch can reach, and spread the work, or log which
+pages the job's own pointers (its resource table) name before each dispatch and
+whether they have buffers.
 
 Hang reporting for either source: `hangNotes.h` and `masterSemaphore.cpp` from
 the [hang-hunting patch](../catalog/source-builds/kytyps5-debug/README.md), plus
