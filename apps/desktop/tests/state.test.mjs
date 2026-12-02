@@ -908,3 +908,60 @@ test('clipboard failure returns a manual-copy result instead of a disappearing s
     assert.equal(await app.copyTransferLink({link:'magnet:?xt=example'}),true);assert.equal(copied,'magnet:?xt=example');
   }finally{if(previous)Object.defineProperty(globalThis,'navigator',previous);else delete globalThis.navigator;}
 });
+
+test('browser covers do not wait for tool discovery and its completion cannot replay an old snapshot', async () => {
+  const api = app.api;
+  const methods = ['loadPreferences', 'loadPorts', 'loadLaunchers', 'loadLutris', 'loadEmulators', 'loadBios'];
+  const savedMethods = new Map(methods.map(name => [name, app[name]]));
+  const globals = ['window', 'localStorage', 'history', 'fetch'];
+  const savedGlobals = new Map(globals.map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
+  const stored = new Map();
+  const location = { hash: '#token=boot-key', pathname: '/', search: '' };
+  let finishTools, started;
+  const toolsStarted = new Promise(resolve => started = resolve);
+  const tools = new Promise(resolve => finishTools = resolve);
+  let pending;
+  try {
+    globalThis.window = { location };
+    globalThis.localStorage = { getItem: key => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value) };
+    globalThis.history = { replaceState: () => { location.hash = ''; } };
+    globalThis.fetch = async url => {
+      assert.equal(url, '/api/art_key');
+      return { ok: true, json: async () => 'cover-capability' };
+    };
+    for (const name of methods) app[name] = async () => {};
+    app.loadPorts = async () => { started(); await tools; };
+    const initial = discSnapshot(); initial.editions[0].cover_path = '/cache/art/cover.png';
+    app.api = { ...api, kind: 'web', whenReady: async () => {}, snapshot: async () => initial,
+      subscribe: () => () => {}, webUrl: async () => null };
+    pending = app.boot();
+    await toolsStarted;
+    assert.match(app.games.find(g => g.id === 'e1').coverUrl, /\/art\/cover\.png\?key=cover-capability$/);
+    const newer = structuredClone(initial); newer.editions[0].favorite = true;
+    app.applySnapshot(newer);
+    finishTools(); await pending;
+    assert.equal(app.games.find(g => g.id === 'e1').favorite, true);
+  } finally {
+    finishTools(); await pending;
+    app.disconnect(); app.api = api;
+    for (const [name, value] of savedMethods) app[name] = value;
+    for (const [name, descriptor] of savedGlobals) descriptor ? Object.defineProperty(globalThis, name, descriptor) : delete globalThis[name];
+  }
+});
+
+
+test('renaming reports success and failures restore the old title for an editable retry', async () => {
+  const api = app.api;
+  try {
+    app.api = { ...api, setDisplayTitle: async () => { throw new Error('Title rejected'); } };
+    assert.equal(await app.rename(app.games[0], 'Draft title'), false);
+    assert.equal(app.games[0].title, 'disc-a');
+    assert.equal(app.toast, 'Title rejected');
+    let complete;
+    app.api = { ...api, setDisplayTitle: () => new Promise(resolve => { complete = resolve; }) };
+    const pending = app.rename(app.games[0], 'Saved title');
+    complete();assert.equal(await pending, true);
+    assert.equal(app.games[0].title, 'Saved title');
+    assert.equal(await app.rename(fixtureGame('missing'), 'New title'), false);
+  } finally { app.api = api; }
+});

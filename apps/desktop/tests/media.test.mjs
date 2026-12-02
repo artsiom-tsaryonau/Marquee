@@ -180,3 +180,17 @@ test('decode failures can retry and late replies do not update a closed gallery'
   await loading;
   assert.equal(media.urls.late, undefined);
 });
+
+test('tab navigation leaves browser shortcuts intact while plain keys keep wrapping and boundary selection', async () => {
+  const { isTabNavigationKey, nextGameDetailTab } = await import('../src/lib/gameDetails.ts');
+  const key = name => ({ key: name, altKey: false, ctrlKey: false, metaKey: false });
+  assert.equal(isTabNavigationKey(key('Home')), true);
+  assert.equal(nextGameDetailTab('media', 'Home'), 'overview');
+  assert.equal(nextGameDetailTab('media', 'End'), 'metadata');
+  assert.equal(nextGameDetailTab('metadata', 'ArrowRight'), 'overview');
+  assert.equal(nextGameDetailTab('overview', 'ArrowLeft'), 'metadata');
+  assert.equal(isTabNavigationKey({ ...key('Home'), ctrlKey: true }), false);
+  assert.equal(isTabNavigationKey({ ...key('End'), metaKey: true }), false);
+  assert.equal(isTabNavigationKey({ ...key('ArrowLeft'), altKey: true }), false);
+  assert.equal(isTabNavigationKey(key('Tab')), false);
+});

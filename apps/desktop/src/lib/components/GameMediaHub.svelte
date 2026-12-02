@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untrack, onDestroy } from 'svelte';
+  import { isTabNavigationKey } from '../gameDetails';
   import { mediaContext } from '../browseContext';
   import Soundtrack from './Soundtrack.svelte';
   import MediaLibrary from './MediaLibrary.svelte';
@@ -8,7 +9,7 @@
   const sections=['soundtrack','images','videos'] as const;
   let section=$state<typeof sections[number]>(untrack(()=>initialSection??saved.section));
   onDestroy(()=>{saved.section=section;});
-  function navigate(event:KeyboardEvent){if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();const i=sections.indexOf(section);section=event.key==='Home'?sections[0]:event.key==='End'?sections[2]:sections[(i+(event.key==='ArrowRight'?1:2))%3];(event.currentTarget as HTMLElement).querySelector<HTMLButtonElement>(`[data-section="${section}"]`)?.focus();}
+  function navigate(event:KeyboardEvent){if(!isTabNavigationKey(event))return;event.preventDefault();const i=sections.indexOf(section);section=event.key==='Home'?sections[0]:event.key==='End'?sections[2]:sections[(i+(event.key==='ArrowRight'?1:2))%3];(event.currentTarget as HTMLElement).querySelector<HTMLButtonElement>(`[data-section="${section}"]`)?.focus();}
 </script>
 <div class="media-sections" role="tablist" tabindex="-1" aria-label="Media sections" onkeydown={navigate}>{#each sections as item}<button data-nav data-section={item} id={`media-${item}-tab`} role="tab" aria-selected={section===item} aria-controls="media-section-panel" tabindex={section===item?0:-1} onclick={()=>section=item}>{item==='soundtrack'?(library?'Music':'Soundtrack'):item==='images'?'Images':'Videos'}</button>{/each}</div>
 <div id="media-section-panel" role="tabpanel" aria-labelledby={`media-${section}-tab`} tabindex="0">

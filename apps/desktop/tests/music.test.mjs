@@ -155,3 +155,42 @@ test('custom music accents stay readable against Aircloud panel surfaces', () =>
     }
   }
 });
+
+
+test('music lists publish atomically and ignore older refreshes and replies after closing', async () => {
+  const { MusicLibrary } = await import('../src/lib/musicLibrary.svelte');
+  const library = new MusicLibrary();
+  let finishOld;
+  const old = library.load({ musicAlbums: () => new Promise(resolve => { finishOld = resolve; }) });
+  const latest = { ...album, id: 'latest' };
+  assert.equal(await library.load({ musicAlbums: async () => [latest] }), true);
+  finishOld([album]);
+  assert.equal(await old, false);
+  assert.equal(library.albums[0].id, 'latest');
+  let finishClosed;
+  const closed = library.load({ musicAlbums: () => new Promise(resolve => { finishClosed = resolve; }) });
+  library.dispose();finishClosed([album]);
+  assert.equal(await closed, false);
+  assert.equal(library.albums[0].id, 'latest');
+});
+
+test('music load failures preserve healthy lists and a retry recovers an initial failure', async () => {
+  const { MusicLibrary } = await import('../src/lib/musicLibrary.svelte');
+  const library = new MusicLibrary();
+  assert.equal(await library.load({ musicAlbums: async () => { throw new Error('Offline'); } }), false);
+  assert.equal(library.loaded, false);assert.match(library.error, /Offline/);
+  await library.load({ musicAlbums: async () => [album] });
+  assert.equal(library.loaded, true);assert.equal(library.error, '');
+  await library.load({ musicAlbums: async key => { if (!key) throw new Error('Full list unavailable'); return []; } }, 'game');
+  assert.match(library.error, /Full list unavailable/);
+  assert.equal(library.albums[0].id, album.id);assert.equal(library.all[0].id, album.id);
+});
+
+test('an older music load failure cannot replace a newer successful result', async () => {
+  const { MusicLibrary } = await import('../src/lib/musicLibrary.svelte');
+  const library = new MusicLibrary();let rejectOld;
+  const old = library.load({ musicAlbums: () => new Promise((_, reject) => { rejectOld = reject; }) });
+  await library.load({ musicAlbums: async () => [album] });
+  rejectOld(new Error('Old failure'));await old;
+  assert.equal(library.error, '');assert.equal(library.albums[0].id, album.id);
+});

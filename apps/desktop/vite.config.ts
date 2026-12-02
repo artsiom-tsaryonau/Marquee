@@ -26,6 +26,8 @@ export default defineConfig(({ command }) => ({
     proxy: {
       '/api': { target: apiTarget, changeOrigin: true },
       '/art': { target: apiTarget, changeOrigin: true },
+      '/media/': { target: apiTarget, changeOrigin: true },
+      '/music/': { target: apiTarget, changeOrigin: true },
     },
   },
 }));

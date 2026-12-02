@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { app } from '../state.svelte';
   import type { GameEntry } from '../types';
   import Cover from './Cover.svelte';
   import PlatformIcon from './PlatformIcon.svelte';
@@ -26,7 +27,7 @@
   let visibleCount = $state(24);
   $effect(() => { visibleCount = initialCount; });
   let scroller = $state<HTMLDivElement>();
-  function scroll(direction: number) { scroller?.scrollBy({ left: direction * scroller.clientWidth * .8, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
+  function scroll(direction: number) { scroller?.scrollBy({ left: direction * scroller.clientWidth * .8, behavior: app.motionReduced ? 'auto' : 'smooth' }); }
 </script>
 
 {#if games.length || placeholders}

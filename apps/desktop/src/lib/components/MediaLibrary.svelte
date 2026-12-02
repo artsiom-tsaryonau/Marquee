@@ -18,7 +18,7 @@
   let scroll:BrowseScroll|undefined;
   let linkingVideo=$state(false);let videoTitle=$state('');let videoUrl=$state('');
   let collections=$state<MediaCollection[]>([]);let all=$state<MediaCollection[]>([]);let collectionId=$state(saved.collectionId);
-  let title=$state('');let creating=$state(false);let existing=$state('');let busy=$state(false);let error=$state('');let note=$state('');
+  let title=$state('');let creating=$state(false);let existing=$state('');let busy=$state(false);let error=$state('');let loadError=$state('');let note=$state('');
   let positions=$state<Record<string,number>>({});let selected=$state<MediaAsset|null>(null);let filter=$state<string>(saved.filter);let disc=$state<MediaDisc|null>(null);
   const media = new MediaUrls(id => app.api.mediaUrl(id));
   let stage=$state<HTMLDivElement>();let disposed=false;let editing=$state<MediaAsset|null>(null);let editTitle=$state('');let editSpoiler=$state(true);
@@ -57,12 +57,24 @@
   async function refresh() {
     const list=await app.api.mediaCollections(library?undefined:gameKey);
     const complete=library?list:await app.api.mediaCollections();
-    if(disposed)return;collections=list;all=complete;loaded=true;
+    if(disposed)return;collections=list;all=complete;loaded=true;loadError='';
     if(selected&&!list.some(collection=>collection.assets.some(asset=>asset.id===selected?.id)))selected=null;
     if(collectionId&&!list.some(collection=>collection.id===collectionId))collectionId='';
     await tick();scroll?.restore();
   }
-  async function run(action:()=>Promise<unknown>) {if(busy)return;busy=true;error='';note='';try{await action();}catch(e){error=asError(e).message;}finally{try{await refresh();}catch(e){if(!error)error=asError(e).message;}busy=false;}}
+  async function reloadCollections() {
+    try { await refresh(); } catch (e) { if (!disposed) loadError = asError(e).message; }
+  }
+  async function retryLoading() {
+    if (busy) return;
+    busy = true;
+    try { await reloadCollections(); } finally { busy = false; }
+  }
+  async function run(action:()=>Promise<unknown>) {
+    if(busy)return;busy=true;error='';note='';
+    try { await action(); } catch(e) { if (!disposed) error=asError(e).message; }
+    finally { await reloadCollections(); busy=false; }
+  }
   onMount(()=>{
     scroll=new BrowseScroll(saved);
     void run(async()=>{});
@@ -80,6 +92,7 @@
   async function backToCollections(){linkingVideo=false;videoTitle='';videoUrl='';const previous=current?.id;selected=null;editing=null;collectionId='';disc=null;assetQuery='';await tick();root?.querySelector<HTMLButtonElement>(`[data-collection-id="${previous}"]`)?.focus();}
   async function closeViewer(){const id=selected?.id;selected=null;await tick();root?.querySelector<HTMLButtonElement>(`[data-asset-id="${id}"]`)?.focus();}
   function viewerKey(event:KeyboardEvent){
+    if(event.altKey||event.ctrlKey||event.metaKey)return;
     if(event.key==='Escape'){event.stopPropagation();if(document.fullscreenElement)return;event.preventDefault();void closeViewer();}
     else if(selected?.kind==='image'&&['ArrowLeft','ArrowRight'].includes(event.key)){
       event.preventDefault();event.stopPropagation();move(event.key==='ArrowLeft'?-1:1);
@@ -105,12 +118,12 @@
     <button class="btn primary" data-nav disabled={busy} aria-expanded={creating} onclick={beginCreate}>Add collection</button>
   </MediaHeader>
   {#if error}<p class="error" role="alert">{error}</p>{/if}{#if note}<p class="note" role="status">{note}</p>{/if}{#if busy}<p role="status" class="note">Working… Selected videos may take a moment to copy.</p>{/if}
-  {#if error}<button class="btn glass small" data-nav disabled={busy} onclick={()=>run(async()=>{})}>Retry loading collections</button>{/if}
+  {#if loadError}<div class="load-error"><p class="error" role="alert">{loaded ? 'Could not refresh collections' : 'Could not load collections'}: {loadError}</p><button class="btn glass small" data-nav disabled={busy} onclick={retryLoading}>Retry loading collections</button></div>{/if}
   {#if creating}<form class="glass-panel editor" onsubmit={create}><label>Collection title<input data-nav bind:this={collectionInput} bind:value={title} maxlength="300" required placeholder="Game title — Extras"/></label><button class="btn primary small" data-nav disabled={busy||!title.trim()}>Create collection</button><button type="button" class="btn glass small" data-nav disabled={busy} onclick={()=>creating=false}>Cancel</button></form>{/if}
   {#if !library&&unlinked.length}<details class="link-existing"><summary data-nav>Link an existing collection</summary><form class="link" onsubmit={e=>{e.preventDefault();void run(async()=>{await app.api.mediaLink(existing,gameKey,true);existing='';});}}><label>Collection<select data-nav bind:value={existing}><option value="">Choose collection</option>{#each unlinked as c}<option value={c.id}>{collectionTitle(c)}</option>{/each}</select></label><button class="btn glass small" data-nav disabled={busy||!existing}>Link</button></form></details>{/if}
   {#if !current}
     <MediaSearch bind:value={query} placeholder={view==='video'?'Search collections or video titles':'Search collections or image titles'} label="Search media collections"/>
-    <p class="media-browse-count">{loaded ? `${matches.length} ${matches.length===1?'collection':'collections'}` : 'Loading collections…'} · {eligible.reduce((count,collection)=>count+mediaInView(collection.assets,view).length,0)} {view==='video'?'videos':view==='image'?'images':'files'}</p>
+    <p class="media-browse-count" aria-live="polite" aria-atomic="true">{#if loaded}{matches.length} {matches.length===1?'collection':'collections'} · {matches.reduce((count,collection)=>count+mediaInView(collection.assets,view).length,0)} {view==='video'?'videos':view==='image'?'images':'files'}{:else}{loadError ? 'Collections unavailable' : 'Loading collections…'}{/if}</p>
     {#if cards.length}<div class="media-browse-grid">
       {#each cards as collection (collection.id)}
         {@const preview=collectionPreview(collection,app.games)}
@@ -126,7 +139,7 @@
       {/each}
     </div>{/if}
     {#if matches.length>visibleCount}<button class="btn glass more" data-nav onclick={()=>visibleCount+=36}>Show more collections · {visibleCount} of {matches.length}</button>{/if}
-    {#if loaded&&!matches.length&&!busy&&!error&&!creating}<div class="empty glass-panel"><Icon name={view==='video'?'play':'image'} size={40}/><h3>{query?'No matching collections':view==='video'?'A home for your videos':'A place for your game extras'}</h3><p>{query?'Try a collection name or media title.':editionId&&view==='image'?'Find images to fetch artwork and screenshots, or create a collection for your own files.':'Create a collection, then add local files or browse a disc for extras.'}</p>{#if query}<button class="btn glass small" data-nav onclick={()=>query=''}>Clear search</button>{/if}</div>{/if}
+    {#if loaded&&!matches.length&&!busy&&!error&&!loadError&&!creating}<div class="empty glass-panel"><Icon name={view==='video'?'play':'image'} size={40}/><h3>{query?'No matching collections':view==='video'?'A home for your videos':'A place for your game extras'}</h3><p>{query?'Try a collection name or media title.':editionId&&view==='image'?'Find images to fetch artwork and screenshots, or create a collection for your own files.':'Create a collection, then add local files or browse a disc for extras.'}</p>{#if query}<button class="btn glass small" data-nav onclick={()=>query=''}>Clear search</button>{/if}</div>{/if}
   {:else}
     {#if library||eligible.length>1}<button class="back-collections" data-nav onclick={backToCollections}><Icon name="back" size={16}/>All collections</button>{/if}
     <div class="collection-head"><div><span class="eyebrow">{collectionSummary(current,view)}</span><h3 tabindex="-1" bind:this={galleryHeading}>{collectionTitle(current)}</h3></div><div class="actions"><button class="btn glass small" data-nav disabled={busy} onclick={add}><Icon name="plus" size={16}/>Add {view==='video'?'videos':view==='image'?'images':'files'}</button>{#if view!=='image'}<button class="btn glass small" data-nav aria-expanded={linkingVideo} onclick={()=>linkingVideo=!linkingVideo}>Link video</button>{/if}<MediaMenu label="Collection options" text="Collection options"><button data-nav disabled={busy} onclick={inspect}><Icon name="folder" size={16}/>Browse disc extras</button>{#if current.hidden_count}<button data-nav disabled={busy} onclick={()=>run(()=>app.api.mediaRestoreHidden(current!.id))}><Icon name="refresh" size={16}/>Restore removed media ({current.hidden_count})</button>{/if}{#if !library}<button data-nav disabled={busy} title="Collection stays in Media" onclick={()=>run(()=>app.api.mediaLink(current!.id,gameKey,false))}>Unlink from this game</button>{/if}</MediaMenu></div></div>

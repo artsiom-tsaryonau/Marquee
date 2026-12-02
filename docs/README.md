@@ -48,6 +48,7 @@ and console-recipe gates are open.
 | [Typography and spacing](TYPOGRAPHY_SPACING_REVIEW.md) | Font inheritance, text scale, aligned margins, responsive layout and editor placement |
 | [Library and surface audit, 29 November](LIBRARY_AUDIT_2026-11-29.md) | Uniform game slots, shared dropdowns, current metadata/artwork coverage and remaining visual acceptance |
 | [Asset and UX review](ASSET_UX_REVIEW.md) | New-game inventory, live artwork/OST coverage, implemented UX fixes and remaining gaps |
+| [Web and Wayland UX review, 2 December](UX_AUDIT_2026-12-02.md) | Screenshot/source findings, game-page task order, mobile labels, layout schematic and remaining live acceptance |
 | [Soundtracks](SOUNDTRACKS.md), [YouTube OST](YOUTUBE_OST.md) | Game OST tab, local player, storage/media access and companion acquisition notes |
 | [Media library](MEDIA_LIBRARY.md) | Global Music destination, local game extras and remote-media roadmap |
 | [Streaming viewer](STREAMING_VIEWER.md), [streaming game pilot](STREAMING_GAME_PILOT.md) | Owned receiver lifetime and Sonic/ST2 keyboard-mouse contract |

@@ -46,9 +46,9 @@ function pad(index, pressed = false) {
   return { index, axes: [0, 0], buttons: Array.from({ length: 16 }, (_, i) => ({ pressed: i === 0 && pressed })) };
 }
 
-function key(target, key) {
+function key(target, key, modifiers = {}) {
   let prevented = false;
-  keydown({ target, key, preventDefault: () => (prevented = true) });
+  keydown({ ...modifiers, target, key, preventDefault: () => (prevented = true) });
   return prevented;
 }
 
@@ -186,4 +186,36 @@ test('holding a direction repeats after a delay while A remains a single activat
     pads[0].buttons[15].pressed = false; frame();
     pads[0].buttons[15].pressed = true; frame(); assert.equal(focusMoves, 4);
   } finally { Date.now = previousNow; }
+});
+
+test('modified browser and editing shortcuts bypass spatial focus and app Back', () => {
+  assert.equal(key({ tagName: 'BUTTON' }, 'ArrowLeft', { altKey: true }), false);
+  assert.equal(key({ tagName: 'BUTTON' }, 'ArrowRight', { ctrlKey: true }), false);
+  assert.equal(key({ tagName: 'BUTTON' }, 'ArrowUp', { metaKey: true }), false);
+  assert.equal(key({ tagName: 'INPUT', type: 'text' }, 'ArrowLeft', { ctrlKey: true }), false);
+  key({ tagName: 'BUTTON' }, 'Backspace', { ctrlKey: true });
+  assert.equal(backCalls, 0);
+});
+
+test('spatial focus scrolling respects the app reduced-motion choice independently of the OS', () => {
+  const oldMedia = Object.getOwnPropertyDescriptor(globalThis, 'matchMedia');
+  let behavior;
+  const button = left => ({
+    closest: () => null, matches: () => false, getAttribute: () => null,
+    getBoundingClientRect: () => ({ left, top: 0, width: 100, height: 40 }),
+    focus() {}, scrollIntoView: options => { behavior = options.behavior; },
+  });
+  const first = button(0), second = button(150);
+  document.querySelectorAll = () => [first, second]; document.activeElement = first;
+  document.documentElement = { dataset: { motion: 'reduce' } };
+  Object.defineProperty(globalThis, 'matchMedia', { value: () => ({ matches: false }), configurable: true });
+  try {
+    move('right'); assert.equal(behavior, 'auto');
+    document.documentElement.dataset.motion = 'full';
+    move('right'); assert.equal(behavior, 'smooth');
+    Object.defineProperty(globalThis, 'matchMedia', { value: () => ({ matches: true }), configurable: true });
+    move('right'); assert.equal(behavior, 'auto');
+  } finally {
+    oldMedia ? Object.defineProperty(globalThis, 'matchMedia', oldMedia) : delete globalThis.matchMedia;
+  }
 });

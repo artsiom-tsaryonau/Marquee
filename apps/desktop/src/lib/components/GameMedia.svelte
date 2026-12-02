@@ -36,8 +36,8 @@
   .stage.box-cover img {width:auto;max-width:100%;height:clamp(280px,36vw,480px);max-height:60vh;margin:0 auto;border-radius:8px;object-fit:contain;padding:0;}
   .stage > :global(svg) { width: 100%; height: 100%; opacity: .35; } .stage > p { position: absolute; bottom: 16px; left: 20px; color: var(--text-soft); font-size: 13px; }
   .thumbnails { display: flex; gap: 8px; overflow-x: auto; padding: 10px 2px 4px; }
-  .thumbnails button { flex: 0 0 100px; height: 64px; position: relative; border: 2px solid transparent; padding: 0; background: var(--field); border-radius: 4px; overflow: hidden; cursor: pointer; }
+  .thumbnails button { flex: 0 0 112px; height: 80px; position: relative; border: 2px solid transparent; padding: 0 0 22px; background: var(--field); border-radius: 4px; overflow: hidden; cursor: pointer; }
   .thumbnails button.active { border-color: var(--text-soft); } .thumbnails img { width: 100%; height: 100%; object-fit: contain; } .thumbnails button:disabled { opacity: .3; }
-  .thumbnails span { position: absolute; bottom: 0; left: 0; right: 0; padding: 2px; background: #000b; color: white; font-size: 9px; }
+  .thumbnails span { position: absolute; bottom: 0; left: 0; right: 0; padding: 3px 4px; background: #10121c; color: white; font-size: .75rem; line-height: 1.25; }
   .caption { font-size: var(--font-caption); color: var(--text-dim); margin: 10px 0 0; line-height: 1.5; } .caption span { display: block; }
 </style>

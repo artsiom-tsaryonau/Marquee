@@ -229,16 +229,13 @@ class AppState {
       await this.api.whenReady();
       // A view must still open when only its choices cannot be read.
       await Promise.resolve().then(() => this.loadPreferences()).catch(() => {});
+      // Covers must not wait for optional tool discovery, which can be slow.
+      if (this.api.kind === 'web') { await loadArtKey(); this.artReady++; }
       const snap = await this.api.snapshot();
       if (this.api.kind === 'web') this.unlisten = this.api.subscribe((event) => this.onEvent(event));
       this.applySnapshot(snap);
       await Promise.all([this.loadPorts(), this.loadLaunchers(), this.loadLutris(), this.loadEmulators(), this.loadBios()]);
       this.webUrl = await this.api.webUrl().catch(() => null);
-      if (this.api.kind === 'web') {
-        await loadArtKey();
-        this.artReady++;
-        this.applySnapshot(snap);
-      }
     } catch (err) {
       this.disconnect();
       this.libraryStatus = 'failed';
@@ -504,16 +501,18 @@ class AppState {
     });
   }
 
-  async rename(game: GameEntry, title: string) {
+  async rename(game: GameEntry, title: string): Promise<boolean> {
     const entry = this.games.find((x) => x.id === game.id);
-    if (!entry) return;
+    if (!entry) return false;
     const previous = entry.title;
     entry.title = title;
     try {
       await this.api.setDisplayTitle(entry.id, title);
+      return true;
     } catch (err) {
       entry.title = previous;
       this.notify((err as { message?: string }).message ?? 'Could not rename');
+      return false;
     }
   }
 

@@ -7,3 +7,9 @@ export function nextGameDetailTab(current: GameDetailTab, key: string): GameDeta
   const offset = key === 'ArrowRight' ? 1 : key === 'ArrowLeft' ? -1 : 0;
   return gameDetailTabs[(gameDetailTabs.indexOf(current) + offset + gameDetailTabs.length) % gameDetailTabs.length];
 }
+
+/** Leave browser/OS shortcuts such as Ctrl+Home and Alt+Left untouched. */
+export function isTabNavigationKey(event: Pick<KeyboardEvent, 'key' | 'altKey' | 'ctrlKey' | 'metaKey'>): boolean {
+  return !event.altKey && !event.ctrlKey && !event.metaKey &&
+    ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key);
+}

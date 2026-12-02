@@ -76,6 +76,7 @@
     root.style.setProperty('--music-ink', palette.ink);
     root.style.setProperty('--music-text', palette.text);
     root.dataset.mode = app.mode;
+    root.style.setProperty('--app-header-height', `${headerHeight}px`);
     root.dataset.motion = app.motionReduced ? 'reduce' : 'full';
     root.dataset.effects = app.visualEffects;
     root.dataset.idle = away || app.running ? 'yes' : 'no';
@@ -114,9 +115,10 @@
     window.addEventListener('focus', refreshSources);
     const sourcePoll = setInterval(refreshSources, 60000);
     const clock = setInterval(() => { if (!document.hidden && document.hasFocus()) now = new Date(); }, 15000);
-    if (booting) setTimeout(() => (booting = false), app.motionReduced ? 0 : 1500);
+    const splashTimer = booting ? setTimeout(() => (booting = false), app.motionReduced ? 0 : 1500) : undefined;
     return () => {
       stop();
+      clearTimeout(splashTimer);
       app.disconnect();
       stopPreparationPoll();
       motion.removeEventListener('change', updateMotion);
@@ -147,6 +149,7 @@
         <button class="nav" class:on={activeRoute === n.route} aria-label={n.route === 'library' && app.downloadCount ? `${n.label}, ${app.downloadCount} downloads` : n.label} aria-current={activeRoute === n.route ? 'page' : undefined} title={n.route === 'library' && app.downloadCount ? `${n.label}, ${app.downloadCount} downloads` : n.label} data-nav onclick={() => app.go(n.route)}>
           <Icon name={n.icon} size={22} />
           <span>{n.label}{#if n.route === 'library' && app.downloadCount}<span class="nav-count">{app.downloadCount}</span>{/if}</span>
+          <span class="mobile-label" aria-hidden="true">{n.route === 'streaming' ? 'Stream' : n.label}</span>
         </button>
       {/each}
     </nav>
@@ -168,6 +171,11 @@
 
   <main id="main-content" tabindex="-1" style={`scroll-margin-top:${headerHeight + 16}px`}>
     {#if app.mode === 'desktop'}<div class="desktop-toolbar" bind:clientHeight={headerHeight}><span>{nav.find(n => n.route === activeRoute)?.label ?? 'Game details'}</span><button class="screen-mode" data-nav title="Switch to Big Screen" onclick={() => app.mode = 'big'}><Icon name="tv" size={18} /><span>Big Screen</span></button></div>{/if}
+    {#if stale}
+      <button class="stale glass-panel" data-nav onclick={() => location.reload()}>Marquee was rebuilt. Reload to match it</button>
+    {:else if outdated}
+      <div class="stale glass-panel" role="status">{app.api.kind === 'web' ? 'This Marquee server is older than its source code. Restart it from the updated project to load the latest version.' : 'This Marquee is older than its source code. Close it, then run scripts/run.sh desktop'}</div>
+    {/if}
     {#key app.route + (app.route === 'game' ? app.gameId : '')}
       <!-- Keep navigation opaque and replace the page immediately. A delayed
            whole-page fade exposes the backdrop and composites two large pages
@@ -225,22 +233,14 @@
   </div>
 {/if}
 
-{#if stale}
-  <button class="stale glass-panel" onclick={() => location.reload()}>
-    Marquee was rebuilt. Reload to match it
-  </button>
-{:else if outdated}
-  <div class="stale glass-panel" role="status">
-    This Marquee is older than its source code. Close it, then run scripts/run.sh desktop
-  </div>
-{/if}
+
 
 {#if app.toast}
   <div class="toast glass-panel" role="status" transition:fly={{ y: 20, duration: dur }}>{app.toast}</div>
 {/if}
 
 {#if booting}
-  <div class="boot" out:fade={{ duration: 500 }}>
+  <div class="boot" out:fade={{ duration: app.motionReduced ? 0 : 500 }}>
     <div class="boot-mark">
       {#each 'MARQUEE'.split('') as c, i (i)}<span style="--i:{i}">{c}</span>{/each}
     </div>
@@ -299,6 +299,7 @@
   .side:not(.expanded) .brand { justify-content: center; padding-inline: 0; }
   .side:not(.expanded) .nav { justify-content: center; padding-inline: 0; gap: 0; }
   .side:not(.expanded) :is(.nav span, .word) { display: none; }
+  .side .nav .mobile-label { display: none; }
   .brand {
     display: flex;
     align-items: center;
@@ -578,17 +579,22 @@
   }
 
   .stale {
-    position: fixed;
-    top: 16px;
-    left: 50%;
-    transform: translateX(-50%);
-    z-index: 70;
-    padding: 10px 18px;
-    border-radius: 14px;
-    font-weight: 700;
-    background: var(--accent);
-    color: #fff;
+    display: block;
+    box-sizing: border-box;
+    width: calc(100% - var(--gutter) * 2);
+    margin: 16px var(--gutter);
+    padding: 12px 16px;
+    border-radius: 8px;
+    border: 1px solid var(--accent);
+    font: inherit;
+    font-size: var(--font-small);
+    line-height: 1.5;
+    text-align: left;
+    overflow-wrap: anywhere;
+    background: var(--surface-strong);
+    color: var(--text);
   }
+  button.stale { cursor: pointer; }
 
   .toast {
     position: fixed;
@@ -648,9 +654,9 @@
       right: 0;
       bottom: var(--player-height, 0px);
       width: auto;
-      height: 60px;
+      height: var(--bottom-navigation-height);
       margin: 0;
-      padding: 6px;
+      padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
       flex-direction: row;
       justify-content: space-around;
       transition: none;
@@ -661,12 +667,18 @@
     .nav.on::before {
       display: none;
     }
+    .side .nav span.mobile-label {
+      display: block;
+      opacity: 1;
+      font-size: .75rem;
+      line-height: 1.25;
+    }
     main {
       margin-left: 0;
-      padding-bottom: 76px;
+      padding-bottom: calc(var(--bottom-navigation-height) + 16px);
     }
     .side { overflow-x: auto; }
-    .nav { padding: 0 10px; }
+    .side .nav, .side:not(.expanded) .nav { flex: 1 0 0; min-width: 0; height: 58px; flex-direction: column; justify-content: center; gap: 4px; padding: 2px; border-radius: 8px; }
     .tab {
       font-size: 14px;
       padding: 8px 12px;

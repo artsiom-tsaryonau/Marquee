@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1040" viewBox="0 0 1440 1040" role="img" aria-labelledby="title desc"><title id="title">Marquee UX layout review — 2 December 2026</title><desc id="desc">Vector schematic of the revised desktop and narrow game Media layouts. Play and tabs precede the selected content, and mobile navigation includes labels. This is not a screenshot.</desc><style>text{font-family:Inter,Arial,sans-serif;} .muted{fill:#b5c3d9} .small{font-size:14px} .body{font-size:17px} .heading{font-size:28px;font-weight:700}</style><rect width="1440" height="1040" fill="#0c1120"/>
+<text x="36" y="48" font-size="30" fill="#edf3ff" font-weight="700">Marquee · UX layout review</text>
+<text x="36" y="79" font-size="15" fill="#91bfff" font-weight="400">DESIGN SCHEMATIC · 2 DEC 2026 · Shared frontend for web and native Wayland</text>
+<text x="36" y="106" font-size="16" fill="#b5c3d9" font-weight="400">Not a screenshot. Placement illustrates source changes; rendered acceptance is pending.</text>
+<rect x="36" y="140" width="944" height="636" rx="12" fill="#111a2c" stroke="#384760"/>
+<rect x="36" y="140" width="160" height="636" rx="12" fill="#1a2438" stroke="#384760"/>
+<text x="60" y="181" font-size="18" fill="#edf3ff" font-weight="700">MARQUEE</text>
+<text x="64" y="227" font-size="16" fill="#edf3ff" font-weight="400">Home</text>
+<text x="64" y="281" font-size="16" fill="#edf3ff" font-weight="400">Games</text>
+<rect x="48" y="306" width="136" height="44" rx="12" fill="#314b70" stroke="#384760"/>
+<text x="64" y="335" font-size="16" fill="#edf3ff" font-weight="400">Media</text>
+<text x="64" y="389" font-size="16" fill="#edf3ff" font-weight="400">Tools</text>
+<text x="64" y="443" font-size="16" fill="#edf3ff" font-weight="400">Streaming</text>
+<text x="64" y="497" font-size="16" fill="#edf3ff" font-weight="400">Settings</text>
+<text x="220" y="178" font-size="14" fill="#b5c3d9" font-weight="400">Game details</text>
+<text x="836" y="178" font-size="14" fill="#b5c3d9" font-weight="400">Big Screen</text>
+<text x="220" y="225" font-size="15" fill="#b5c3d9" font-weight="400">Back</text>
+<text x="220" y="268" font-size="30" fill="#edf3ff" font-weight="700">Your selected game</text>
+<text x="220" y="297" font-size="15" fill="#b5c3d9" font-weight="400">Platform · Existing installation</text>
+<rect x="220" y="318" width="90" height="42" rx="12" fill="#8dbdff" stroke="#384760"/>
+<text x="234" y="345" font-size="15" fill="#10213d" font-weight="600">Play</text>
+<rect x="320" y="318" width="210" height="42" rx="12" fill="#243249" stroke="#384760"/>
+<text x="334" y="345" font-size="15" fill="#edf3ff" font-weight="600">Choose emulator</text>
+<rect x="540" y="318" width="104" height="42" rx="12" fill="#243249" stroke="#384760"/>
+<text x="554" y="345" font-size="15" fill="#edf3ff" font-weight="600">Favourite</text>
+<text x="220" y="386" font-size="16" fill="#b5c3d9" font-weight="400">Overview</text>
+<text x="344" y="386" font-size="16" fill="#91bfff" font-weight="400">Media</text>
+<text x="435" y="386" font-size="16" fill="#b5c3d9" font-weight="400">Metadata</text>
+<path d="M340 400H402" stroke="#91bfff" stroke-width="3"/>
+<rect x="220" y="420" width="118" height="42" rx="12" fill="#243249" stroke="#384760"/>
+<text x="234" y="447" font-size="15" fill="#edf3ff" font-weight="600">Soundtrack</text>
+<rect x="348" y="420" width="90" height="42" rx="12" fill="#243249" stroke="#384760"/>
+<text x="362" y="447" font-size="15" fill="#edf3ff" font-weight="600">Images</text>
+<rect x="448" y="420" width="90" height="42" rx="12" fill="#243249" stroke="#384760"/>
+<text x="462" y="447" font-size="15" fill="#edf3ff" font-weight="600">Videos</text>
+<text x="220" y="498" font-size="25" fill="#edf3ff" font-weight="700">Images</text>
+<text x="220" y="526" font-size="15" fill="#b5c3d9" font-weight="400">Artwork and screenshots from your collection.</text>
+<rect x="220" y="546" width="132" height="42" rx="12" fill="#243249" stroke="#384760"/>
+<text x="234" y="573" font-size="15" fill="#edf3ff" font-weight="600">Find images</text>
+<rect x="362" y="546" width="154" height="42" rx="12" fill="#243249" stroke="#384760"/>
+<text x="376" y="573" font-size="15" fill="#edf3ff" font-weight="600">New collection</text>
+<rect x="220" y="607" width="244" height="142" rx="12" fill="#202e45" stroke="#384760"/>
+<text x="240" y="672" font-size="16" fill="#edf3ff" font-weight="400">Verified game artwork</text>
+<text x="240" y="701" font-size="14" fill="#b5c3d9" font-weight="400">Preserve source attribution</text>
+<rect x="480" y="607" width="176" height="142" rx="12" fill="#202e45" stroke="#384760"/>
+<text x="496" y="672" font-size="15" fill="#edf3ff" font-weight="400">Real screenshot</text>
+<text x="496" y="701" font-size="14" fill="#b5c3d9" font-weight="400">No invented assets</text>
+<rect x="688" y="420" width="268" height="329" rx="12" fill="#1b263b" stroke="#384760"/>
+<text x="708" y="458" font-size="19" fill="#edf3ff" font-weight="700">Installation details</text>
+<text x="708" y="502" font-size="15" fill="#b5c3d9" font-weight="400">Run method</text>
+<text x="708" y="545" font-size="15" fill="#b5c3d9" font-weight="400">Platform</text>
+<text x="708" y="588" font-size="15" fill="#b5c3d9" font-weight="400">Launches with</text>
+<text x="708" y="631" font-size="15" fill="#b5c3d9" font-weight="400">Setup and firmware</text>
+<text x="708" y="674" font-size="15" fill="#b5c3d9" font-weight="400">Identification</text>
+<rect x="1012" y="140" width="392" height="636" rx="24" fill="#111a2c" stroke="#384760"/>
+<text x="1036" y="179" font-size="14" fill="#91bfff" font-weight="400">NARROW WINDOW</text>
+<text x="1036" y="215" font-size="24" fill="#edf3ff" font-weight="700">Your selected game</text>
+<text x="1036" y="244" font-size="14" fill="#b5c3d9" font-weight="400">Platform · Installation</text>
+<rect x="1036" y="264" width="92" height="42" rx="12" fill="#8dbdff" stroke="#384760"/>
+<text x="1050" y="291" font-size="15" fill="#10213d" font-weight="600">Play</text>
+<rect x="1138" y="264" width="242" height="42" rx="12" fill="#243249" stroke="#384760"/>
+<text x="1152" y="291" font-size="15" fill="#edf3ff" font-weight="600">Choose emulator</text>
+<text x="1036" y="334" font-size="15" fill="#b5c3d9" font-weight="400">Overview</text>
+<text x="1156" y="334" font-size="15" fill="#91bfff" font-weight="400">Media</text>
+<text x="1250" y="334" font-size="15" fill="#b5c3d9" font-weight="400">Metadata</text>
+<path d="M1152 347H1210" stroke="#91bfff" stroke-width="3"/>
+<rect x="1036" y="365" width="120" height="42" rx="12" fill="#243249" stroke="#384760"/>
+<text x="1050" y="392" font-size="15" fill="#edf3ff" font-weight="600">Soundtrack</text>
+<rect x="1164" y="365" width="96" height="42" rx="12" fill="#243249" stroke="#384760"/>
+<text x="1178" y="392" font-size="15" fill="#edf3ff" font-weight="600">Images</text>
+<rect x="1268" y="365" width="112" height="42" rx="12" fill="#243249" stroke="#384760"/>
+<text x="1282" y="392" font-size="15" fill="#edf3ff" font-weight="600">Videos</text>
+<text x="1036" y="447" font-size="26" fill="#edf3ff" font-weight="700">Images</text>
+<rect x="1036" y="465" width="142" height="42" rx="12" fill="#243249" stroke="#384760"/>
+<text x="1050" y="492" font-size="15" fill="#edf3ff" font-weight="600">Find images</text>
+<rect x="1188" y="465" width="192" height="42" rx="12" fill="#243249" stroke="#384760"/>
+<text x="1202" y="492" font-size="15" fill="#edf3ff" font-weight="600">New collection</text>
+<rect x="1036" y="525" width="344" height="126" rx="12" fill="#202e45" stroke="#384760"/>
+<text x="1054" y="583" font-size="18" fill="#edf3ff" font-weight="400">Selected media content</text>
+<text x="1054" y="615" font-size="14" fill="#b5c3d9" font-weight="400">Overview stays in its own tab</text>
+<text x="1036" y="682" font-size="14" fill="#b5c3d9" font-weight="400">Scroll space reserved above fixed controls</text>
+<rect x="1024" y="704" width="368" height="60" rx="8" fill="#25344c" stroke="#384760"/>
+<rect x="1045" y="714" width="20" height="16" rx="4" fill="#91bfff" stroke="#384760"/>
+<text x="1032" y="751" font-size="12" fill="#edf3ff" font-weight="600">Home</text>
+<rect x="1105" y="714" width="20" height="16" rx="4" fill="#91bfff" stroke="#384760"/>
+<text x="1092" y="751" font-size="12" fill="#edf3ff" font-weight="600">Games</text>
+<rect x="1165" y="714" width="20" height="16" rx="4" fill="#91bfff" stroke="#384760"/>
+<text x="1152" y="751" font-size="12" fill="#edf3ff" font-weight="600">Media</text>
+<rect x="1225" y="714" width="20" height="16" rx="4" fill="#91bfff" stroke="#384760"/>
+<text x="1212" y="751" font-size="12" fill="#edf3ff" font-weight="600">Tools</text>
+<rect x="1285" y="714" width="20" height="16" rx="4" fill="#91bfff" stroke="#384760"/>
+<text x="1272" y="751" font-size="12" fill="#edf3ff" font-weight="600">Stream</text>
+<rect x="1345" y="714" width="20" height="16" rx="4" fill="#91bfff" stroke="#384760"/>
+<text x="1332" y="751" font-size="12" fill="#edf3ff" font-weight="600">Settings</text>
+<text x="36" y="830" font-size="23" fill="#edf3ff" font-weight="700">Changes represented</text>
+<text x="36" y="866" font-size="18" fill="#c7d4e8" font-weight="400">Play and setup actions come before artwork and long descriptions.</text>
+<text x="36" y="897" font-size="18" fill="#c7d4e8" font-weight="400">Game tabs appear early; Media and Metadata omit the overview block.</text>
+<text x="36" y="928" font-size="18" fill="#c7d4e8" font-weight="400">Mobile destinations have visible labels, alongside their existing accessible names.</text>
+<text x="36" y="959" font-size="18" fill="#c7d4e8" font-weight="400">Scroll padding reserves room for the header, navigation and active music player.</text>
+<text x="36" y="1010" font-size="15" fill="#91bfff" font-weight="400">Evidence and verification limits: docs/UX_AUDIT_2026-12-02.md</text>
+</svg>

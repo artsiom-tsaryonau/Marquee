@@ -20,6 +20,7 @@
   --ok: #34d399;
   --warn: #fbbf24;
   --bad: #f87171;
+  --danger: var(--bad);
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --radius: 12px;
   --backdrop-blur: 56px;
@@ -49,6 +50,7 @@
   --font-section-title: 1.125rem;
   --page-spacing: clamp(24px, 2vw, 32px);
   --media-width: 1240px;
+  --bottom-navigation-height: 0px;
 
   color-scheme: dark;
   font-family: 'Manrope Variable', Manrope, Inter, system-ui, sans-serif;
@@ -176,6 +178,12 @@
 /* Background on html only: a body background would paint over the z-index:-1 backdrop. */
 html {
   background: var(--bg);
+  scroll-padding-top: calc(var(--app-header-height, 52px) + 16px);
+  scroll-padding-bottom: calc(var(--player-height, 0px) + var(--bottom-navigation-height) + 16px);
+}
+:root[data-mode='big'] { --bottom-navigation-height: 64px; }
+@media (max-width: 640px) {
+  :root[data-mode='desktop'] { --bottom-navigation-height: calc(72px + env(safe-area-inset-bottom, 0px)); }
 }
 html,
 body {

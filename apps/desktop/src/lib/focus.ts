@@ -49,7 +49,9 @@ export function move(dir: Dir) {
   const best = (group && find(group)) || find(null);
   if (best) {
     best.focus({ preventScroll: true });
-    best.scrollIntoView({ block: 'nearest', inline: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    const reduced = document.documentElement?.dataset.motion === 'reduce' ||
+      (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    best.scrollIntoView({ block: 'nearest', inline: 'center', behavior: reduced ? 'auto' : 'smooth' });
   }
 }
 
@@ -57,7 +59,7 @@ const keyDir: Record<string, Dir> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLef
 
 export function startFocusEngine(opts: { back: () => void; onInput: (label: string) => void }) {
   const onKey = (e: KeyboardEvent) => {
-    if (e.defaultPrevented || e.isComposing) return;
+    if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
     const t = e.target as HTMLElement;
     const typing = t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'checkbox';
     const multiline = t.tagName === 'TEXTAREA' || t.isContentEditable;

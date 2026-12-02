@@ -1,6 +1,6 @@
 # YouTube OST experiment and companion integration
 
-Updated 2026-10-25. In-app cookie-free soundtrack discovery is implemented alongside the operator-run acquisition experiment and [local soundtrack player](SOUNDTRACKS.md). Durable audio acquisition and a browser companion music handoff remain future work.
+Updated 2026-12-02. In-app cookie-free soundtrack discovery, explicit selected-video audio downloads and the [local soundtrack player](SOUNDTRACKS.md) are implemented. Durable bulk acquisition and a browser companion music handoff remain future work.
 
 ## Source and tooling
 
@@ -179,3 +179,77 @@ PS1 Metal Gear Solid discs (196). Regional duplicates were inspected explicitly.
 Edition IDs, user titles, playtime and runner overrides were checked unchanged;
 existing covers were retained. Private provider responses and inspection receipts
 remain ignored local artifacts, rather than copied into repository documentation.
+
+## Reviewed library additions — 2 December 2026
+
+The owner approved a bounded pass of 19 missing fact fields, three soundtrack
+entries, six YouTube video links and three selected audio downloads. Changes used
+Marquee's authenticated API after a private SQLite backup. Existing metadata was
+not overwritten; identities, regional labels, titles, covers, runner choices,
+favourites, play counts/time and history were retained for all 119 editions.
+
+| Game / system | Missing facts added | Reviewed TheGamesDB record |
+| --- | --- | --- |
+| Demon's Souls / PS5 | Year, genre, developer, publisher, description | 73521; the 2020 Bluepoint remake, not the PS3 original |
+| Gran Turismo / PS1 PAL | Genre, developer, publisher, description | 37021; its inconsistent regional year was omitted |
+| Gran Turismo 4 / PS2 PAL | Year, genre, developer, publisher, description | 113325; original game, excluding Prologue, Platinum and Spec II |
+| Gran Turismo Sport / PS4 | Year, genre, developer, publisher, description | 110765; standard title, excluding Spec II and special packaging |
+
+Player-count fields were left unchanged because provider interpretations vary.
+Source records describe release information; they do not establish current
+online-service availability or game compatibility.
+
+New soundtrack entries:
+
+- **Demon's Souls (2020 Original Soundtrack)** — SIE Sound Team;
+  [reviewed release page](https://music.apple.com/us/album/demons-souls-original-soundtrack/1539556482).
+  Associated only with PS5. Source link only, with no downloaded tracks.
+- **TMNT: Shredder's Revenge — selected soundtrack tracks** — Tee Lopes;
+  [official soundtrack release](https://store.steampowered.com/app/2448070/).
+  Added **King of the Spill** and **Clash of the Outcasts** from Kid Katana
+  Records' official soundtrack uploads. Two selections, not a complete album.
+- **Smell of the Game — official music video (short version)** — Daisuke
+  Ishiwatari; one audio track from Arc System Works' short music video. This is
+  explicitly not the full-length album recording or full Strive soundtrack.
+
+Six source links now appear in game Media → Videos, under **Official videos**:
+
+| Game | Source | Verified uploader |
+| --- | --- | --- |
+| Demon's Souls / PS5 | [Launch trailer](https://www.youtube.com/watch?v=qjZIw0VUezU) | PlayStation |
+| PRAGMATA / PS5 | [Launch trailer](https://www.youtube.com/watch?v=ePFf7FCVTyQ) | Official Capcom Europe |
+| Guilty Gear -Strive- / PS5 | [Smell of the Game, short MV](https://www.youtube.com/watch?v=2nmR_MUeATU) | arcsystemworks |
+| Guilty Gear -Strive- / PS5 | [Ultimate Edition digital soundtrack preview](https://www.youtube.com/watch?v=duTiTFJ8N18) | arcsystemworks |
+| TMNT: Shredder's Revenge / PS5 | [King of the Spill](https://www.youtube.com/watch?v=Yn0FuXCE6X4) | Kid Katana Records |
+| TMNT: Shredder's Revenge / PS5 | [Clash of the Outcasts](https://www.youtube.com/watch?v=FhS_OxLvSIM) | Kid Katana Records |
+
+The existing managed yt-dlp helper matched the pinned SHA-256 above. Inspection
+and the three one-video audio jobs used no cookies, browser-profile access or
+remote components. Marquee converted the selected audio to MP3, imported it and
+recovered embedded artwork. Its foreground downloader cleans temporary staging;
+it does not retain the original compressed source containers as the older Sonic
+operator pilot did.
+
+All three MP3s passed complete FFmpeg and GStreamer decoding to a silent sink.
+Their total size is 10,229,607 bytes, with approximately 6 minutes 57 seconds of
+probed audio. The library now has 21 albums and 27 available local tracks.
+All 24 pre-existing Sonic track rows and their content-addressed SHA-256 hashes
+remain unchanged. Existing album/collection records were also identical.
+Browser verification confirmed the new soundtrack availability and the attached
+external trailer control. No game or audio was played audibly during verification.
+
+### Wayland behavior
+
+Wayland does not prevent attached video links or local media. Marquee's native
+client opens linked YouTube videos externally; it does not embed YouTube in its
+local video player. Local video/audio decoding uses the host's WebKitGTK /
+GStreamer stack ([WebKit documentation](https://docs.webkit.org/Ports/WebKitGTK%20and%20WPE%20WebKit/Multimedia.html)).
+The reviewed host has OpenH264, AAC, MP3, Opus and VP9 decoders installed; the new
+MP3s decode successfully through GStreamer. This is not a live native WebKit
+playback, audible-output or fullscreen acceptance claim. The previous Wayland
+visual/controller acceptance gates remain open.
+
+Private records are retained under ignored `data/metadata-enrichment-20261202/`.
+The pre-change database backup is under the runtime
+`metadata-enrichment-backups/2026-12-02/before.db`. These private receipts and raw
+extractor metadata are not public assets and must not be committed.

@@ -5,7 +5,7 @@
   import ProtonChoice from '../components/ProtonChoice.svelte';
   import { tick, untrack, onDestroy } from 'svelte';
   import { gameDetailContext } from '../browseContext';
-  import { gameDetailTabs, nextGameDetailTab, type GameDetailTab } from '../gameDetails';
+  import { gameDetailTabs, nextGameDetailTab, isTabNavigationKey, type GameDetailTab } from '../gameDetails';
   import { libraryView } from '../libraryView.svelte';
   import { app } from '../state.svelte';
   import { platformLabel, gameSourceLabel, detailsSourceLabel } from '../labels';
@@ -58,8 +58,24 @@
   let editing = $state(false);
   let titleDraft = $state('');
   let titleInput = $state<HTMLInputElement>();
+  let editButton = $state<HTMLButtonElement>();
+  let titleSaving = $state(false);
+  async function closeTitleEditor() {
+    if (titleSaving) return;
+    editing = false;
+    await tick();
+    editButton?.focus();
+  }
   async function beginEdit() { if (!g || !offline) return; titleDraft = g.title; editing = true; await tick(); titleInput?.focus(); titleInput?.select(); }
-  async function saveTitle(event: SubmitEvent) { event.preventDefault(); if (!g || !titleDraft.trim()) return; await app.rename(g, titleDraft.trim()); editing = false; }
+  async function saveTitle(event: SubmitEvent) {
+    event.preventDefault();
+    if (!g || !titleDraft.trim() || titleSaving) return;
+    titleSaving = true;
+    const saved = await app.rename(g, titleDraft.trim());
+    titleSaving = false;
+    if (saved) await closeTitleEditor();
+    else { await tick(); titleInput?.focus(); }
+  }
   function browseCatalogue() { libraryView('all').missingMetadata=''; libraryView('all').discovery = true; app.go('library'); }
 
 
@@ -110,11 +126,11 @@
 <article class="page" class:music-view={tab === 'media'} style="--accent-h:{g.art.hue2}">
   <div class="head" in:fly={{ y: 20, duration: dur }}>
     <button class="back" data-nav onclick={() => app.back()}><Icon name="back" size={18} /> Back</button>
-    {#if offline && !editing}<button class="edit-game btn glass small" data-nav onclick={beginEdit}><Icon name="edit" size={16} />Edit</button>{/if}
+    {#if offline && !editing}<button class="edit-game btn glass small" data-nav bind:this={editButton} onclick={beginEdit}><Icon name="edit" size={16} />Edit</button>{/if}
     {#if editing && offline}
       <form class="title-editor" onsubmit={saveTitle}>
-        <label class="rename-label">Game title<input bind:this={titleInput} class="rename" data-nav bind:value={titleDraft} maxlength="300" required onkeydown={(event) => { if (event.key === 'Escape') { editing = false; event.stopPropagation(); } }} /></label>
-        <div class="rename-actions"><button class="btn glass small" data-nav disabled={!titleDraft.trim()}>Save title</button><button type="button" class="btn glass small" data-nav onclick={() => editing = false}>Cancel</button></div>
+        <label class="rename-label">Game title<input bind:this={titleInput} class="rename" data-nav bind:value={titleDraft} maxlength="300" required disabled={titleSaving} onkeydown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); void closeTitleEditor(); } }} /></label>
+        <div class="rename-actions"><button class="btn glass small" data-nav disabled={titleSaving || !titleDraft.trim()}>{titleSaving ? 'Saving title…' : 'Save title'}</button><button type="button" class="btn glass small" data-nav disabled={titleSaving} onclick={closeTitleEditor}>Cancel</button></div>
       </form>
     {:else}<h1 title={g.title}>{cleanTitle(g.title)}</h1>{/if}
     <p class="tagline platform-label"><PlatformIcon platform={g.platform} size={24} />{platformLabel[g.platform]}{g.region ? ` · ${g.region}` : ''}{g.revision ? ` · Revision ${g.revision}` : ''}</p>
@@ -139,16 +155,6 @@
     {#if offline && (g.mediaIssue || g.setupState === 'runner_missing')}<p class="tagline" role="status">{g.mediaIssue || `${emulator} is not installed or available for this platform. Open Tools to set it up.`}</p>{/if}
   </div>
 
-  <div class="feature-layout">
-    {#key g.id}<GameMedia game={g} />{/key}
-    <aside class="feature-summary">
-      {#if g.coverUrl && (g.heroUrl || g.screenshots?.length)}<img class="summary-cover" src={g.coverUrl} alt="{cleanTitle(g.title)} cover" />{/if}
-      {#if g.description}<p class="short-description">{g.description.length > 450 ? `${g.description.slice(0,447)}…` : g.description}</p>{:else}<p class="short-description">{cleanTitle(g.title)}{g.year ? ` · ${g.year}` : ''}<br />{platformLabel[g.platform]}</p>{/if}
-      <dl><dt>Platform</dt><dd><span class="platform-label"><PlatformIcon platform={g.platform} size={22} />{platformLabel[g.platform]}</span></dd>{#if g.year}<dt>Released</dt><dd>{g.year}</dd>{/if}{#if g.developer}<dt>Developer</dt><dd>{g.developer}</dd>{/if}{#if g.publisher}<dt>Publisher</dt><dd>{g.publisher}</dd>{/if}{#if g.players}<dt>Players</dt><dd>{g.players}</dd>{/if}</dl>
-      {#if g.genre}<div class="genre-tags" aria-label="Genres">{#each genreTags(g.genre) as genre}<span>{genre}</span>{/each}</div>{/if}
-      {#if g.descriptionSource}<p class="media-credit">Details: {detailsSourceLabel(g.descriptionSource)}</p>{/if}
-    </aside>
-  </div>
   <div class="launch-toolbar">
     <div class="actions game-actions">
       {#if g.wanted}
@@ -189,39 +195,28 @@
   </div>
 
   <div class="game-tabs" role="tablist" tabindex="-1" aria-label="Game details" onkeydown={(event) => {
-    if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+    if (isTabNavigationKey(event)) {
       event.preventDefault(); tab = nextGameDetailTab(tab, event.key);
       (event.currentTarget.querySelector(`[data-tab="${tab}"]`) as HTMLButtonElement)?.focus();
     }
   }}>
     {#each gameDetailTabs as item}<button id={`${item}-tab`} data-tab={item} role="tab" aria-selected={tab === item} aria-controls={`${item}-panel`} tabindex={tab === item ? 0 : -1} data-nav onclick={() => tab = item}>{item === 'overview' ? 'Overview' : item === 'media' ? 'Media' : 'Metadata'}</button>{/each}
   </div>
-  <div class="body">
-    <div class="main" id={`${tab}-panel`} role="tabpanel" aria-labelledby={`${tab}-tab`} tabindex="0">
-      {#if tab === 'media'}
-        {#key canonicalId(g)}<GameMediaHub gameKey={canonicalId(g)} gameTitle={cleanTitle(g.title)} editionId={offline ? g.id : ''} />{/key}
-      {:else if tab === 'metadata'}
-        {#if g.source==='rom'}{#key g.id}<MetadataSearch editionId={g.id} title={cleanTitle(g.title)} initialProvider={savedDetails.metadataProvider}/>{/key}{/if}
-        <section class="metadata-intro"><h3>Metadata and artwork</h3><p class="about">Release information and source links for this installation. Matching updates metadata; it does not change your game files, saves or launch method.</p>
-          {#if offline}<button class="btn glass small" data-nav disabled={app.fetchingArt} onclick={() => app.refreshArtwork(g.id)}><Icon name="refresh" size={16} />{app.fetchingArt ? 'Refreshing…' : 'Refresh artwork and details'}</button>{/if}
-        </section>
-        {#if g.metadata || offline && app.catalogue.records.length}<CatalogueDetails game={g} />{:else}<p class="about">No catalogue metadata is linked to this entry.</p><button class="btn glass small" data-nav onclick={browseCatalogue}>Browse catalogue</button>{/if}
-        {#if g.descriptionSource}<p class="media-credit">Description source: {detailsSourceLabel(g.descriptionSource)}</p>{/if}
-        <details class="library-identifiers"><summary data-nav>Library identifiers</summary><dl><dt>Installation ID</dt><dd class="identifier">{g.id}</dd>{#if canonicalId(g) !== g.id}<dt>Game identity</dt><dd class="identifier">{canonicalId(g)}</dd>{/if}</dl></details>
-      {:else}
-        <section class="overview-about"><h3>About this game</h3>
-          {#if g.description}<p class="about">{g.description}</p>{:else}<p class="about muted">A release description has not been added yet.</p>{/if}
-          {#if g.descriptionSource}<p class="media-credit">Description source: {detailsSourceLabel(g.descriptionSource)}</p>{/if}
-        </section>
-        {#if g.lutris}<h3>Managed by Lutris</h3><p class="about">Lutris manages installation and compatibility settings. Refresh its connection in Tools after installing or playing.</p>{/if}
-        {#if keys}<GameControls summary={keys}/>{/if}
-        {#if port}<h3>Requirements</h3><ul class="reqs glass-panel"><li>{port.name}{port.version ? ` · ${port.version}` : ''} · {port.status === 'not-installed' ? 'Not installed' : 'Installed'}</li><li>{port.requirement}</li></ul>{/if}
-        {#if g.source === 'port' && port}<PlayHistory portId={port.id} />{:else if g.source !== 'catalogue'}<PlayHistory editionId={g.id} />{/if}
-        {#if g.platform === 'xbox360' && offline}<XeniaSaves editionId={g.id} />{/if}
-      {/if}
-    </div>
-    <aside class="facts glass-panel" aria-label="Installation and identification">
-      <h3>Installation details</h3>
+  <div id={`${tab}-panel`} role="tabpanel" aria-labelledby={`${tab}-tab`} tabindex="0">
+  {#if tab === 'overview'}
+  <div class="feature-layout">
+    {#key g.id}<GameMedia game={g} />{/key}
+    <aside class="feature-summary">
+      {#if g.coverUrl && (g.heroUrl || g.screenshots?.length)}<img class="summary-cover" src={g.coverUrl} alt="{cleanTitle(g.title)} cover" />{/if}
+      {#if g.description}<p class="short-description">{g.description.length > 450 ? `${g.description.slice(0,447)}…` : g.description}</p>{:else}<p class="short-description">{cleanTitle(g.title)}{g.year ? ` · ${g.year}` : ''}<br />{platformLabel[g.platform]}</p>{/if}
+      <dl><dt>Platform</dt><dd><span class="platform-label"><PlatformIcon platform={g.platform} size={22} />{platformLabel[g.platform]}</span></dd>{#if g.year}<dt>Released</dt><dd>{g.year}</dd>{/if}{#if g.developer}<dt>Developer</dt><dd>{g.developer}</dd>{/if}{#if g.publisher}<dt>Publisher</dt><dd>{g.publisher}</dd>{/if}{#if g.players}<dt>Players</dt><dd>{g.players}</dd>{/if}</dl>
+      {#if g.genre}<div class="genre-tags" aria-label="Genres">{#each genreTags(g.genre) as genre}<span>{genre}</span>{/each}</div>{/if}
+      {#if g.descriptionSource}<p class="media-credit">Details: {detailsSourceLabel(g.descriptionSource)}</p>{/if}
+    </aside>
+  </div>
+  {/if}
+  {#snippet installationDetails()}
+      {#if tab !== 'media'}<h3>Installation details</h3>{/if}
       <dl>
         <dt>{g.source === 'rom' || g.source === 'port' ? 'Run method' : 'Library source'}</dt>
         <dd><span class="pill">{g.source === 'rom' && ['renpy','windows'].includes(g.platform) ? gameSourceLabel(g) : g.source === 'rom' || g.source === 'port' ? methodLabel[launchMethod(g)] : gameSourceLabel(g)}</span></dd>
@@ -282,14 +277,50 @@
         <button class="btn glass" data-nav onclick={() => app.openPortFolder(port)}><Icon name="folder" /> Folder</button>
       {/if}
       </div>{/if}
-      {#if offline && g.source === 'rom' && g.platform !== 'renpy'}{#key g.id}<SetupNeeds editionId={g.id} />{/key}{/if}
+      {#if tab !== 'media' && offline && g.source === 'rom' && g.platform !== 'renpy'}{#key g.id}<SetupNeeds editionId={g.id} />{/key}{/if}
       {#if offline && g.source === 'rom' && g.platform !== 'renpy'}{#key g.id}<div class="side-actions"><GamePackages editionId={g.id} /></div>{/key}{/if}
       <section class="identity"><h4>Identification</h4><dl>
         {#if g.serial}<dt>Serial</dt><dd>{g.serial}</dd>{/if}
         <dt>Metadata</dt><dd>{g.source === 'catalogue' ? 'Catalogue entry' : g.metadata ? g.metadataMatch === 'sha1' ? 'Exact SHA-1 link' : 'Manually linked' : 'No catalogue link'}</dd>
 
       </dl></section>
-    </aside>
+  {/snippet}
+  <div class="body">
+    <div class="main">
+      {#if tab === 'media'}
+        {#key canonicalId(g)}<GameMediaHub gameKey={canonicalId(g)} gameTitle={cleanTitle(g.title)} editionId={offline ? g.id : ''} />{/key}
+      {:else if tab === 'metadata'}
+        {#if g.source==='rom'}{#key g.id}<MetadataSearch editionId={g.id} title={cleanTitle(g.title)} initialProvider={savedDetails.metadataProvider}/>{/key}{/if}
+        <section class="metadata-intro"><h3>Metadata and artwork</h3><p class="about">Release information and source links for this installation. Matching updates metadata; it does not change your game files, saves or launch method.</p>
+          {#if offline}<button class="btn glass small" data-nav disabled={app.fetchingArt} onclick={() => app.refreshArtwork(g.id)}><Icon name="refresh" size={16} />{app.fetchingArt ? 'Refreshing…' : 'Refresh artwork and details'}</button>{/if}
+        </section>
+        {#if g.metadata || offline && app.catalogue.records.length}<CatalogueDetails game={g} />{:else}<p class="about">No catalogue metadata is linked to this entry.</p><button class="btn glass small" data-nav onclick={browseCatalogue}>Browse catalogue</button>{/if}
+        {#if g.descriptionSource}<p class="media-credit">Description source: {detailsSourceLabel(g.descriptionSource)}</p>{/if}
+        <details class="library-identifiers"><summary data-nav>Library identifiers</summary><dl><dt>Installation ID</dt><dd class="identifier">{g.id}</dd>{#if canonicalId(g) !== g.id}<dt>Game identity</dt><dd class="identifier">{canonicalId(g)}</dd>{/if}</dl></details>
+      {:else}
+        <section class="overview-about"><h3>About this game</h3>
+          {#if g.description}<p class="about">{g.description}</p>{:else}<p class="about muted">A release description has not been added yet.</p>{/if}
+          {#if g.descriptionSource}<p class="media-credit">Description source: {detailsSourceLabel(g.descriptionSource)}</p>{/if}
+        </section>
+        {#if g.lutris}<h3>Managed by Lutris</h3><p class="about">Lutris manages installation and compatibility settings. Refresh its connection in Tools after installing or playing.</p>{/if}
+        {#if keys}<GameControls summary={keys}/>{/if}
+        {#if port}<h3>Requirements</h3><ul class="reqs glass-panel"><li>{port.name}{port.version ? ` · ${port.version}` : ''} · {port.status === 'not-installed' ? 'Not installed' : 'Installed'}</li><li>{port.requirement}</li></ul>{/if}
+        {#if g.source === 'port' && port}<PlayHistory portId={port.id} />{:else if g.source !== 'catalogue'}<PlayHistory editionId={g.id} />{/if}
+        {#if g.platform === 'xbox360' && offline}<XeniaSaves editionId={g.id} />{/if}
+      {/if}
+    </div>
+    {#if tab === 'media'}
+      <div class="media-installation">
+        {#if offline && g.source === 'rom' && g.platform !== 'renpy'}{#key g.id}<SetupNeeds editionId={g.id} />{/key}{/if}
+        <details class="facts glass-panel">
+          <summary data-nav>Installation details and settings</summary>
+          <div class="installation-content">{@render installationDetails()}</div>
+        </details>
+      </div>
+    {:else}
+      <aside class="facts glass-panel" aria-label="Installation and identification">{@render installationDetails()}</aside>
+    {/if}
+  </div>
   </div>
   {#if tab === 'overview'}<Row title={g.genre ? 'More in this genre' : `More for ${platformLabel[g.platform]}`} games={similar} />{/if}
 
@@ -298,7 +329,11 @@
 
 <style>
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .page.music-view { padding-bottom: 0; } .music-view .body { padding-bottom: 0; }
+  .page.music-view { padding-bottom: 0; } .music-view .body { padding-bottom: 0; grid-template-columns: minmax(0, 1fr); }
+  .media-installation { display: grid; gap: 16px; min-width: 0; }
+  .media-installation .facts { padding: 0; border-radius: 12px; }
+  .media-installation summary { padding: 16px 20px; min-height: 48px; box-sizing: border-box; cursor: pointer; font-weight: 600; }
+  .installation-content { padding: 0 20px 20px; }
   .library-identifiers { margin-top: 24px; color: var(--text-dim); } .library-identifiers summary { cursor: pointer; padding: 10px 0; }
 
   .edit-game { position: absolute; top: 18px; right: var(--gutter); }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pollWhileActive } from '../activity';
   import { onMount } from 'svelte';
   import { app } from '../state.svelte';
   import { StreamingControls, probeSummary, runtimeSummary } from '../streaming.svelte';
@@ -34,10 +35,14 @@
     else if(overview.action){const target=document.getElementById(`${overview.action}-heading`);target?.scrollIntoView({block:'start',behavior:app.motionReduced?'auto':'smooth'});target?.focus({preventScroll:true});}
   }
   onMount(() => {
-    let timer:ReturnType<typeof setTimeout>;
-    async function poll(){await refreshAll();if(stopped)return;if(!folder&&controls.state){folder=controls.state.connection.data_dir;socket=controls.state.connection.socket;}timer=setTimeout(poll,3000);}
-    void poll();
-    return ()=>{stopped=true;clearTimeout(timer);controls.dispose();};
+    const stopPolling = pollWhileActive(async () => {
+      await refreshAll();
+      if (!stopped && !folder && controls.state) {
+        folder = controls.state.connection.data_dir;
+        socket = controls.state.connection.socket;
+      }
+    }, () => 3000);
+    return ()=>{stopped=true;stopPolling();controls.dispose();};
   });
   function submitPin(event: SubmitEvent) {
     event.preventDefault();

@@ -1,12 +1,13 @@
 # Game soundtracks and music player
 
-Updated 2026-10-25. Local soundtracks under Media and the compact player are implemented.
-Jellyfin, yt-dlp/torrent audio acquisition and automatic release matching remain
-planned. This stays independent of [streaming acceptance](STREAMING.md).
+Updated 2026-12-02. Local soundtracks under Media, the compact player and explicit
+yt-dlp selected-video audio downloads are implemented. Jellyfin, durable bulk
+audio queues, torrent audio acquisition and automatic release matching remain
+planned. See the [reviewed library additions](YOUTUBE_OST.md#reviewed-library-additions--2-december-2026). This stays independent of [streaming acceptance](STREAMING.md).
 
 ## Current implementation
 
-Use **Music** in the main navigation to browse/search all albums or create an
+Use **Media → Music** in the main navigation to browse/search all albums or create an
 album independently of a game. Open its card to add tracks or play. The player
 queue supports play-next, append, selecting queued tracks and reordering/removing
 upcoming tracks; it remains local to the current app session. See the
