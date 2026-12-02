@@ -98,6 +98,18 @@ for a while, not completed, and play checks do not judge sound by themselves.
   build stays a PRAGMATA-only build, and Demon's Souls keeps its fork (not
   tried, so its save was not put at risk). `MARQUEE_PRAGMATA_BUILD` now picks
   that build for any title of this runner, for later tests.
+  Why (KytyPS5's F2/Shift+F2 overlay, same fight, 2026-12-02): CPU bound on
+  write tracking, not the card. Write-tracking faults per second: official
+  1,375 (60 fps); RE Engine build 80,825 (32 fps; the game's render thread at
+  92%); the pull request's base `6aaa533296` 56,645 (25 fps). Turning off the
+  pull request's memory changes (`KYTY_X_NO_RESIDENT`, `KYTY_X_NO_WHOLE_FAULT`)
+  changed nothing. So the cost comes from the old base: official cut it in
+  its 609 later commits (several rework write tracking and BDA uploads, for
+  example `704357ab`, `79a04b9a`, `e5c35553`), which the RE Engine build
+  lacks. This supports porting PRAGMATA's fix to current official over
+  widening the RE Engine build. The recipe also builds without the official
+  release's link-time optimisation (`CMAKE_INTERPROCEDURAL_OPTIMIZATION`), a
+  smaller difference.
   **Open: TMNT no longer passes its title screen, on either build.** No key
   works, from the hidden driver or a real keyboard in a `--visible` run. The
   emulator gets the keys (F2 opens its overlay, F8 reassigns the keyboard
