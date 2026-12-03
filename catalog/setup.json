@@ -7,7 +7,7 @@
       "titles": ["PPSA02530"],
       "emulator": "kytyps5",
       "program": "builds/kytyps5-fixed/kyty_emulator",
-      "revision": "2",
+      "revision": "3",
       "script": "kytyps5-fixed/build.sh",
       "required": true,
       "why": "The released KytyPS5 hangs while loading PRAGMATA. This is the same version with Marquee's fix, and every KytyPS5 game uses it once built."

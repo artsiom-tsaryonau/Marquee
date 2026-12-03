@@ -11,7 +11,7 @@ set -eu
 # The commit behind KytyPS5-2026-11-26-61db2f8 (catalog/emulators/kytyps5.json).
 commit=61db2f8874d4a94fd2908a87cefa973ddc48ef6e
 # Raise with every change to the patches; catalog/setup.json asks for the same.
-revision=2
+revision=3
 recipe=$(cd "$(dirname "$0")" && pwd)
 data=${1:-${XDG_DATA_HOME:-$HOME/.local/share}/marquee}
 work=${MARQUEE_BUILD_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/marquee-builds/kytyps5-fixed}

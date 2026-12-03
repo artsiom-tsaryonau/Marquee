@@ -1,0 +1,16 @@
+diff --git a/src/graphics/host_gpu/renderer/pipeline/descriptors.cpp b/src/graphics/host_gpu/renderer/pipeline/descriptors.cpp
+index 5ed48d45..59b6a2b2 100644
+--- a/src/graphics/host_gpu/renderer/pipeline/descriptors.cpp
++++ b/src/graphics/host_gpu/renderer/pipeline/descriptors.cpp
+@@ -174,8 +174,9 @@ bool IsSupportedDepthTextureEncoding(const ShaderTextureResource& descriptor, bo
+ 		return false;
+ 	}
+ 	// Bits 0-7 name the mip-stats counter. A clear COMPRESSION_EN disables the metadata and its
+-	// settings.
+-	const auto         metadata_control = descriptor.fields[6] & 0x00ffff00u;
++	// settings. Bits 22-23 (DCC alpha position and colour transform) only describe colour DCC;
++	// depth HTILE ignores them, and Demon's Souls leaves bit 22 set on a sampled depth target.
++	const auto         metadata_control = descriptor.fields[6] & 0x003fff00u;
+ 	constexpr uint32_t pipe_aligned     = 1u << 19u;
+ 	if (!descriptor.MetaCompress()) {
+ 		return true;

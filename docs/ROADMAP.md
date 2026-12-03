@@ -95,8 +95,11 @@ for a while, not completed, and play checks do not judge sound by themselves.
   runner once built. On it, PRAGMATA plays, Guilty Gear holds 59–60 fps as on
   the release, and TMNT plays again (second patch, below). The RE Engine
   build is now only a fallback when the fixed build is missing. Left: Demon's
-  Souls still runs on its own fork; try it on this build (with a copy of its
-  save) and port what the fork has that it needs.
+  Souls still runs on its own fork. Tried on this build 2026-12-03: title and
+  character creation, then exits on official's texture checks. One check is
+  fixed (`depth-dcc-bits.patch`); the next is open, and its saves need
+  converting between the two layouts
+  ([state](../catalog/source-builds/kytyps5-fixed/README.md#demons-souls-not-yet)).
   History: before that there were three: official (the default), the RE Engine
   build for PRAGMATA and the Demon's Souls fork. Steps (paused 2026-11-30; the
   separate build stays): find what PRAGMATA needs

@@ -18,10 +18,12 @@ setup rebuilds older builds.
 
 | Patch | Fixes |
 | --- | --- |
+| `depth-dcc-bits.patch` | Demon's Souls exits in character creation: "unsupported sampled depth image" |
 | `meta-clear-runs.patch` | PRAGMATA hangs while loading (`Xid 109`) |
 | `user-service-init.patch` | TMNT: Shredder's Revenge ignores every key at "Press any button" |
 
-**Checked 2026-12-03 through normal Play (revision 2):**
+**Checked 2026-12-03 through normal Play (revision 2; revision 3 only adds
+`depth-dcc-bits.patch`, which changes nothing for a game that did not exit there):**
 - PRAGMATA: title, intro, walking in the first corridor and the lobby, no
   `Xid`. About 10–12 fps there, limited by CPU waits on the GPU, as on the RE
   Engine build.
@@ -70,6 +72,23 @@ The patch does the same.
 It worked on 2026-11-29 with the same binary and stopped by 2026-12-02. Why it
 worked then is not known; the 11-29 log is gone.
 
+## Demon's Souls: not yet
+
+Demon's Souls stays on its own fork (`kyty-demons-souls`). It was tried on this
+build on 2026-12-03 with its runner switched for the test only. The fork's save
+was backed up to `<data>/backups/demons-souls-save-20261203` and never used: the
+two builds store saves differently, so a move also needs a save conversion.
+- It boots, runs the settings and the intro at 60 fps, and reaches the title,
+  New Game and character creation.
+- It then exited with "unsupported sampled depth image". The guest's depth
+  texture has bit 22 (DCC alpha position) set beside its HTILE settings, and
+  official compares those bits exactly. `depth-dcc-bits.patch` leaves out the
+  two colour-only bits.
+- With that patch it exits a little later with "invalid color metadata"
+  (`image.cpp:644`). A sampled texture is marked DCC-compressed without a valid
+  metadata range or with an unsupported compression setting. Next: log that
+  texture's descriptor and `ImageInfo::metadata` and compare with the fork.
+
 Report upstream (written by the owner; KytyPS5 asks for human-written issues):
 each patch is one function in the emulator (`RenderExecutor::TryConsumeComputeMetaClear`;
-`UserServiceGetEvent` with `UserServiceInitialize`).
+`UserServiceGetEvent` with `UserServiceInitialize`; `IsSupportedDepthTextureEncoding`).
