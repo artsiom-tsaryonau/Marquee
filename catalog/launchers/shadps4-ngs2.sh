@@ -13,10 +13,8 @@ export XDG_CONFIG_HOME="$data/shadps4/xdg-config"
 export XDG_DATA_HOME="$data/shadps4/xdg-data"
 export XDG_CACHE_HOME="$data/shadps4/xdg-cache"
 mkdir -p "$XDG_CONFIG_HOME" "$XDG_DATA_HOME/shadPS4/custom_configs" "$XDG_CACHE_HOME"
-# The Last Guardian needs precise readbacks.
-settings=$XDG_DATA_HOME/shadPS4/custom_configs/CUSA03745.json
-[ -e "$settings" ] || printf '{\n  "GPU": {\n    "readbacks_mode": 2\n  }\n}\n' > "$settings"
-# So does Gran Turismo Sport; without them its menu text is garbled.
-settings=$XDG_DATA_HOME/shadPS4/custom_configs/CUSA02168.json
-[ -e "$settings" ] || printf '{\n  "GPU": {\n    "readbacks_mode": 2\n  }\n}\n' > "$settings"
+# Marquee writes this runner's per-game settings (readbacks, pipeline cache, the
+# Last of Us patch) into its own data folder; copy any the shared one lacks.
+own=$data/shadps4-ngs2/xdg-data/shadPS4
+[ -d "$own" ] && cp -rn "$own/." "$XDG_DATA_HOME/shadPS4/"
 exec "$program" "$@"

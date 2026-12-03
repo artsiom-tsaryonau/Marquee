@@ -4,10 +4,53 @@ GT-Researches fork (LeVonikke, commit 84aa8402, GPL-2.0); this version is
 rewritten for the current code. Written with AI help.
 
 diff --git a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
-index 53e582e4..71c6a488 100644
+index 53e582e4..d1cdd2ad 100644
 --- a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
 +++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
-@@ -749,21 +749,27 @@ PipelineCache::Result PipelineCache::GetProgram(HwStage hw_stage, SwStage sw_sta
+@@ -714,6 +714,42 @@ vk::ShaderModule PipelineCache::CompileModule(Shader::Info& info, Shader::Runtim
+     return module;
+ }
+ 
++bool SameResources(const Shader::Info& a, const Shader::Info& b) {
++    if (a.buffers.size() != b.buffers.size() || a.images.size() != b.images.size() ||
++        a.samplers.size() != b.samplers.size() || a.fmasks.size() != b.fmasks.size() ||
++        a.srt_info.flattened_bufsize_dw != b.srt_info.flattened_bufsize_dw) {
++        return false;
++    }
++    for (size_t i = 0; i < a.buffers.size(); ++i) {
++        const auto &x = a.buffers[i], &y = b.buffers[i];
++        if (!(x.sharp_fetch == y.sharp_fetch) || x.buffer_type != y.buffer_type ||
++            x.is_written != y.is_written || x.is_formatted != y.is_formatted ||
++            x.post_op != y.post_op) {
++            return false;
++        }
++    }
++    for (size_t i = 0; i < a.images.size(); ++i) {
++        const auto &x = a.images[i], &y = b.images[i];
++        if (!(x.sharp_fetch == y.sharp_fetch) || x.is_depth != y.is_depth ||
++            x.is_array != y.is_array || x.is_written != y.is_written ||
++            x.is_atomic != y.is_atomic || x.is_r128 != y.is_r128 || x.post_op != y.post_op) {
++            return false;
++        }
++    }
++    for (size_t i = 0; i < a.samplers.size(); ++i) {
++        if (!(a.samplers[i].sharp_fetch == b.samplers[i].sharp_fetch) ||
++            a.samplers[i].post_op != b.samplers[i].post_op) {
++            return false;
++        }
++    }
++    for (size_t i = 0; i < a.fmasks.size(); ++i) {
++        if (a.fmasks[i].sharp_idx != b.fmasks[i].sharp_idx) {
++            return false;
++        }
++    }
++    return true;
++}
++
+ PipelineCache::Result PipelineCache::GetProgram(HwStage hw_stage, SwStage sw_stage,
+                                                 const Shader::ShaderParams& params,
+                                                 Shader::Backend::Bindings& binding) {
+@@ -749,21 +785,36 @@ PipelineCache::Result PipelineCache::GetProgram(HwStage hw_stage, SwStage sw_sta
  
      const auto it = std::ranges::find(program->modules, spec, &Program::Module::spec);
      if (it == program->modules.end()) {
@@ -18,7 +61,16 @@ index 53e582e4..71c6a488 100644
  
 -        RegisterShaderMeta(info, spec.fetch_shader_data, spec, perm_hash, perm_idx);
 -        program->AddPermut(module, std::move(spec));
-+        RegisterShaderMeta(*new_info, spec.fetch_shader_data, spec, perm_hash, perm_idx);
++        // Only a permutation whose resources differ binds with its own list; the others
++        // share Program::info as upstream does.
++        if (SameResources(*new_info, info)) {
++            new_info.reset();
++        } else {
++            LOG_INFO(Render_Vulkan, "Permutation {} of shader {:#x} has its own resources",
++                     perm_idx, info.pgm_hash);
++        }
++        RegisterShaderMeta(new_info ? *new_info : info, spec.fetch_shader_data, spec, perm_hash,
++                           perm_idx);
 +        program->AddPermut(module, std::move(spec), std::move(new_info));
      } else {
 -        info.AddBindings(binding);
@@ -42,10 +94,17 @@ index 53e582e4..71c6a488 100644
  
  std::optional<vk::ShaderModule> PipelineCache::ReplaceShader(vk::ShaderModule module,
 diff --git a/src/video_core/renderer_vulkan/vk_pipeline_cache.h b/src/video_core/renderer_vulkan/vk_pipeline_cache.h
-index d863594d..bf21c035 100644
+index d863594d..9856bd67 100644
 --- a/src/video_core/renderer_vulkan/vk_pipeline_cache.h
 +++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.h
-@@ -42,6 +42,11 @@ struct Program {
+@@ -38,10 +38,18 @@ class Instance;
+ class Scheduler;
+ class ShaderCache;
+ 
++// Whether two compilations of one program read the same resources from the same places.
++bool SameResources(const Shader::Info& a, const Shader::Info& b);
++
+ struct Program {
      struct Module {
          vk::ShaderModule module;
          Shader::StageSpecialization spec;
@@ -57,7 +116,7 @@ index d863594d..bf21c035 100644
      };
      static constexpr size_t MaxPermutations = 8;
      using ModuleList = boost::container::small_vector<Module, MaxPermutations>;
-@@ -53,14 +58,20 @@ struct Program {
+@@ -53,14 +61,20 @@ struct Program {
      Program(Shader::HwStage stage, Shader::SwStage l_stage, Shader::ShaderParams params)
          : info{stage, l_stage, params} {}
  
@@ -66,15 +125,15 @@ index d863594d..bf21c035 100644
 +    Shader::Info& InfoFor(size_t perm_idx) {
 +        auto& own = modules[perm_idx].info;
 +        return own ? *own : info;
++    }
++
++    void AddPermut(vk::ShaderModule module, Shader::StageSpecialization&& spec,
++                   std::unique_ptr<Shader::Info> permut_info = nullptr) {
++        modules.emplace_back(module, std::move(spec), std::move(permut_info));
      }
  
 -    void InsertPermut(vk::ShaderModule module, Shader::StageSpecialization&& spec,
 -                      size_t perm_idx) {
-+    void AddPermut(vk::ShaderModule module, Shader::StageSpecialization&& spec,
-+                   std::unique_ptr<Shader::Info> permut_info = nullptr) {
-+        modules.emplace_back(module, std::move(spec), std::move(permut_info));
-+    }
-+
 +    void InsertPermut(vk::ShaderModule module, Shader::StageSpecialization&& spec, size_t perm_idx,
 +                      std::unique_ptr<Shader::Info> permut_info = nullptr) {
          modules.resize(std::max(modules.size(), perm_idx + 1)); // <-- beware of realloc
@@ -84,7 +143,7 @@ index d863594d..bf21c035 100644
  };
  
 diff --git a/src/video_core/renderer_vulkan/vk_pipeline_serialization.cpp b/src/video_core/renderer_vulkan/vk_pipeline_serialization.cpp
-index 3ca3e2de..49a97cb8 100644
+index 3ca3e2de..333f5784 100644
 --- a/src/video_core/renderer_vulkan/vk_pipeline_serialization.cpp
 +++ b/src/video_core/renderer_vulkan/vk_pipeline_serialization.cpp
 @@ -267,6 +267,7 @@ bool PipelineCache::LoadPipelineStage(Serialization::Archive& ar, size_t stage)
@@ -95,11 +154,14 @@ index 3ca3e2de..49a97cb8 100644
      auto [it_pgm, new_program] = program_cache.try_emplace(program->info.pgm_hash);
      if (new_program) {
          module = CompileSPV(spv, instance.GetDevice());
-@@ -289,10 +290,11 @@ bool PipelineCache::LoadPipelineStage(Serialization::Archive& ar, size_t stage)
+@@ -289,10 +290,14 @@ bool PipelineCache::LoadPipelineStage(Serialization::Archive& ar, size_t stage)
          } else {
              module = CompileSPV(spv, instance.GetDevice());
          }
 +        permut_info = std::make_unique<Shader::Info>(std::move(program->info));
++        if (SameResources(*permut_info, it_pgm.value()->info)) {
++            permut_info.reset();
++        }
      }
 -    it_pgm.value()->InsertPermut(module, std::move(spec), perm_idx);
 +    it_pgm.value()->InsertPermut(module, std::move(spec), perm_idx, std::move(permut_info));

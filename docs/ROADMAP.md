@@ -148,6 +148,16 @@ for a while, not completed, and play checks do not judge sound by themselves.
   Gran Turismo Sport is a **PS4** game, so its fix belongs to shadPS4, not
   KytyPS5. The same rule applies there: its fixes and The Last Guardian's are
   now one build (`shadps4-ngs2`, 2026-11-30); official and `order1886` remain.
+  **Moved to it, 2026-12-03:** Bloodborne, The Last of Us, Red Dead Redemption
+  and KOF XV (each played to gameplay on it), besides The Last Guardian and
+  GT Sport. **Stray stays on the released v0.21.0:** on the patched build it
+  first hung on its first load, caused by Marquee's GT Sport patch giving every
+  shader permutation its own resource list (fixed in revision 3: only
+  permutations whose lists differ get one). It then crashes in the opening
+  (`access violation at 0x12cde45, read 0x7508`) on unpatched upstream
+  `8317cf4` too, so that crash comes from upstream after v0.21.0. Retest Stray
+  when the build moves to a newer upstream
+  ([notes](../catalog/source-builds/shadps4/README.md#stray-stays-on-the-release)).
   **How versions move (owner agreed, 2026-11-30):**
   - One fixed upstream commit per emulator plus small, separate patches. Not a
     permanent split: moving means applying them to newer code and testing it. A
@@ -176,7 +186,7 @@ for a while, not completed, and play checks do not judge sound by themselves.
     hand. Tests will not cover later levels or how things sound.
   - Order (owner, 2026-11-30): PRAGMATA on one KytyPS5 first; then shadPS4
     (write its tests, record the released build, move its games to the patched
-    build if they pass); then The Order: 1886.
+    build if they pass; done 2026-12-03 except Stray, above); then The Order: 1886.
   - The Order's runner is not a shadPS4 install or a plain fork: its
     [README](https://github.com/JulioCacko/The-Order-1886_pc) describes the
     game's own code on the PC's processor, the PS4 system interfaces rewritten

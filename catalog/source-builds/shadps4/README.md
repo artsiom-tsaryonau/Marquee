@@ -1,8 +1,12 @@
 # shadPS4 with Marquee's patches
 
-One build for the PS4 games that need fixes (runner `shadps4-ngs2`,
-`catalog/emulators/shadps4-ngs2.json`): The Last Guardian and Gran Turismo Sport.
-Other PS4 games keep the released shadPS4 (The Order: 1886 still has its own).
+Marquee's one shadPS4 build (runner `shadps4-ngs2`,
+`catalog/emulators/shadps4-ngs2.json`): The Last Guardian and Gran Turismo Sport
+need its patches, and Bloodborne, The Last of Us, Red Dead Redemption and
+KOF XV moved to it on 2026-12-03 after each was played to gameplay on it.
+Stray stays on the released shadPS4 (below); The Order: 1886 still has its own.
+The runner has the released shadPS4's per-game settings as seeds; its launcher
+copies any the shared folder lacks.
 Build with `marquee setup ps4 <title-id>`, the game's page, or `./build.sh` on
 Fedora 44 x86_64. `build.sh` holds the upstream commit (`8317cf4` since
 2026-11-30) and a revision number; raise it, also in `catalog/setup.json`, when
@@ -19,6 +23,13 @@ The first was found by the [GT-Researches fork](https://github.com/LeVonikke/GT-
 (commit `84aa8402`, GPL-2.0) and rewritten here. The second hides a bad
 descriptor, it does not explain it. What was seen is in
 [console preparation](../../../docs/CONSOLE_PREPARATION.md#gran-turismo-sport-ps4-2026-11-30).
+
+Revision 3 (2026-12-03): a permutation gets its own list only when its
+buffers, images, samplers or FMasks differ from the first one's; the others
+share it, as upstream does. Giving every permutation its own list (revision 2)
+hung Stray on its first load, with every thread asleep. With the narrower rule
+Stray loads, and GT Sport still reaches its menu, with one shader
+(`0xd0baf2ba`) keeping separate lists.
 
 `glare-attempt.patch` is **not applied**: it removes the red tint of races but
 faults the card in most runs.
@@ -49,3 +60,19 @@ Both patches are GPL-2.0-or-later, like shadPS4. `marquee-ngs2.patch` changes So
 It also fixes a header that defined two variables. The playing and paused flag
 values, the compressed-block sample counting and VAG channel interleaving are
 assumptions that no test has confirmed by ear.
+
+## Stray stays on the release
+
+Checked 2026-12-03, Stray (`CUSA24899`) driven from Play to the opening:
+
+| Build | Result |
+| --- | --- |
+| Released v0.21.0 | Opening alley, the cat walks and turns |
+| Revision 2 | Hangs on the first load (all threads asleep) |
+| Upstream `8317cf4`, no patches | Loads to the alley; of two longer runs, one crashed (the game's main thread: `access violation at 0x12cde45, read from 0x7508`; the picture freezes and one thread spins) and the other showed only a black picture |
+| Revision 3 | Loads; the same crash in 2 of 2 longer runs |
+
+The crash happens without Marquee's patches, so it comes from upstream changes
+after v0.21.0. A guess, not tested: shadPS4's own Ngs2 sound library, which was
+implemented in that span and which Stray uses even though its folder of dumped
+modules has Sony's. Retest when the build moves to a newer upstream.
