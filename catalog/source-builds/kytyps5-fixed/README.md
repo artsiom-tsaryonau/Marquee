@@ -85,8 +85,20 @@ two builds store saves differently, so a move also needs a save conversion.
   two colour-only bits.
 - With that patch it exits a little later with "invalid color metadata"
   (`image.cpp:644`). A sampled texture is marked DCC-compressed without a valid
-  metadata range or with an unsupported compression setting. Next: log that
-  texture's descriptor and `ImageInfo::metadata` and compare with the fork.
+  metadata range or with an unsupported compression setting. Official records
+  the range from the descriptor's metadata address; the fork binds a null
+  texture when that address is 0 or outside guest memory, where official
+  exits. Not reproduced in the next run, which printed the state before the
+  exit; it depends on timing.
+- **Gameplay, 2026-12-03 (revision 4 plus that diagnostic):** title, New Game,
+  character creation, the opening cinematic, then walking and using an item in
+  the tutorial tunnel. The picture is right. **10 fps**, against 60 on the fork
+  at a similar spot: six of the game's job threads at 95–99% CPU (about 97
+  ms/frame each), 26,700 write-tracking faults/s, guest GPU about 99 ms/frame.
+  The fork's speed comes from its own code (2,244 commits, frame pacing modes,
+  shader precompile). The renice of the job threads applies to both builds, and
+  `KYTY_RENDER_CPUS` is the only fork-only option. Moving Demon's Souls means
+  porting that performance work, not a few fixes.
 
 ## PRAGMATA: indirect dispatches converted on the GPU
 

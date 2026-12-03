@@ -98,9 +98,11 @@ for a while, not completed, and play checks do not judge sound by themselves.
   the release, and TMNT plays again (second patch, below). The RE Engine
   build is now only a fallback when the fixed build is missing. Left: Demon's
   Souls still runs on its own fork. Tried on this build 2026-12-03: title and
-  character creation, then exits on official's texture checks. One check is
-  fixed (`depth-dcc-bits.patch`); the next is open, and its saves need
-  converting between the two layouts
+  character creation, then exited on official's texture checks. One check is
+  fixed (`depth-dcc-bits.patch`); the other did not recur in the next run, which
+  reached gameplay in the tutorial at 10 fps against 60 on the fork. Moving it
+  means porting the fork's performance work, and its saves need converting
+  between the two layouts
   ([state](../catalog/source-builds/kytyps5-fixed/README.md#demons-souls-not-yet)).
   History: before that there were three: official (the default), the RE Engine
   build for PRAGMATA and the Demon's Souls fork. Steps (paused 2026-11-30; the
