@@ -688,8 +688,32 @@ pull-request commits fix such races and are **not in official**:
   the host stops seeing CPU writes to those pages. Its message says RE Engine
   games protect GPU ranges hundreds of times a run.
 
-Next test: port each to official and run three times. Official has hung every
-time it has been run.
+**Both were tested 2026-12-03, and neither is the fix.** The ports are
+`port-stream-hold.diff` and `port-reprotect.diff` in the working folder. The
+pull request's versions do not compile on their own, so `RestrictToWatch` was
+completed by hand. The re-protect also runs after the memory-state lock is
+released, because inside it it would deadlock. Each fix has a run-time off
+switch (`KYTY_X_NO_HOLD`, `KYTY_X_NO_REPROTECT`).
+
+| Build | Runs |
+| --- | --- |
+| Official + `5c5beb37` | 3 of 3 hung (`Xid`) |
+| Official + `5c5beb37` + `59003fa9` | 3 of 3 hung (`Xid`) |
+
+Also checked in official's code, and found sound:
+- Buffer merges unregister the old buffers (zeroing their page-table entries)
+  before they register the new one.
+- `CopyFrom` waits on all earlier commands.
+- Pointer stores count as storage writes, so the post-dispatch barrier is
+  recorded.
+
+**Next: job snapshot** (`snap.py`, build `snap`, switch `KYTY_X_SNAP`). Before
+every run of the job, the card copies the four pages behind its base and their
+pointer page-table entries into host memory. When a tick hangs, the last six
+copies are printed, each with the device address the CPU expected. It answers
+two questions. Did the hung run start from a clean queue (counters 0, ring
+empty)? And did its page table point at the buffer the cache thinks owns the
+page?
 
 Hang reporting for either source: `hangNotes.h` and `masterSemaphore.cpp` from
 the [hang-hunting patch](../catalog/source-builds/kytyps5-debug/README.md), plus
