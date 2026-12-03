@@ -610,16 +610,27 @@ both stuck shaders are in `<data>/research/pragmata/experiments-2026-12-03/`.
 | `KYTY_X_SPV_DIR`: official's renderer with head's SPIR-V for `0x8556…` and `0xc921…` (same bindings, push constants and layouts; checked) | The translations differ (subgroup ballots: official 124 and 114, head 146 and 130) | Hung (shader not named). Translating these two shaders the way head does is not the fix |
 | Pull request base `6aaa533296` with head's whole `src/graphics/shader/` (two small stubs) | Split the pull request by subsystem, since its commits do not build one by one | Crashed early in host code (null pointer); mixing the two halves does not run. Not answered |
 | `KYTY_X_BACK_ALL`: every mapped range gets buffers before the next pointer dispatch, kept from garbage collection | A queue counter on a page with no buffer reads stale and loses its stores until the next fault pass, which cannot run while the card is stuck | Stalled at the first pointer dispatch (gigabytes at once); not answered |
+| `KYTY_X_LOG_JOB`: before each run of the job, its pointer bases and how many of the 64 pages after each are mapped and have buffers | Is the job's memory backed? | One base (`0x233d800000`, later `0x233dc00000`, `0x233c400000`); only 4 pages mapped after it; official keeps 3 of 4 backed on every run, the 4th never faults in, so the job does not touch it |
+| The [port](../catalog/source-builds/kyty-re-engine/official-port-attempt.patch) (A, B, pinning, committed run) **and** `KYTY_X_MARK_BDA` together, as head does | Residency and store marking may each be needed | 4 of 4 backed; hung on `0x8556…` alone after 79 good runs. Not the fix |
+| `KYTY_X_CP_WRITE`: command-processor `WRITE_DATA` through a buffer-cache write in queue order (`08b4d552`) | A counter reset by the command processor could miss the GPU copy | Hung after 92 runs. Not the fix alone |
+| `KYTY_X_NO_DRAIN`: a guest-thread fault on GPU-written memory releases the page at once instead of waiting for the card | At the hang a guest thread waits in `ReadMemory` for the card: a CPU/GPU deadlock if the job waits for that thread | Path used (39 reads, 1 write logged); hung after 109 runs. Not the cause |
+| `KYTY_X_NO_FILL`: no buffer-fill shortcut; the game's own clear shaders run (`5155c3ee` fixed partial clears in head) | Counters not fully reset between runs | Hung after 112 runs. Not the cause |
+| Head (`builds/switches`, nothing set), same day | Is the reference still good on the new driver? | Passed |
 
 What this leaves: the fix sits in the pull request's renderer or memory code,
-not in how these two shaders are translated, and not in marking pointer
-stores. Still open, the leading idea: pages behind the job's pointers that have
-no buffer when it runs. Official logged 795 such reads (`Accessed non-GPU cached
-memory`, with `MARQUEE_KYTY_PRINTF=Console`); reads made by the hung dispatch
-are never logged, because the fault pass runs on the card after it. Next: back
-only the pages a pointer dispatch can reach, and spread the work, or log which
-pages the job's own pointers (its resource table) name before each dispatch and
-whether they have buffers.
+but none of the obvious single mechanisms explains it: not the translation of
+the two shaders, not residency or store marking (alone or together), not
+command-processor write order, not a CPU wait on the card, not the fill
+shortcut. The pull request's base never hung on this job (it hangs later on
+`0xff6e…`), and the official bisect pointed at unrelated commits: official's
+own changes make a rare race likely. Adding pull-request pieces to official one
+at a time does not converge. **Recommended next:** take pieces away from head,
+which passes: revert one pull-request renderer commit at a time on head
+(`076d7d22`, `3d93aea0`, `875f4c84`, `64bf0fa3`, `9a7d856d`, `256042b0`, ...),
+build, run `test2.sh` two or three times, and stop at the first revert that
+makes head hang. About 20 minutes per run; suited to an unattended script like
+`bisect-step.sh`. Logs (`MARQUEE_KYTY_PRINTF=Console`): official logged 795
+pointer reads of pages without a buffer in one run.
 
 Hang reporting for either source: `hangNotes.h` and `masterSemaphore.cpp` from
 the [hang-hunting patch](../catalog/source-builds/kytyps5-debug/README.md), plus
