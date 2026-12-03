@@ -805,7 +805,7 @@
       "status": "gameplay",
       "checked": "2026-11-29",
       "runner": "kytyps5",
-      "note": "Official KytyPS5 2026-11-26-61db2f8, hidden check: title, offline notice, guide pop-ups, then the first-run tutorial fight (Sol Badguy against Ky Kiske): moved and attacked, damaged the opponent and reached the next lesson. 60 fps by the window title. Sound recorded (not listened to). Network Mode needs PlayStation Network and was not used. Not checked: a Versus or Arcade match, saving across a restart, a longer session. Stutter not measured. 2026-12-02: on the RE Engine build (PRAGMATA's, pull request 1495) it also reaches the tutorial fight with keys and a right picture, but at about 34 fps against 60 on official at the same point (both measured that day, hidden checks), so it stays on official.",
+      "note": "Official KytyPS5 2026-11-26-61db2f8, hidden check: title, offline notice, guide pop-ups, then the first-run tutorial fight (Sol Badguy against Ky Kiske): moved and attacked, damaged the opponent and reached the next lesson. 60 fps by the window title. Sound recorded (not listened to). Network Mode needs PlayStation Network and was not used. Not checked: a Versus or Arcade match, saving across a restart, a longer session. Stutter not measured. 2026-12-02: on the RE Engine build (PRAGMATA's, pull request 1495) it also reaches the tutorial fight with keys and a right picture, but at about 34 fps against 60 on official at the same point (both measured that day, hidden checks), so it stays on official. 2026-12-03: same tutorial fight on catalog/source-builds/kytyps5-fixed through Play: 59-60 fps, as on the release.",
       "upstream": "No KytyPS5 report found on 2026-11-29.",
       "title": "Guilty Gear -Strive-"
     },
@@ -814,9 +814,9 @@
       "key": "PPSA02530",
       "title": "PRAGMATA",
       "status": "gameplay",
-      "checked": "2026-11-30",
+      "checked": "2026-12-03",
       "runner": "kytyps5",
-      "note": "Needs the local build from catalog/source-builds/kyty-re-engine (upstream's unmerged RE Engine pull request), which the launcher uses for this title; the official build hangs while loading (Xid 109). With that source: title 60 fps, intro, camera and walking in the first corridor, about 13 fps there, no Xid. Through normal Play the check reached the title. Analytics consent declined. Saves, sound heard and later areas not checked.",
+      "note": "Needs the local build from catalog/source-builds/kytyps5-fixed (official 61db2f8 with Marquee's patch: the release skips one of the game's compute clears and hangs while loading, Xid 109). Through normal Play on that build: title, intro, and walking in the first corridor and the lobby after it; about 10-12 fps there, limited by CPU waits on the GPU, not the card. Two of three hidden runs reached the title (the third loaded fully but missed the timed check; no Xid). Analytics consent declined. Saves, sound heard and later areas not checked.",
       "upstream": "KytyPS5 issue 292 (2026-08-24, Windows, older build): does not boot. PR 1495 names the game."
     },
     {

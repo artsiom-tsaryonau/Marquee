@@ -16,12 +16,12 @@ use std::sync::Arc;
 /// `catalog/source-builds/`.
 const RECIPE_FILES: &[(&str, &str)] = &[
     (
-        "kyty-re-engine/build.sh",
-        include_str!("../../../catalog/source-builds/kyty-re-engine/build.sh"),
+        "kytyps5-fixed/build.sh",
+        include_str!("../../../catalog/source-builds/kytyps5-fixed/build.sh"),
     ),
     (
-        "kyty-re-engine/linux.patch",
-        include_str!("../../../catalog/source-builds/kyty-re-engine/linux.patch"),
+        "kytyps5-fixed/meta-clear-runs.patch",
+        include_str!("../../../catalog/source-builds/kytyps5-fixed/meta-clear-runs.patch"),
     ),
     (
         "kyty-demons-souls/build.sh",
@@ -453,7 +453,7 @@ mod tests {
             let script = write_recipes(tmp.path(), &build.script).unwrap();
             assert!(script.is_file());
         }
-        // The RE Engine recipe reads the image recipe beside it.
+        // The KytyPS5 recipe reads the image recipe beside it.
         assert!(tmp
             .path()
             .join("recipes/kyty-demons-souls/Containerfile")
@@ -490,16 +490,15 @@ mod tests {
         let preview = other.import_package(&exported.package, None, true).unwrap();
         assert_eq!(preview.title_id, "PPSA02530");
         assert!(
-            preview
-                .warnings
-                .iter()
-                .any(|w| w.contains("RE Engine build") && w.contains("can set this up")),
+            preview.warnings.iter().any(
+                |w| w.contains("KytyPS5 with Marquee's fixes") && w.contains("can set this up")
+            ),
             "{:?}",
             preview.warnings
         );
         let plan = &other.identify_add(&exported.package).unwrap()[0];
         assert!(
-            plan.setup.iter().any(|n| n.id == "kyty-re-engine"),
+            plan.setup.iter().any(|n| n.id == "kytyps5-fixed"),
             "{plan:?}"
         );
         let file = fs::File::open(&exported.package).unwrap();
@@ -507,7 +506,7 @@ mod tests {
         let mut manifest = String::new();
         std::io::Read::read_to_string(&mut zip.by_name("marquee.json").unwrap(), &mut manifest)
             .unwrap();
-        assert!(manifest.contains("kyty-re-engine"));
+        assert!(manifest.contains("kytyps5-fixed"));
         // Names only: no recipe, script or program travels in a package.
         assert!(!zip
             .file_names()
@@ -521,12 +520,12 @@ mod tests {
         let need = |setup: &Setup, id: &str| setup.needs.iter().find(|n| n.id == id).cloned();
         let pragmata = core.title_setup("ps5", "PPSA02530").unwrap();
         assert!(!need(&pragmata, "kytyps5").unwrap().ready);
-        let build = need(&pragmata, "kyty-re-engine").unwrap();
+        let build = need(&pragmata, "kytyps5-fixed").unwrap();
         assert!(!build.ready && build.required && build.automatic);
         assert!(pragmata.pending());
         // Another PS5 game needs no build of Marquee's own.
         let other = core.title_setup("ps5", "PPSA02257").unwrap();
-        assert!(need(&other, "kyty-re-engine").is_none());
+        assert!(need(&other, "kytyps5-fixed").is_none());
         // Its own runner replaces the system's.
         let souls = core.title_setup("ps5", "PPSA01342").unwrap();
         assert!(need(&souls, "kyty-demons-souls").is_some() && need(&souls, "kytyps5").is_none());
@@ -537,11 +536,12 @@ mod tests {
         let program = core
             .paths
             .data_dir
-            .join("builds/kyty-re-engine/kyty_emulator");
+            .join("builds/kytyps5-fixed/kyty_emulator");
         fs::create_dir_all(program.parent().unwrap()).unwrap();
-        fs::write(program, b"x").unwrap();
+        fs::write(&program, b"x").unwrap();
+        fs::write(program.with_file_name("revision"), "1\n").unwrap();
         let ready = core.title_setup("ps5", "PPSA02530").unwrap();
-        assert!(need(&ready, "kyty-re-engine").unwrap().ready);
+        assert!(need(&ready, "kytyps5-fixed").unwrap().ready);
         // A build from an older recipe counts as missing until it is rebuilt.
         let shad = builds_for("ps4", "CUSA02168").unwrap().remove(0);
         let folder = core.paths.data_dir.join("builds/shadps4-ngs2");

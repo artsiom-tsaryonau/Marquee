@@ -421,7 +421,7 @@ passed. The next live gate is gameplay, followed by native save and relaunch.
   RAR (29 files, 89,928,438,571 bytes). Setup screens work; loading hangs, 4 of
   4 tries ([result](../catalog/compat.json)).
 - The hang, its evidence and the next steps are in
-  [PRAGMATA loading hang](#pragmata-loading-hang-open-investigation-2026-11-30).
+  [PRAGMATA loading hang](#pragmata-loading-hang-solved-2026-12-03).
 - **Check a dump before unpacking.** An owner's TEKKEN 8 zip (326 GB unpacked)
   had program files and data indexes behind long runs of zeros, with matching
   zip checksums on the files read in full, so it was made that way. Reading the
@@ -435,14 +435,17 @@ passed. The next live gate is gameplay, followed by native save and relaunch.
   the window title ([result](../catalog/compat.json)). Its title screen drops back
   to the intro if nothing is pressed.
 
-### PRAGMATA loading hang: open investigation (2026-11-30)
+### PRAGMATA loading hang (solved 2026-12-03)
 
-State: **Play works; the cause is not known.** The whole
-[RE Engine pull request](#re-engine-pull-request-audit-2026-11-30) gets PRAGMATA
-to gameplay without any guard, and Marquee uses that build for this title
-([recipe](../catalog/source-builds/kyty-re-engine/README.md)). Which of its
-changes matter is not known. What follows is about official source `61db2f8`
-(RTX 5090, 32-lane subgroups).
+State: **solved 2026-12-03.** Official skips one of PRAGMATA's compute clears.
+It takes the clear for a render-target metadata clear, because a stale metadata
+registration sits on memory the game reuses. A one-hunk patch on official
+`61db2f8` fixes it ([recipe](../catalog/source-builds/kytyps5-fixed/README.md)).
+The way there is below, ending at
+[the cause](#the-cause-a-swallowed-clear-2026-12-03). Until then, Marquee used
+the whole [RE Engine pull request](#re-engine-pull-request-audit-2026-11-30) for
+this title ([recipe](../catalog/source-builds/kyty-re-engine/README.md)). What
+follows is about official source `61db2f8` (RTX 5090, 32-lane subgroups).
 
 **Symptom.** Loading never finishes. The kernel logs `Xid 109 CTX SWITCH
 TIMEOUT`: the card stops on submitted work. A guest thread then waits for memory
@@ -732,13 +735,51 @@ data; the values look like packed colour, so probably a render target. The
 clear never reached the bytes the job read, and the active-worker count of
 about 1.8 billion never drains.
 
-Suspect: official's `SynchronizeBufferFromImage`. When a range is bound as a
-read-only texel buffer and the texture cache has an image over it, official
-copies the whole image into the buffer. Nothing compares which write is newer,
-so stale image bytes can land over a newer GPU write such as the queue's clear.
-The pull request's `8e04ef50` ("let the newest of an image's and a buffer's
-bytes win", not in official) adds exactly that comparison. A traced run that
-notes each image→buffer copy and each dispatch's written ranges is running.
+First suspect, wrong: `SynchronizeBufferFromImage` copying stale image bytes
+over the buffer (fixed in the pull request by `8e04ef50`). The traces showed no
+image→buffer copy on the queue.
+
+#### The cause: a swallowed clear (2026-12-03)
+
+Traced builds (`snap.py` to `snap5.py`, `metarun.py` in the working folder)
+logged every write path that touches the queue's placements for a whole run.
+These paths were dispatch writes, image GPU writes, image→buffer copies, buffer
+creation, uploads, fills, command-processor writes, DMA copies and image
+write-backs.
+
+- The queue lives inside render-target memory. A 32 MB colour target at
+  `0x2000800000` covers every placement seen, and the queue's host buffer is one
+  large buffer from `0x2000800000`. Other compute work (`873701a7…`, 2 MB at
+  `0x2000800000`) writes that memory legitimately between frames.
+- Before every good run, the clear shader `db8fe7867eaef1bc` writes the queue's
+  0x810 bytes, then the job runs. Before the hung run, no clear of the new
+  placement reached any write path.
+- `RenderExecutor::TryConsumeComputeMetaClear` swallowed it. If a written
+  buffer of a dispatch starts at an address in the texture cache's metadata
+  registry (`m_surface_metas`), official records a metadata clear and skips the
+  dispatch. Registry entries leave only when memory is unmapped, so a stale one
+  stays on memory the game later reuses. Logged just before a hang:
+  `meta-clear consumed cs=db8fe7867eaef1bc base 20008c0000`, the queue's
+  placement in that run.
+
+| Build | Runs |
+| --- | --- |
+| Official + trace, metadata shortcut as is | hung |
+| Same build, `KYTY_X_META_RUN` (record the clear, still run the shader) | 3 of 3 reached the title; the shortcut matched 10–20 times per run |
+
+**Fix:** [`kytyps5-fixed`](../catalog/source-builds/kytyps5-fixed/README.md).
+It keeps the bookkeeping and always runs the shader, as the console does. The
+pull request's `8cacf9e9` narrows the same shortcut (one store, no images,
+inside the metadata range). That is why the pull request's head never hung, and
+why no single revert or port found it: the earlier surveys never touched this
+function. It can still skip a clear that covers a whole metadata slice, so the
+fix does not consume the dispatch at all.
+
+Why the earlier leads misled:
+- Official's bisect landed on `6030fde67f`, which changes timing.
+- Head's other memory changes are real but unrelated.
+- The rare hang comes from where the game's allocator puts the queue, not from
+  a race between threads.
 
 Hang reporting for either source: `hangNotes.h` and `masterSemaphore.cpp` from
 the [hang-hunting patch](../catalog/source-builds/kytyps5-debug/README.md), plus
@@ -785,7 +826,7 @@ shortest route.
 
 [PR 1495](https://github.com/KytyPS5/KytyPS5/pull/1495), head `989c5dcf2e`, base
 `6aaa533296`, against official `61db2f8`. Read and built; the runs are in the
-[investigation](#pragmata-loading-hang-open-investigation-2026-11-30).
+[investigation](#pragmata-loading-hang-solved-2026-12-03).
 
 | Measure | Result |
 | --- | --- |

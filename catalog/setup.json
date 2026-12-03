@@ -1,15 +1,16 @@
 {
   "builds": [
     {
-      "id": "kyty-re-engine",
-      "name": "RE Engine build of KytyPS5",
+      "id": "kytyps5-fixed",
+      "name": "KytyPS5 with Marquee's fixes",
       "system": "ps5",
       "titles": ["PPSA02530"],
       "emulator": "kytyps5",
-      "program": "builds/kyty-re-engine/kyty_emulator",
-      "script": "kyty-re-engine/build.sh",
+      "program": "builds/kytyps5-fixed/kyty_emulator",
+      "revision": "1",
+      "script": "kytyps5-fixed/build.sh",
       "required": true,
-      "why": "The official KytyPS5 hangs while loading PRAGMATA."
+      "why": "The released KytyPS5 hangs while loading PRAGMATA. This is the same version with Marquee's fix, and every KytyPS5 game uses it once built."
     },
     {
       "id": "kyty-demons-souls-keyboard",

@@ -1,0 +1,18 @@
+diff --git a/src/graphics/host_gpu/renderer/renderCompute.cpp b/src/graphics/host_gpu/renderer/renderCompute.cpp
+index e3aa8112..ad1bf855 100644
+--- a/src/graphics/host_gpu/renderer/renderCompute.cpp
++++ b/src/graphics/host_gpu/renderer/renderCompute.cpp
+@@ -75,8 +75,12 @@ bool RenderExecutor::TryConsumeComputeMetaClear(const ShaderComputeInputInfo& in
+ 			if (resource.written) {
+ 				const auto descriptor =
+ 				    DecodeNativeDescriptor<ShaderBufferResource>(resources.buffers[i]);
++				// Record the clear, but run the shader too. The registry keeps a metadata base
++				// after the guest reuses that memory for something else (PRAGMATA puts a transient
++				// work queue there), and skipping the dispatch then leaves the old bytes in place:
++				// the queue's clear is lost and the next job spins until the GPU times out.
+ 				if (cache.ClearMeta(descriptor.Base48())) {
+-					return true;
++					return false;
+ 				}
+ 			}
+ 		}

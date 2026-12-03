@@ -127,16 +127,30 @@ if [ ${#sound[@]} -eq 0 ]; then sound=(--setenv SDL_AUDIODRIVER dummy); fi
 program=()
 patched=${config%/kyty-demons-souls/xdg-config}/builds/kyty-demons-souls/kyty_emulator
 if [ -x "$patched" ]; then program=(--ro-bind "$patched" /app/kyty_emulator); fi
-# PRAGMATA hangs on the official build. Once catalog/source-builds/kyty-re-engine
-# has been built, that title alone uses it; it brings its own support files and
-# does not know --shader-cache. Delete the folder to go back.
+# catalog/source-builds/kytyps5-fixed: the official release's commit with
+# Marquee's patches (PRAGMATA's hang fix). Once built, every title of this runner
+# uses it; delete the folder to go back to the downloaded release.
+# Without it, PRAGMATA (which hangs on the release) uses
+# catalog/source-builds/kyty-re-engine if built; that build brings its own
+# support files and does not know --shader-cache.
 # MARQUEE_PRAGMATA_BUILD names a build folder for one run (testing); while it is
-# set, every title of this runner uses that build, not only PRAGMATA.
-re_engine=${MARQUEE_PRAGMATA_BUILD:-${config%/kytyps5/xdg-config}/builds/kyty-re-engine}
-if [[ $config == */kytyps5/xdg-config ]] && [ -x "$re_engine/kyty_emulator" ] \
+# set, every title of this runner uses that build.
+fixed=${config%/kytyps5/xdg-config}/builds/kytyps5-fixed
+re_engine=${config%/kytyps5/xdg-config}/builds/kyty-re-engine
+if [[ $config == */kytyps5/xdg-config ]] && [ -n "${MARQUEE_PRAGMATA_BUILD:-}" ] \
+    && [ -x "$MARQUEE_PRAGMATA_BUILD/kyty_emulator" ] && [ -d "$MARQUEE_PRAGMATA_BUILD/assets" ]; then
+    echo "KytyPS5: using the test build in $MARQUEE_PRAGMATA_BUILD" >&2
+    program=(--ro-bind "$MARQUEE_PRAGMATA_BUILD/kyty_emulator" /app/kyty_emulator
+        --ro-bind "$MARQUEE_PRAGMATA_BUILD/assets" /app/assets)
+    build=()
+elif [[ $config == */kytyps5/xdg-config ]] && [ -x "$fixed/kyty_emulator" ] \
+    && [ -d "$fixed/assets" ]; then
+    echo "KytyPS5: using the fixed official build in $fixed" >&2
+    program=(--ro-bind "$fixed/kyty_emulator" /app/kyty_emulator
+        --ro-bind "$fixed/assets" /app/assets)
+elif [[ $config == */kytyps5/xdg-config ]] && [ -x "$re_engine/kyty_emulator" ] \
     && [ -d "$re_engine/assets" ] \
-    && { [ -n "${MARQUEE_PRAGMATA_BUILD:-}" ] \
-        || grep -a -q -E '"titleId": *"PPSA02530"' "$game/sce_sys/param.json" 2>/dev/null; }; then
+    && grep -a -q -E '"titleId": *"PPSA02530"' "$game/sce_sys/param.json" 2>/dev/null; then
     echo "KytyPS5: using the RE Engine build in $re_engine" >&2
     program=(--ro-bind "$re_engine/kyty_emulator" /app/kyty_emulator
         --ro-bind "$re_engine/assets" /app/assets)

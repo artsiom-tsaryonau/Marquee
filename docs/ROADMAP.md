@@ -70,26 +70,40 @@ for a while, not completed, and play checks do not judge sound by themselves.
   runner in a hidden check. Open: saves across a restart, sound heard.
 - **Guilty Gear -Strive- (PS5)** reached the tutorial fight on `kytyps5` in a
   hidden check. Open: a Versus or Arcade match, saves, stutter, sound heard.
-- **PRAGMATA (PS5)** plays from Play on a title-only build of upstream's
-  unmerged RE Engine pull request (to the title through Play; walking in the
-  first corridor with the same source, about 13 fps there). Open: saves, sound
-  heard, frame rate, later areas
-  ([investigation](CONSOLE_PREPARATION.md#pragmata-loading-hang-open-investigation-2026-11-30)).
+- **PRAGMATA (PS5)** plays from Play on official KytyPS5 with Marquee's fix
+  ([kytyps5-fixed](../catalog/source-builds/kytyps5-fixed/README.md),
+  2026-12-03): title, intro, walking in the first corridor and the lobby. The
+  hang was official skipping one of the game's compute clears
+  ([cause](CONSOLE_PREPARATION.md#the-cause-a-swallowed-clear-2026-12-03)).
+  Open:
+  - frame rate, about 10–12 fps: CPU waits on the GPU at about 3,750 waits/s,
+    about 400 queue submits per frame, 530 MB/s of GPU→CPU downloads and 20,000
+    write-tracking faults/s (overlay, 2026-12-03)
+  - saves, sound heard, later areas
 - **One emulator per console, fixes in one place (owner goal, 2026-11-30).**
   Every PS5 game should run on the same KytyPS5, with the PRAGMATA fix and any
   later fix kept together: one build, official source plus one shared, ordered
   set of Marquee's patches in a single recipe. A patch goes in only after the
   other PS5 games still work with it, and is dropped once official has it.
   A title-only build is a stopgap that records why it exists and is retested
-  when official moves (with a copy of the saves). Today there are three:
-  official (the default), the RE Engine build for PRAGMATA and the Demon's Souls
-  fork. Steps (paused 2026-11-30; the separate build stays): find what PRAGMATA needs
+  when official moves (with a copy of the saves).
+  **Done for the `kytyps5` runner, 2026-12-03:**
+  [kytyps5-fixed](../catalog/source-builds/kytyps5-fixed/README.md) is the
+  pinned official commit plus Marquee's patch, used for every title of that
+  runner once built. On it, PRAGMATA plays, Guilty Gear holds 59–60 fps as on
+  the release, and TMNT is unchanged (stuck as on the release). The RE Engine
+  build is now only a fallback when the fixed build is missing. Left: Demon's
+  Souls still runs on its own fork; try it on this build (with a copy of its
+  save) and port what the fork has that it needs.
+  History: before that there were three: official (the default), the RE Engine
+  build for PRAGMATA and the Demon's Souls fork. Steps (paused 2026-11-30; the
+  separate build stays): find what PRAGMATA needs
   (switch tests did not repeat and a port left official's hang unchanged; the
   open lead is bisecting official's own history;
-  [state](CONSOLE_PREPARATION.md#pragmata-loading-hang-open-investigation-2026-11-30)); port them to current official; check Guilty Gear and TMNT; then try
+  [state](CONSOLE_PREPARATION.md#pragmata-loading-hang-solved-2026-12-03)); port them to current official; check Guilty Gear and TMNT; then try
   Demon's Souls on that build and port what its fork has that it needs.
   Bisecting official did not give a fix (2026-11-30): the hang looks timing
-  dependent ([findings](CONSOLE_PREPARATION.md#pragmata-loading-hang-open-investigation-2026-11-30)).
+  dependent ([findings](CONSOLE_PREPARATION.md#pragmata-loading-hang-solved-2026-12-03)).
   **Tried 2026-12-02: the RE Engine build does not become the one KytyPS5.**
   Guilty Gear reaches its tutorial fight on it with keys and a right picture,
   but at about 34 fps against 60 on official at the same point (both measured
