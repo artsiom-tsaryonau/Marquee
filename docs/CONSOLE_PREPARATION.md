@@ -655,6 +655,42 @@ commits that do not revert at all (`076d7d22`, `3d93aea0`, `875f4c84`,
 `9a7d856d`, `256042b0`, ...). Undoing those needs an on/off switch inside head
 for each mechanism, then the same survey.
 
+**What the job is (guest code read, 2026-12-03).** `0x8556…` disassembles
+cleanly as `gfx1013` (`llvm-mc` in the build image). It is a persistent-thread
+work queue:
+
+- **Claim buffer** (V# at user data `0x40`+`0x10`): offset 4 holds the item
+  count, read once; offset 8 is a claim counter, advanced by atomic add.
+- **Queue buffer** (V# at `0x40`):
+  - a ring of 512 four-byte slots at 0–2047, where 0 means empty
+  - item count at 2048, active workers at 2052, pop index at 2056 and push
+    index at 2060
+- **Push:** compare-swap a slot from 0 to the item, then add to the count.
+- **Termination:** a wave leaves when the count and the active workers are both
+  0.
+
+The ring and the counters fit in one page, so unbacked pages after the base
+cannot touch the queue. The queue is self-cleaning: a finished run leaves the
+ring and the counters at zero. All counters are reached only through atomics.
+The translation keeps those atomics, at device scope, in official and head
+alike. Inference: a run can only hang if it is given memory it did not write
+itself, either corrupt queue bytes or stale input items that make the traversal
+loop or explode. It hangs at random, about once in a hundred runs. That points
+at a timing race in how guest memory reaches the card, not at the shader. Two
+pull-request commits fix such races and are **not in official**:
+
+- `5c5beb37` holds staging-ring reservations until their consumer is
+  recorded. Official charges a reservation to the command buffer open when the
+  CPU wrote it. If that buffer is submitted before the consumer is recorded,
+  the ring can reuse the space before the card reads it. Official's
+  `b264ef67` sends more CPU-written data through the ring.
+- `59003fa9` re-applies the write watch after a guest `mprotect`. Without it,
+  the host stops seeing CPU writes to those pages. Its message says RE Engine
+  games protect GPU ranges hundreds of times a run.
+
+Next test: port each to official and run three times. Official has hung every
+time it has been run.
+
 Hang reporting for either source: `hangNotes.h` and `masterSemaphore.cpp` from
 the [hang-hunting patch](../catalog/source-builds/kytyps5-debug/README.md), plus
 a note and an optional `Flush()` at both dispatch sites (`report.py` among the
