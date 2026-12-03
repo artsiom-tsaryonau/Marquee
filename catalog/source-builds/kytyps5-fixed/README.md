@@ -166,6 +166,25 @@ recording about 4,000 draws and dispatches. Next: a sampling CPU profile of
 that thread. Patches are in `~/.cache/marquee-builds/pragmata-bisect/`
 (`readback*.py`, `copyengine.py`, `cpwrite2.py`).
 
+**CPU profile of the GPU thread** (`cpuprof.py`: the thread's CPU-time clock
+sampled at 1 kHz with `backtrace`, 10 s windows, corridor, revision 4 at
+13–14 fps). The thread is on the CPU only about 41% of the time; the rest it is
+blocked, on GPU waits or waiting for the game's threads. Of the samples:
+
+| Cost | Share |
+| --- | --- |
+| `PrepareBda` before each pointer-using dispatch: write-watch re-protection after uploads (`UpdatePageWatchers<true,false>` → `mprotect`), plus a contended lock | about 9.5% |
+| `ObtainBuffer` for written storage buffers: read-watch (no-access) protection (`UpdatePageWatchers<true,true>`) | about 8% |
+| Copying read-backs into guest memory (`TryWriteBacking`, 512 KB windows) | about 5% |
+| Lifting protection after read-backs (`UpdateProtection<false,true>`) | about 2% |
+
+These are the costs of page-protection write tracking: every page the game
+writes, or reads after the GPU wrote it, goes through a fault, a copy and
+`mprotect` calls each frame. With dozens of threads, each `mprotect` flushes
+the TLBs of every core running the process. Next idea: leave pages the CPU
+writes every frame unprotected and upload them each time. That needs care, as
+it is the emulator's correctness core.
+
 Also checked: 10 of 10 normal-Play starts of the shared build reached the
 title without a device loss (2026-12-03), so the early losses below are tied
 to the profiling builds.

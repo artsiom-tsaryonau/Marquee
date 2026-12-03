@@ -80,9 +80,9 @@ for a while, not completed, and play checks do not judge sound by themselves.
   ([cause](CONSOLE_PREPARATION.md#the-cause-a-swallowed-clear-2026-12-03)).
   Open:
   - frame rate, 12–15 fps after `thread-dispatch-on-gpu.patch` (10–12 before).
-    Left: guest CPU reads of GPU-written pages (about 1,000 a second, each a
-    GPU drain) and the GPU thread recording about 4,000 draws and dispatches a
-    frame ([profile](../catalog/source-builds/kytyps5-fixed/README.md#pragmata-indirect-dispatches-converted-on-the-gpu))
+    Left: the costs of page-protection write tracking (faults, read-backs,
+    `mprotect`), spread over several paths of about 5–10% each; read-back
+    queues were tried and do not help ([profile](../catalog/source-builds/kytyps5-fixed/README.md#pragmata-indirect-dispatches-converted-on-the-gpu))
   - saves, sound heard, later areas
 - **One emulator per console, fixes in one place (owner goal, 2026-11-30).**
   Every PS5 game should run on the same KytyPS5, with the PRAGMATA fix and any
