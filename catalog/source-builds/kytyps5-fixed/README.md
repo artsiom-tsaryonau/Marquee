@@ -157,10 +157,18 @@ the current frame. Tried, and not kept:
   With those, main-timeline waits fell from about 27,000 to 4,000–4,600 per
   10 s, but the frame rate fell to 8–12 fps. The copy shares the graphics
   family's hardware, so it waits behind the frame anyway.
-Next idea: the same read-back on a transfer-only family (the copy engine runs
-beside rendering), with game buffers created for concurrent sharing. Patches
-are in `~/.cache/marquee-builds/pragmata-bisect/` (`readback*.py`,
-`cpwrite2.py`).
+- **The same read-back on a transfer-only family** (the copy engine), with
+  every buffer created for concurrent sharing: 10–13 fps, waits about 4,400
+  and submits about 6,600 per 10 s.
+So the read-backs are not what limits the frame: taking them away moves the
+time rather than saving it. The GPU thread is busy about 70% of the frame,
+recording about 4,000 draws and dispatches. Next: a sampling CPU profile of
+that thread. Patches are in `~/.cache/marquee-builds/pragmata-bisect/`
+(`readback*.py`, `copyengine.py`, `cpwrite2.py`).
+
+Also checked: 10 of 10 normal-Play starts of the shared build reached the
+title without a device loss (2026-12-03), so the early losses below are tied
+to the profiling builds.
 
 Also seen: two of about ten profiled runs lost the device very early (tick
 45–46, setup screens), on builds with and without the read-back change. Not
