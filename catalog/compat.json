@@ -793,9 +793,9 @@
       "system": "ps5",
       "key": "PPSA06732",
       "status": "gameplay",
-      "checked": "2026-11-29",
+      "checked": "2026-12-03",
       "runner": "kytyps5",
-      "note": "Official KytyPS5 2026-11-26-61db2f8, hidden check: Story, new game, character select, first level; walked, attacked, defeated enemies and scored. 60 fps by the window title. Sound recorded (not listened to). The title screen times out into the intro. Unpacked from a debug (unencrypted) package. Online features are unavailable (no network). Saving and loading across restarts not checked. 2026-12-02: no longer passes the title screen on either build, with the hidden driver or a real keyboard. The emulator gets the keys, but the game never opens a pad (no PadOpen call in the emulator log; Guilty Gear opens one). Cause open.",
+      "note": "Official KytyPS5 2026-11-26-61db2f8, hidden check: Story, new game, character select, first level; walked, attacked, defeated enemies and scored. 60 fps by the window title. Sound recorded (not listened to). The title screen times out into the intro. Unpacked from a debug (unencrypted) package. Online features are unavailable (no network). Saving and loading across restarts not checked. 2026-12-02: no longer passes the title screen on either build, with the hidden driver or a real keyboard. The emulator gets the keys, but the game never opens a pad (no PadOpen call in the emulator log; Guilty Gear opens one). 2026-12-03: cause found and fixed in catalog/source-builds/kytyps5-fixed (user-service-init.patch): the game polls the user service before initialising it, and the emulator's early login left it unable to seat the player (\"Couldn't assign user 1000 to player slot!\"). Through Play on that build: Press any button, Story, New Game, character select, intro, fighting in the first level at 60 fps.",
       "upstream": "No KytyPS5 report found on 2026-11-29.",
       "title": "Teenage Mutant Ninja Turtles: Shredder's Revenge"
     },

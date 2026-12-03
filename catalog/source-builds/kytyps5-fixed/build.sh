@@ -1,7 +1,7 @@
 #!/bin/sh
 # Build official KytyPS5 at the commit of Marquee's pinned release with
-# meta-clear-runs.patch, and install it for PRAGMATA. Needs git and rootless
-# Podman, and several GB.
+# Marquee's patches (every *.patch here, in name order), and install it for
+# the kytyps5 runner. Needs git and rootless Podman, and several GB.
 #
 #   catalog/source-builds/kytyps5-fixed/build.sh [Marquee data folder]
 #
@@ -11,7 +11,7 @@ set -eu
 # The commit behind KytyPS5-2026-11-26-61db2f8 (catalog/emulators/kytyps5.json).
 commit=61db2f8874d4a94fd2908a87cefa973ddc48ef6e
 # Raise with every change to the patches; catalog/setup.json asks for the same.
-revision=1
+revision=2
 recipe=$(cd "$(dirname "$0")" && pwd)
 data=${1:-${XDG_DATA_HOME:-$HOME/.local/share}/marquee}
 work=${MARQUEE_BUILD_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/marquee-builds/kytyps5-fixed}
@@ -22,7 +22,7 @@ mkdir -p "$work"
 git -C "$work/src" fetch -q origin || true
 git -C "$work/src" checkout -q --force "$commit"
 git -C "$work/src" submodule update -q --init --recursive --depth 1
-git -C "$work/src" apply "$recipe/meta-clear-runs.patch"
+for patch in "$recipe"/*.patch; do git -C "$work/src" apply "$patch"; done
 # The same build image as the RE Engine recipe. Link-time optimisation as in
 # the official release workflow (.github/workflows/build.yml).
 podman build -q -t marquee-kyty-build "$recipe/../kyty-demons-souls" > "$work/image.log"
@@ -38,6 +38,6 @@ out=$data/builds/kytyps5-fixed
 install -D -m 755 "$work/src/_Build/linux/kyty_emulator" "$out/kyty_emulator"
 rm -rf "${out:?}/assets"
 cp -r "$work/src/_Build/linux/assets" "$out/assets"
-printf '%s %s\n' "$commit" "$(sha256sum "$recipe/meta-clear-runs.patch" | cut -d' ' -f1)" > "$out/source.txt"
+{ echo "$commit"; (cd "$recipe" && sha256sum ./*.patch); } > "$out/source.txt"
 echo "$revision" > "$out/revision"
 echo "installed $out/kyty_emulator"

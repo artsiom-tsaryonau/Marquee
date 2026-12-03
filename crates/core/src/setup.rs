@@ -24,6 +24,10 @@ const RECIPE_FILES: &[(&str, &str)] = &[
         include_str!("../../../catalog/source-builds/kytyps5-fixed/meta-clear-runs.patch"),
     ),
     (
+        "kytyps5-fixed/user-service-init.patch",
+        include_str!("../../../catalog/source-builds/kytyps5-fixed/user-service-init.patch"),
+    ),
+    (
         "kyty-demons-souls/build.sh",
         include_str!("../../../catalog/source-builds/kyty-demons-souls/build.sh"),
     ),
@@ -539,7 +543,7 @@ mod tests {
             .join("builds/kytyps5-fixed/kyty_emulator");
         fs::create_dir_all(program.parent().unwrap()).unwrap();
         fs::write(&program, b"x").unwrap();
-        fs::write(program.with_file_name("revision"), "1\n").unwrap();
+        fs::write(program.with_file_name("revision"), "2\n").unwrap();
         let ready = core.title_setup("ps5", "PPSA02530").unwrap();
         assert!(need(&ready, "kytyps5-fixed").unwrap().ready);
         // A build from an older recipe counts as missing until it is rebuilt.

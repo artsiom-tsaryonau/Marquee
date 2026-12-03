@@ -66,8 +66,10 @@ for a while, not completed, and play checks do not judge sound by themselves.
   boot script; sound heard, a controller, a finished race; PS4 `.pkg` import, so
   this needs no hand preparation. The DLC archive is damaged (a second download
   is the same; a zeroed file header and no end record).
-- **TMNT: Shredder's Revenge (PS5)** reached gameplay on the general `kytyps5`
-  runner in a hidden check. Open: saves across a restart, sound heard.
+- **TMNT: Shredder's Revenge (PS5)** reaches fighting in the first level on
+  [kytyps5-fixed](../catalog/source-builds/kytyps5-fixed/README.md) (2026-12-03;
+  the release now ignores its keys at the title). Open: saves across a restart,
+  sound heard.
 - **Guilty Gear -Strive- (PS5)** reached the tutorial fight on `kytyps5` in a
   hidden check. Open: a Versus or Arcade match, saves, stutter, sound heard.
 - **PRAGMATA (PS5)** plays from Play on official KytyPS5 with Marquee's fix
@@ -91,7 +93,7 @@ for a while, not completed, and play checks do not judge sound by themselves.
   [kytyps5-fixed](../catalog/source-builds/kytyps5-fixed/README.md) is the
   pinned official commit plus Marquee's patch, used for every title of that
   runner once built. On it, PRAGMATA plays, Guilty Gear holds 59–60 fps as on
-  the release, and TMNT is unchanged (stuck as on the release). The RE Engine
+  the release, and TMNT plays again (second patch, below). The RE Engine
   build is now only a fallback when the fixed build is missing. Left: Demon's
   Souls still runs on its own fork; try it on this build (with a copy of its
   save) and port what the fork has that it needs.
@@ -124,19 +126,18 @@ for a while, not completed, and play checks do not judge sound by themselves.
   widening the RE Engine build. The recipe also builds without the official
   release's link-time optimisation (`CMAKE_INTERPROCEDURAL_OPTIMIZATION`), a
   smaller difference.
-  **Open: TMNT no longer passes its title screen, on either build.** No key
-  works, from the hidden driver or a real keyboard in a `--visible` run. The
-  emulator gets the keys (F2 opens its overlay, F8 reassigns the keyboard
-  player), but the game never opens a pad: no `PadOpen` in the emulator log
-  (`MARQUEE_KYTY_PRINTF=Console`), where Guilty Gear opens one. Ruled out: the
-  display, Xwayland 24.1.15 (24.1.14 behaves the same), focus, sandbox D-Bus
-  services, a gamepad taking player 1 and leftover saves. It reached the
-  first level on 2026-11-29 with the same official binary. Next: find what TMNT
-  waits for before opening its pad; its log shows Epic Online Services
-  warnings and a save mount that is not found yet.
+  **Solved 2026-12-03: TMNT ignored every key at its title screen**, on the
+  release and the RE Engine build. The game polls the user service before
+  initialising it. Official answered that first poll with the user's login, so
+  the game tried to seat the user before its player slots existed ("Couldn't
+  assign user 1000 to player slot!") and never opened a pad. Patch
+  `user-service-init.patch` in
+  [kytyps5-fixed](../catalog/source-builds/kytyps5-fixed/README.md) answers "not
+  initialised" until then, as the console does. On it TMNT reaches fighting in
+  the first level at 60 fps, and Guilty Gear and PRAGMATA are unchanged.
 
-  PRAGMATA itself is still only checked to the first corridor (about 13 fps);
-  its saves and sound are unchecked.
+  PRAGMATA itself is checked to the lobby after the first corridor (about
+  10–12 fps); its saves and sound are unchecked.
   Gran Turismo Sport is a **PS4** game, so its fix belongs to shadPS4, not
   KytyPS5. The same rule applies there: its fixes and The Last Guardian's are
   now one build (`shadps4-ngs2`, 2026-11-30); official and `order1886` remain.

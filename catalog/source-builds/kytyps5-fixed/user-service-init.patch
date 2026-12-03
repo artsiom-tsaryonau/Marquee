@@ -1,0 +1,46 @@
+diff --git a/src/libs/libUserService.cpp b/src/libs/libUserService.cpp
+index 6962e6a0..e86751eb 100644
+--- a/src/libs/libUserService.cpp
++++ b/src/libs/libUserService.cpp
+@@ -8,6 +8,7 @@
+ #include "loader/symbolDatabase.h"
+ 
+ #include <algorithm>
++#include <atomic>
+ #include <cstring>
+ #include <span>
+ #include <string>
+@@ -66,15 +67,22 @@ static void ListLoggedInUsers(std::span<int> user_ids) {
+ 	std::ranges::fill(user_ids.subspan(count), -1);
+ }
+ 
++// As on the console, events wait for sceUserServiceInitialize. A game that polls
++// before it (TMNT: Shredder's Revenge) would otherwise take the initial user's
++// login while its player slots are not set up yet, and never open a pad.
++static std::atomic_bool g_initialized {false};
++
+ static KYTY_SYSV_ABI int UserServiceInitialize(const void* /*params*/) {
+ 	PRINT_NAME();
+ 
++	g_initialized = true;
+ 	return OK;
+ }
+ 
+ static KYTY_SYSV_ABI int UserServiceInitialize2() {
+ 	PRINT_NAME();
+ 
++	g_initialized = true;
+ 	return OK;
+ }
+ 
+@@ -111,6 +119,10 @@ static KYTY_SYSV_ABI int UserServiceGetEvent(SceUserServiceEvent* event) {
+ 
+ 	EXIT_NOT_IMPLEMENTED(event == nullptr);
+ 
++	if (!g_initialized) {
++		return USER_SERVICE_ERROR_NOT_INITIALIZED;
++	}
++
+ 	static bool logged_in[Config::MAX_PLAYERS] = {};
+ 
+ 	for (int player = 0; player < Config::MAX_PLAYERS; player++) {

@@ -1,31 +1,39 @@
 # KytyPS5 with Marquee's fixes (official build)
 
-Official KytyPS5 hangs while loading PRAGMATA. `build.sh` builds the official
-commit behind Marquee's pinned release (`61db2f8`, KytyPS5-2026-11-26) with
-`meta-clear-runs.patch` (GPL-2.0, like the emulator) and installs it under
+`build.sh` builds the official commit behind Marquee's pinned release
+(`61db2f8`, KytyPS5-2026-11-26) with every `*.patch` in this folder, in name
+order (GPL-2.0, like the emulator). It installs the result under
 `<data>/builds/kytyps5-fixed/`. The `kytyps5` launcher then uses it for every
 title of that runner. Delete the folder to go back to the downloaded release.
 Without this build, PRAGMATA falls back to the
-[RE Engine build](../kyty-re-engine/README.md) if that one is built.
+[RE Engine build](../kyty-re-engine/README.md) if that one is built. Setup
+offers this build for PRAGMATA.
 
 This is the "one KytyPS5, fixes in one place" build from the
 [roadmap](../../../docs/ROADMAP.md): the official commit Marquee pins, plus
 Marquee's patches in this folder. Drop a patch once official has it, and move
 `commit` together with the pinned release in `catalog/emulators/kytyps5.json`.
+Raise `revision` in `build.sh` and `catalog/setup.json` with every change, so
+setup rebuilds older builds.
 
-**Checked 2026-12-03 through normal Play:**
+| Patch | Fixes |
+| --- | --- |
+| `meta-clear-runs.patch` | PRAGMATA hangs while loading (`Xid 109`) |
+| `user-service-init.patch` | TMNT: Shredder's Revenge ignores every key at "Press any button" |
+
+**Checked 2026-12-03 through normal Play (revision 2):**
 - PRAGMATA: title, intro, walking in the first corridor and the lobby, no
   `Xid`. About 10–12 fps there, limited by CPU waits on the GPU, as on the RE
   Engine build.
-- Guilty Gear -Strive-: tutorial fight at 59–60 fps, the same as the release,
-  with about 1,500 write-tracking faults/s as on the release.
-- TMNT: stops at "Press any button", unchanged; it never opens a pad, on the
-  release too.
+- Guilty Gear -Strive-: tutorial fight at 60 fps, the same as the release,
+  with about 1,400 write-tracking faults/s as on the release.
+- TMNT: Press any button, Story, New Game, character select, intro, and
+  fighting in the first level at 60 fps.
 
 The build matches the release's settings (Release, clang, ThinLTO); the release
 also builds its Qt launcher, which Marquee does not use.
 
-## The bug and the fix
+## PRAGMATA: a skipped clear
 
 To save work, official replaces a compute dispatch with a metadata clear when
 one of its written buffers starts at an address registered as a render target's
@@ -48,5 +56,20 @@ The pull request's commit `8cacf9e9` narrows the same shortcut: one store, no
 images, inside the metadata range. It can still skip a clear that covers a
 whole metadata slice, so this patch does not consume the dispatch at all.
 
+## TMNT: a login event too early
+
+TMNT's own layer polls `sceUserServiceGetEvent` (through its `UserService::Update`)
+before it calls `sceUserServiceInitialize`. Official answers the first poll
+with the initial user's login. The game then tries to seat user 1000 before its
+player slots exist ("ERROR: Couldn't assign user 1000 to player slot!" in the
+log) and never opens a pad, so no key works. Official sends the login only once.
+On the console, events before initialisation fail with
+`SCE_USER_SERVICE_ERROR_NOT_INITIALIZED`, so the login arrives on a later poll.
+The patch does the same.
+
+It worked on 2026-11-29 with the same binary and stopped by 2026-12-02. Why it
+worked then is not known; the 11-29 log is gone.
+
 Report upstream (written by the owner; KytyPS5 asks for human-written issues):
-the patch is one hunk in `RenderExecutor::TryConsumeComputeMetaClear`.
+each patch is one function in the emulator (`RenderExecutor::TryConsumeComputeMetaClear`;
+`UserServiceGetEvent` with `UserServiceInitialize`).
