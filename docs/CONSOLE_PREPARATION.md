@@ -632,6 +632,29 @@ makes head hang. About 20 minutes per run; suited to an unattended script like
 `bisect-step.sh`. Logs (`MARQUEE_KYTY_PRINTF=Console`): official logged 795
 pointer reads of pages without a buffer in one run.
 
+**Revert survey on head (2026-12-03).** `revert-survey.sh` and
+`patch-survey.sh` (in `~/.cache/marquee-builds/pragmata-bisect/`): for each
+commit, build head with that one commit undone and run PRAGMATA to the title up
+to four times. A graphics card timeout would mark the commit as needed. Several
+of the pull request's commits do not compile on their own (the parent of
+`0dbc2e8a` is one), so a plain `git revert` of a later commit can leave broken
+code. Those were undone by hand (`rv-<commit>-manual.diff`).
+
+| Commit undone on head | How | Result |
+| --- | --- | --- |
+| `54c7976b` keep the mapping behind a pointer store resident | `git revert` | Title 2 of 2. Not needed |
+| `df43b38d` run GPU and present threads ahead of guest threads | `git revert` | Title 2 of 2. Not needed |
+| `c9172b8c` spin short guest sleeps | `git revert` | Title 2 of 2. Not needed |
+| `36a931d8` umtx, stop aborting on guest misuse | `git revert` | Title 2 of 2. Not needed |
+| `88473ef6` serve a guest fault from an in-flight write-back | by hand: `PendingHotWriteBackTick` returns 0 | Title 2 of 2. Not needed |
+| `0dbc2e8a` age cached buffers by presented frames | by hand: back to the old cleanup timing, which counted cleanup runs | Title 2 of 2. Not needed |
+| `64bf0fa3` merge queued submissions into one Vulkan submit | by hand: flush every finished submission | Title 2 of 2. Not needed |
+
+None of the seven is needed on its own. The remaining candidates are the big
+commits that do not revert at all (`076d7d22`, `3d93aea0`, `875f4c84`,
+`9a7d856d`, `256042b0`, ...). Undoing those needs an on/off switch inside head
+for each mechanism, then the same survey.
+
 Hang reporting for either source: `hangNotes.h` and `masterSemaphore.cpp` from
 the [hang-hunting patch](../catalog/source-builds/kytyps5-debug/README.md), plus
 a note and an optional `Flush()` at both dispatch sites (`report.py` among the
