@@ -150,14 +150,13 @@ for a while, not completed, and play checks do not judge sound by themselves.
   now one build (`shadps4-ngs2`, 2026-11-30); official and `order1886` remain.
   **Moved to it, 2026-12-03:** Bloodborne, The Last of Us, Red Dead Redemption
   and KOF XV (each played to gameplay on it), besides The Last Guardian and
-  GT Sport. **Stray stays on the released v0.21.0:** on the patched build it
-  first hung on its first load, caused by Marquee's GT Sport patch giving every
-  shader permutation its own resource list (fixed in revision 3: only
-  permutations whose lists differ get one). It then crashes in the opening
-  (`access violation at 0x12cde45, read 0x7508`) on unpatched upstream
-  `8317cf4` too, so that crash comes from upstream after v0.21.0. Retest Stray
-  when the build moves to a newer upstream
-  ([notes](../catalog/source-builds/shadps4/README.md#stray-stays-on-the-release)).
+  GT Sport. **Stray stays on the released v0.21.0** (open, 2026-12-03): its
+  first-load hang came from Marquee's GT patch (fixed in revision 3); what
+  remains is an intermittent render-thread stall in the opening on upstream
+  `8317cf4`, patched or not, with shadPS4's GPU command thread spinning.
+  Revision 4 adds frame pointers so Unreal reports the stall instead of
+  crashing. Next steps in the
+  [notes](../catalog/source-builds/shadps4/README.md#stray-and-frame-pointers-revision-4).
   **How versions move (owner agreed, 2026-11-30):**
   - One fixed upstream commit per emulator plus small, separate patches. Not a
     permanent split: moving means applying them to newer code and testing it. A

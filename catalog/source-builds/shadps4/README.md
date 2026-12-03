@@ -4,7 +4,7 @@ Marquee's one shadPS4 build (runner `shadps4-ngs2`,
 `catalog/emulators/shadps4-ngs2.json`): The Last Guardian and Gran Turismo Sport
 need its patches, and Bloodborne, The Last of Us, Red Dead Redemption and
 KOF XV moved to it on 2026-12-03 after each was played to gameplay on it.
-Stray stays on the released shadPS4 (below); The Order: 1886 still has its own.
+Stray stays on the released shadPS4 (below). The Order: 1886 still has its own.
 The runner has the released shadPS4's per-game settings as seeds; its launcher
 copies any the shared folder lacks.
 Build with `marquee setup ps4 <title-id>`, the game's page, or `./build.sh` on
@@ -61,18 +61,41 @@ It also fixes a header that defined two variables. The playing and paused flag
 values, the compressed-block sample counting and VAG channel interleaving are
 assumptions that no test has confirmed by ear.
 
-## Stray stays on the release
+## Stray and frame pointers (revision 4)
 
-Checked 2026-12-03, Stray (`CUSA24899`) driven from Play to the opening:
+Stray (`CUSA24899`), checked 2026-12-03 from Play to the opening:
 
 | Build | Result |
 | --- | --- |
 | Released v0.21.0 | Opening alley, the cat walks and turns |
 | Revision 2 | Hangs on the first load (all threads asleep) |
-| Upstream `8317cf4`, no patches | Loads to the alley; of two longer runs, one crashed (the game's main thread: `access violation at 0x12cde45, read from 0x7508`; the picture freezes and one thread spins) and the other showed only a black picture |
-| Revision 3 | Loads; the same crash in 2 of 2 longer runs |
+| Upstream `8317cf4`, no patches | Loads to the alley; of two longer runs, one crashed and the other showed only a black picture |
+| Revision 3 | Loads; crashes in 2 of 2 longer runs |
+| Revision 3 built with frame pointers | Opening and walking in 3 of 3 runs, no crash |
+| Revision 4 (frame pointers) | Freezes in the opening in 2 of 2 runs, then Unreal's own error: `GameThread timed out waiting for RenderThread after 120.00 secs` |
+| Revision 4 + interrupt for RELEASE_MEM select 3 (undoing upstream `3ab91d2b`) | Stray does use select 3, but it still froze in the first run (test stopped there) |
 
-The crash happens without Marquee's patches, so it comes from upstream changes
-after v0.21.0. A guess, not tested: shadPS4's own Ngs2 sound library, which was
-implemented in that span and which Stray uses even though its folder of dumped
-modules has Sony's. Retest when the build moves to a newer upstream.
+The crash: `access violation at 0x12cde45, read from 0x7508` on the game's main
+thread, after which the picture freezes and one thread spins. The code there
+walks the frame-pointer chain (`[rbp]` to the next frame, `[rbp+8]` the return
+address, up to 100 frames): Unreal Engine recording a call stack. On a PS4 that
+chain ends at the thread's start. When shadPS4's own code calls back into the
+game, as its Ngs2 library (implemented after v0.21.0) now does with the game's
+allocator, the chain continues into the emulator's frames, and a release build
+without frame pointers leaves arbitrary values in `rbp` there. The walk then
+reads through a garbage pointer.
+
+`build.sh` compiles with `-fno-omit-frame-pointer
+-mno-omit-leaf-frame-pointer` (revision 4), so the walk succeeds and the game
+reports its real error instead of crashing in the report: **the render thread
+stalls** in the opening, intermittently. A gdb dump at the freeze
+(`data/play-checks/stray-hang-g1/threads.txt`, not committed): the game's
+RenderThread waits on a condition, its RHIThread on a game mutex, its
+GnmInterruptThread in `sceKernelWaitEqueue`, and shadPS4's GpuComm thread spins
+(about 99% CPU) in `Liverpool::Process`/`ProcessCeQueue`, so the emulated command
+processor is waiting on something that never happens. Restoring the interrupt
+for RELEASE_MEM select 3 was not enough. Next: log what GpuComm waits on
+(WAIT_REG_MEM address/value or the CE/DE counters) at the freeze, or bisect the
+118 upstream commits since v0.21.0 (several runs per step: it is intermittent).
+The three good frame-pointer runs were luck. Stray stays on the released
+v0.21.0. Revision 4 rechecked the other six games to gameplay (2026-12-03).

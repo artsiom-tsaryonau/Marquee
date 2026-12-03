@@ -377,7 +377,7 @@
       "key": "CUSA24899",
       "status": "gameplay",
       "checked": "2026-11-29",
-      "note": "Walking the cat. Needs Sony's libSceLibcInternal.sprx in shadPS4's sys_modules folder, and the other dumped modules in sys_modules/CUSA24899. Sound present. Stays on the released shadPS4 (checked 2026-12-03): Marquee's patched build, on newer upstream, crashes in the opening.",
+      "note": "Walking the cat. Needs Sony's libSceLibcInternal.sprx in shadPS4's sys_modules folder, and the other dumped modules in sys_modules/CUSA24899. Sound present. Stays on the released shadPS4 (checked 2026-12-03): Marquee's patched build, on newer upstream, stalls in the opening (render thread).",
       "runner": "shadps4",
       "title": "Stray"
     },

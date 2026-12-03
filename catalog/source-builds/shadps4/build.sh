@@ -6,7 +6,7 @@
 set -eu
 commit=8317cf44e0ac0a8f2bcde36f369ede568a1bc5a1
 # Raise with catalog/setup.json whenever the commit or a patch changes.
-revision=3
+revision=4
 patches="marquee-ngs2.patch marquee-gt.patch"
 recipe=$(cd "$(dirname "$0")" && pwd)
 data=${1:-${XDG_DATA_HOME:-$HOME/.local/share}/marquee}
@@ -17,11 +17,16 @@ git -C "$work/src" fetch -q origin "$commit"
 git -C "$work/src" checkout -q --force "$commit"
 git -C "$work/src" submodule update -q --init --recursive --depth 1
 for patch in $patches; do git -C "$work/src" apply "$recipe/$patch"; done
+# Frame pointers in the emulator's own code: games that record a call stack
+# (Unreal Engine does) follow the frame chain into it when it calls them back.
+# Without them Stray crashes in its opening (see README).
+frame_pointers="-fno-omit-frame-pointer -mno-omit-leaf-frame-pointer"
 podman build -q -t marquee-shadps4-build "$recipe" > "$work/image.log"
 # CMake downloads one dependency, so only this step has a network.
 podman run --rm -v "$work:/work:Z" -w /work/src marquee-shadps4-build \
     cmake -S . -B ../build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-    -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ > "$work/configure.log"
+    -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+    "-DCMAKE_C_FLAGS=$frame_pointers" "-DCMAKE_CXX_FLAGS=$frame_pointers" > "$work/configure.log"
 podman run --rm --network=none -v "$work:/work:Z" -w /work/build marquee-shadps4-build \
     ninja > "$work/build.log"
 # The container matches Fedora 44, so the program runs on that host as it is.
