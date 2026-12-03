@@ -63,7 +63,8 @@ for a while, not completed, and play checks do not judge sound by themselves.
   [fix](CONSOLE_PREPARATION.md#the-red-tint-renderdoc-2026-11-30) removes the
   tint but faults the card in most runs; next: find the faulting copy); the
   missing 3D car in the showroom; update 1.69, which crashes in its
-  boot script; sound heard, a controller, a finished race; PS4 `.pkg` import, so
+  boot script (owner asked for this investigation 2026-12-03; only its PKG is
+  kept, so unpack it again first); sound heard, a controller, a finished race; PS4 `.pkg` import, so
   this needs no hand preparation. The DLC archive is damaged (a second download
   is the same; a zeroed file header and no end record).
 - **TMNT: Shredder's Revenge (PS5)** reaches fighting in the first level on
