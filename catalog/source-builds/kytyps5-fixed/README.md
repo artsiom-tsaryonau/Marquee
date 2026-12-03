@@ -129,6 +129,43 @@ waits per 10 s 34,500 before, 26,900 after. The rest of the frame is mostly the
 GPU thread recording about 1,700 draws and 2,250 dispatches a frame, and the
 guest's own reads of GPU-written memory.
 
+### What is left in PRAGMATA's frame (2026-12-03, after revision 4)
+
+A fault classifier sorted each guest read of GPU-written memory by the
+submission that last wrote it (10 s windows, corridor). About 470 reads a
+second land on 55–121 pages of 64 KB, each about once a frame:
+
+| Last writer | Reads per 10 s |
+| --- | --- |
+| Already finished on the GPU | 4,450 (94%) |
+| Still recording | 260 |
+| Submitted, not finished | about 7 |
+
+Official still records each read-back into the open command buffer, submits
+it and waits for everything queued, so a read of long-finished data waits for
+the current frame. Tried, and not kept:
+- **`WRITE_DATA` in GPU order** (`BufferCache::WriteMemory`, the experiment's
+  `KYTY_X_CP_WRITE` made the default). It removed about 55 waits a second of
+  2.2 ms each, but the time moved to the guest's next read: 13–14 fps against
+  14.
+- **A second queue of the graphics family for finished-writer read-backs.**
+  The interval map of write ticks needed three more writers than the obvious
+  one before it stopped returning stale bytes:
+  - pointer (BDA) stores, counted as writing all memory
+  - buffer merges
+  - image bytes copied into texel buffers
+  With those, main-timeline waits fell from about 27,000 to 4,000–4,600 per
+  10 s, but the frame rate fell to 8–12 fps. The copy shares the graphics
+  family's hardware, so it waits behind the frame anyway.
+Next idea: the same read-back on a transfer-only family (the copy engine runs
+beside rendering), with game buffers created for concurrent sharing. Patches
+are in `~/.cache/marquee-builds/pragmata-bisect/` (`readback*.py`,
+`cpwrite2.py`).
+
+Also seen: two of about ten profiled runs lost the device very early (tick
+45–46, setup screens), on builds with and without the read-back change. Not
+yet looked at.
+
 Report upstream (written by the owner; KytyPS5 asks for human-written issues):
 each patch is one function in the emulator (`RenderExecutor::TryConsumeComputeMetaClear`;
 `UserServiceGetEvent` with `UserServiceInitialize`; `IsSupportedDepthTextureEncoding`), except
