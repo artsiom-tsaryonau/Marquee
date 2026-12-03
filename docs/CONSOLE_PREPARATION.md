@@ -868,6 +868,15 @@ ShadPKG (which then crashes) for its `sce_sys`. Both ran in a sandbox without
 network. Use the real `sce_sys/param.sfo`: `app_param.sfo` has `SYSTEM_VER=0`,
 which hangs a save search (the fork's notes).
 
+**Files kept (cleanup 2026-12-03, owner's choice):**
+- The base 1.00 game in the library: `imported-roms/ps4/CUSA02168`. The
+  staging link `.staging/gtsport/game-base/CUSA02168` points to it.
+- Update 1.69 only as its PKG in the downloads folder. Unpack it again with
+  the tools above to test it.
+
+The RARs, the base PKG, and the staging copies of the base and the unpacked
+update were deleted. All of them were re-downloadable or duplicates.
+
 Test runs used their own profile (`HOME` and XDG folders), a hidden gamescope
 display and silent audio, on an RTX 5090.
 
