@@ -715,6 +715,31 @@ two questions. Did the hung run start from a clean queue (counters 0, ring
 empty)? And did its page table point at the buffer the cache thinks owns the
 page?
 
+**Snapshot result (2026-12-03): the hung run starts on a dirty queue.**
+- The four pages behind the pointer base hold the job's input. In the hung run
+  they are byte-identical to the 99 good runs before it, and the page table is
+  right.
+- The queue is the 0x810-byte descriptor buffer (512 slots and 4 counters).
+
+| Run | Queue address | Queue at dispatch |
+| --- | --- | --- |
+| 81–85 (good) | `0x2000990000` | all zero |
+| 86 (hung) | `0x20008c0000` | 516 nonzero words; counters `6d9aad64 6da6b366 6d9aa960 6d96a55e` |
+
+The game takes the queue from a transient allocator and clears it just before
+the job. In the hung run the allocator had moved it onto memory that held other
+data; the values look like packed colour, so probably a render target. The
+clear never reached the bytes the job read, and the active-worker count of
+about 1.8 billion never drains.
+
+Suspect: official's `SynchronizeBufferFromImage`. When a range is bound as a
+read-only texel buffer and the texture cache has an image over it, official
+copies the whole image into the buffer. Nothing compares which write is newer,
+so stale image bytes can land over a newer GPU write such as the queue's clear.
+The pull request's `8e04ef50` ("let the newest of an image's and a buffer's
+bytes win", not in official) adds exactly that comparison. A traced run that
+notes each image→buffer copy and each dispatch's written ranges is running.
+
 Hang reporting for either source: `hangNotes.h` and `masterSemaphore.cpp` from
 the [hang-hunting patch](../catalog/source-builds/kytyps5-debug/README.md), plus
 a note and an optional `Flush()` at both dispatch sites (`report.py` among the
