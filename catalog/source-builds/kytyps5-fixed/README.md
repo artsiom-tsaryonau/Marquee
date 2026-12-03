@@ -20,17 +20,16 @@ setup rebuilds older builds.
 | --- | --- |
 | `depth-dcc-bits.patch` | Demon's Souls exits in character creation: "unsupported sampled depth image" |
 | `meta-clear-runs.patch` | PRAGMATA hangs while loading (`Xid 109`) |
+| `thread-dispatch-on-gpu.patch` | PRAGMATA's frame rate: about 1,100 times a second the emulator read an indirect dispatch's thread counts back to the CPU, draining the GPU each time |
 | `user-service-init.patch` | TMNT: Shredder's Revenge ignores every key at "Press any button" |
 
-**Checked 2026-12-03 through normal Play (revision 2; revision 3 only adds
-`depth-dcc-bits.patch`, which changes nothing for a game that did not exit there):**
+**Checked 2026-12-03 through normal Play (revision 4):**
 - PRAGMATA: title, intro, walking in the first corridor and the lobby, no
-  `Xid`. About 10–12 fps there, limited by CPU waits on the GPU, as on the RE
-  Engine build.
-- Guilty Gear -Strive-: tutorial fight at 60 fps, the same as the release,
-  with about 1,400 write-tracking faults/s as on the release.
-- TMNT: Press any button, Story, New Game, character select, intro, and
-  fighting in the first level at 60 fps.
+  `Xid`. 12–15 fps there, about 14 on average (10–12 before revision 4).
+- Guilty Gear -Strive-: tutorial fight at 58–60 fps, the same as the release.
+- TMNT: menus to character select at 60 fps. Fighting in the first level was
+  checked on revision 2; revision 4 changes only thread-dimension indirect
+  dispatches.
 
 The build matches the release's settings (Release, clang, ThinLTO); the release
 also builds its Qt launcher, which Marquee does not use.
@@ -89,6 +88,36 @@ two builds store saves differently, so a move also needs a save conversion.
   metadata range or with an unsupported compression setting. Next: log that
   texture's descriptor and `ImageInfo::metadata` and compare with the fork.
 
+## PRAGMATA: indirect dispatches converted on the GPU
+
+A wait profile (call stacks of every blocking GPU wait and every submit, 10 s
+windows in the first corridor, 2026-12-03) put the emulator's GPU thread at
+about 28% blocked. A blocked wait is about 0.07 ms, but each one drains the
+GPU and splits the command stream (about 4,000 submits a second). The causes:
+
+| Source | Waits per 10 s |
+| --- | --- |
+| `DispatchIndirect` in thread dimensions: the CPU reads the guest's thread counts first (`ReadGuestMemory`) | 11,000 |
+| Guest CPU reads of GPU-written pages (fault, then download on the GPU thread) | 10,000 on each side |
+| Faults from `DrawIndirectMulti` and `WriteData` | about 700 |
+
+`thread-dispatch-on-gpu.patch` brings the idea of the pull request's
+`cafef8b5` to official, in a smaller form:
+- A one-thread helper pass turns the thread counts into group counts and
+  extents, in a GPU ring (head's `threadDispatch.cpp` and
+  `gpu_dispatch_threads.comp`).
+- The dispatch is then a plain `vkCmdDispatchIndirect`.
+- The shader's existing `GetDispatchThreadExtent` reads the extents through a
+  64-bit address held in its three dispatch-thread shader-data dwords. This
+  uses a new pipeline flag, `dispatch_thread_limit_on_gpu`. Head added a new IR
+  opcode and pass changes instead.
+
+Same route, non-LTO builds with the profiler: 12 fps before, 13–14 fps after;
+waits per 10 s 34,500 before, 26,900 after. The rest of the frame is mostly the
+GPU thread recording about 1,700 draws and 2,250 dispatches a frame, and the
+guest's own reads of GPU-written memory.
+
 Report upstream (written by the owner; KytyPS5 asks for human-written issues):
 each patch is one function in the emulator (`RenderExecutor::TryConsumeComputeMetaClear`;
-`UserServiceGetEvent` with `UserServiceInitialize`; `IsSupportedDepthTextureEncoding`).
+`UserServiceGetEvent` with `UserServiceInitialize`; `IsSupportedDepthTextureEncoding`), except
+`thread-dispatch-on-gpu.patch`, which is a port of the pull request's `cafef8b5`.

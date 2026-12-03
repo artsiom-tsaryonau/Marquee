@@ -1,0 +1,473 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 40a05c17..e250abfb 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -368,6 +368,7 @@ add_gpu_blit_shader(gpu_imgui_hdr gpu_video_out_overlay.frag -DIMGUI_HDR=1)
+ add_gpu_blit_shader(gpu_pssr_linear gpu_pssr_linear.comp)
+ add_gpu_blit_shader(gpu_bvh_mirror gpu_bvh_mirror.comp)
+ add_gpu_blit_shader(gpu_bvh_walk gpu_bvh_mirror.comp -DWALK=1)
++add_gpu_blit_shader(gpu_dispatch_threads gpu_dispatch_threads.comp)
+ # At SPIR-V 1.6 glslang declares a task shader's workgroup size with LocalSizeId, which needs maintenance4.
+ add_gpu_blit_shader(gpu_mesh_indirect gpu_mesh_indirect.task --target-env spirv1.5)
+ list(APPEND kyty_emulator_src ${gpu_blit_shader_headers})
+diff --git a/src/graphics/guest_gpu/graphicsRun.cpp b/src/graphics/guest_gpu/graphicsRun.cpp
+index 70df7ad8..d5f70cdc 100644
+--- a/src/graphics/guest_gpu/graphicsRun.cpp
++++ b/src/graphics/guest_gpu/graphicsRun.cpp
+@@ -890,12 +890,6 @@ void CommandProcessor::ProcessPssr(const Pssr::Request& request) {
+ 
+ void CommandProcessor::DispatchIndirect(uint64_t args_addr, uint32_t mode) {
+ 	EXIT_NOT_IMPLEMENTED(args_addr == 0 || (args_addr & 3u) != 0);
+-	if ((mode & Pm4::COMPUTE_DISPATCH_INITIATOR_USE_THREAD_DIMENSIONS) != 0) {
+-		vk::DispatchIndirectCommand args;
+-		LibKernel::Memory::ReadGuestMemory(args_addr, &args, sizeof(args));
+-		DispatchDirect(args.x, args.y, args.z, mode);
+-		return;
+-	}
+ 	m_sh_ctx.SetCsWaveSize(Pm4::ComputeWaveSize(mode));
+ 	m_renderer.GetRenderExecutor().DispatchIndirect(CurrentBuffer(), args_addr, mode,
+ 	                                                IsAsyncComputeQueue());
+diff --git a/src/graphics/host_gpu/renderer/render.h b/src/graphics/host_gpu/renderer/render.h
+index f5e67da4..fa672fd3 100644
+--- a/src/graphics/host_gpu/renderer/render.h
++++ b/src/graphics/host_gpu/renderer/render.h
+@@ -7,9 +7,11 @@
+ #include "graphics/host_gpu/renderer/pipeline/descriptors.h"
+ #include "graphics/host_gpu/renderer/pipeline/pipelineCache.h"
+ #include "graphics/host_gpu/renderer/renderTarget.h"
++#include "graphics/host_gpu/renderer/threadDispatch.h"
+ #include "graphics/host_gpu/renderer/upscaler/upscaler.h"
+ #include "graphics/host_gpu/vulkanCommon.h"
+ 
++#include <memory>
+ #include <array>
+ #include <span>
+ #include <vector>
+@@ -191,6 +193,7 @@ private:
+ 	void                      ResetBindings();
+ 	[[nodiscard]] bool        TryConsumeComputeMetaClear(const ShaderComputeInputInfo& input,
+ 	                                                     const CommandBuffer&          buffer);
++	[[nodiscard]] ThreadDispatcher& ThreadDispatch();
+ 	[[nodiscard]] bool TryConsumeComputeFill(const ShaderComputeInputInfo& input,
+ 	                                        CommandBuffer& command, uint32_t group_x,
+ 	                                        uint32_t group_y, uint32_t group_z, uint32_t mode);
+@@ -221,6 +224,7 @@ private:
+ 	std::vector<ImageId>                  m_bound_images;
+ 	std::vector<vk::DescriptorImageInfo>  m_descriptor_images;
+ 	std::vector<vk::WriteDescriptorSet>   m_descriptor_writes;
++	std::unique_ptr<ThreadDispatcher>     m_thread_dispatch;
+ 	vk::DescriptorSetLayout               m_pssr_descriptor_layout = nullptr;
+ 	vk::PipelineLayout                    m_pssr_pipeline_layout   = nullptr;
+ 	vk::Pipeline                          m_pssr_pipeline          = nullptr;
+diff --git a/src/graphics/host_gpu/renderer/renderCompute.cpp b/src/graphics/host_gpu/renderer/renderCompute.cpp
+index ad1bf855..c4fa5324 100644
+--- a/src/graphics/host_gpu/renderer/renderCompute.cpp
++++ b/src/graphics/host_gpu/renderer/renderCompute.cpp
+@@ -1,3 +1,4 @@
++#include "graphics/host_gpu/renderer/threadDispatch.h"
+ #include "common/assert.h"
+ #include "common/common.h"
+ #include "common/debugCounters.h"
+@@ -260,6 +261,13 @@ static void BindSharedMemory(RenderContext& context, ShaderComputeInputInfo& inp
+ 		cache.ReadMemory(indirect_args, sizeof(vk::DispatchIndirectCommand));
+ 		std::memcpy(input.workgroup_counts, reinterpret_cast<const void*>(indirect_args),
+ 		            sizeof(input.workgroup_counts));
++		if (input.dispatch_thread_dimensions) {
++			for (uint32_t axis = 0; axis < 3u; ++axis) {
++				const auto size              = std::max(input.threads_num[axis], 1u);
++				const auto threads           = input.workgroup_counts[axis];
++				input.workgroup_counts[axis] = threads / size + (threads % size != 0u);
++			}
++		}
+ 	}
+ 	// LDS has no contents to preserve between dispatches. The existing shader hazard
+ 	// barriers also order other users of this GPU-only utility buffer.
+@@ -278,6 +286,13 @@ static void BindSharedMemory(RenderContext& context, ShaderComputeInputInfo& inp
+ 	bindings.shared_memory = {storage.Handle(), 0, size};
+ }
+ 
++ThreadDispatcher& RenderExecutor::ThreadDispatch() {
++	if (m_thread_dispatch == nullptr) {
++		m_thread_dispatch = std::make_unique<ThreadDispatcher>(m_context);
++	}
++	return *m_thread_dispatch;
++}
++
+ static bool HasStorageWrites(const ShaderComputeInputInfo& input_info,
+                              const PreparedBindings&       bindings) {
+ 	const auto& images = input_info.stage.module->info.info.images;
+@@ -496,8 +511,8 @@ void RenderExecutor::DispatchDirect(CommandBuffer& buffer, uint32_t thread_group
+ 
+ void RenderExecutor::DispatchIndirect(CommandBuffer& buffer, uint64_t args_addr, uint32_t mode,
+                                       bool async_compute) {
+-	EXIT_IF(args_addr == 0 || (args_addr & 3u) != 0 ||
+-	        (mode & Pm4::COMPUTE_DISPATCH_INITIATOR_USE_THREAD_DIMENSIONS) != 0);
++	EXIT_IF(args_addr == 0 || (args_addr & 3u) != 0);
++	const bool thread_dimensions = (mode & Pm4::COMPUTE_DISPATCH_INITIATOR_USE_THREAD_DIMENSIONS) != 0;
+ 	m_context.GetCommandScheduler().PopPendingOperations();
+ 	Common::LockGuard lock(m_context.GetMutex());
+ 	vk::DispatchIndirectCommand args {};
+@@ -513,6 +528,8 @@ void RenderExecutor::DispatchIndirect(CommandBuffer& buffer, uint64_t args_addr,
+ 	ShaderComputeInputInfo input_info {};
+ 	input_info.async_compute = async_compute;
+ 	input_info.indirect_args_address = args_addr;
++	input_info.dispatch_thread_dimensions   = thread_dimensions;
++	input_info.dispatch_thread_limit_on_gpu = thread_dimensions;
+ 	m_context.GetImageHeap().BeginDraw();
+ 	if (!m_context.GetPipelineCache().GetComputeProgram(cs_regs, input_info)) return;
+ 	buffer.EndRendering();
+@@ -537,6 +554,24 @@ void RenderExecutor::DispatchIndirect(CommandBuffer& buffer, uint64_t args_addr,
+ 	    args_addr, sizeof(vk::DispatchIndirectCommand), false);
+ 	EXIT_IF((args_offset & 3u) != 0);
+ 	RebindBuffers(bindings);
++	ThreadDispatcher::Record dispatch_record {args_buffer->Handle(), args_offset, 0};
++	if (thread_dimensions) {
++		const auto& limits = m_context.GetGraphics().physical_device_properties.limits;
++		const std::array<uint32_t, 3> local_size {std::max(input_info.threads_num[0], 1u),
++		                                          std::max(input_info.threads_num[1], 1u),
++		                                          std::max(input_info.threads_num[2], 1u)};
++		const std::array<uint32_t, 3> max_groups {limits.maxComputeWorkGroupCount[0],
++		                                          limits.maxComputeWorkGroupCount[1],
++		                                          limits.maxComputeWorkGroupCount[2]};
++		dispatch_record = ThreadDispatch().Convert(buffer.Handle(), args_buffer->Handle(),
++		                                           args_offset, local_size, max_groups);
++		if (program.bindings.dispatch_thread_dword != ShaderRecompiler::IR::PushData::NoStart) {
++			auto* words = bindings.shader_data.data() + program.bindings.dispatch_thread_dword;
++			words[0]    = static_cast<uint32_t>(dispatch_record.limit_address);
++			words[1]    = static_cast<uint32_t>(dispatch_record.limit_address >> 32u);
++			words[2]    = 0;
++		}
++	}
+ 	CommitBindings(buffer, vk::PipelineBindPoint::eCompute, pipeline,
+ 	               std::span {&descriptor_stage, 1u});
+ 	const auto vk_buffer = buffer.Handle();
+@@ -544,7 +579,7 @@ void RenderExecutor::DispatchIndirect(CommandBuffer& buffer, uint64_t args_addr,
+ 		ShaderWriteHazardBarrier(vk_buffer, vk::PipelineStageFlagBits::eComputeShader);
+ 	}
+ 	vk_buffer.bindPipeline(vk::PipelineBindPoint::eCompute, pipeline.pipeline);
+-	vk_buffer.dispatchIndirect(args_buffer->Handle(), args_offset);
++	vk_buffer.dispatchIndirect(dispatch_record.buffer, dispatch_record.groups_offset);
+ 	Common::DebugCounters::Add(Common::DebugCounters::Counter::Dispatches);
+ 	ShaderAccessBarrier(vk_buffer, vk::PipelineStageFlagBits::eComputeShader);
+ 	ResetBindings();
+diff --git a/src/graphics/host_gpu/renderer/renderPssr.cpp b/src/graphics/host_gpu/renderer/renderPssr.cpp
+index 7967765c..15e32454 100644
+--- a/src/graphics/host_gpu/renderer/renderPssr.cpp
++++ b/src/graphics/host_gpu/renderer/renderPssr.cpp
+@@ -1,3 +1,4 @@
++#include "graphics/host_gpu/renderer/threadDispatch.h"
+ #include "common/assert.h"
+ #include "common/threads.h"
+ #include "gpu_blit_shaders/gpu_pssr_linear_spv.h"
+diff --git a/src/graphics/host_gpu/renderer/threadDispatch.cpp b/src/graphics/host_gpu/renderer/threadDispatch.cpp
+new file mode 100644
+index 00000000..7e862942
+--- /dev/null
++++ b/src/graphics/host_gpu/renderer/threadDispatch.cpp
+@@ -0,0 +1,129 @@
++#include "graphics/host_gpu/renderer/threadDispatch.h"
++
++#include "common/assert.h"
++#include "common/common.h"
++#include "gpu_blit_shaders/gpu_dispatch_threads_spv.h"
++#include "graphics/host_gpu/graphicContext.h"
++#include "graphics/host_gpu/renderer/renderContext.h"
++#include "graphics/host_gpu/vulkanCommon.h"
++
++#include <algorithm>
++
++namespace Libs::Graphics {
++
++namespace {
++
++struct ConvertParameters {
++	uint32_t source_word;
++	uint32_t target_word;
++	uint32_t local_size[3];
++	uint32_t max_groups[3];
++};
++
++} // namespace
++
++ThreadDispatcher::ThreadDispatcher(RenderContext& context)
++    : m_context(context),
++      m_records(context.GetGraphics(), context.GetCommandScheduler(), MemoryUsage::DeviceLocal, 0,
++                vk::BufferUsageFlagBits::eStorageBuffer | vk::BufferUsageFlagBits::eIndirectBuffer |
++                    vk::BufferUsageFlagBits::eTransferDst |
++                    vk::BufferUsageFlagBits::eShaderDeviceAddress,
++                uint64_t {RecordBytes} * RecordCount) {
++	auto&                                graphics = context.GetGraphics();
++	const vk::DescriptorSetLayoutBinding bindings[] {
++	    {0, vk::DescriptorType::eStorageBuffer, 1, vk::ShaderStageFlagBits::eCompute, nullptr},
++	    {1, vk::DescriptorType::eStorageBuffer, 1, vk::ShaderStageFlagBits::eCompute, nullptr},
++	};
++	vk::DescriptorSetLayoutCreateInfo layout_info {};
++	layout_info.flags        = vk::DescriptorSetLayoutCreateFlagBits::ePushDescriptorKHR;
++	layout_info.bindingCount = std::size(bindings);
++	layout_info.pBindings    = bindings;
++	RequireVulkanSuccess(
++	    graphics.device.createDescriptorSetLayout(&layout_info, nullptr, &m_set_layout),
++	    "create thread-dispatch descriptor layout");
++
++	const vk::PushConstantRange  push {vk::ShaderStageFlagBits::eCompute, 0,
++	                                   sizeof(ConvertParameters)};
++	vk::PipelineLayoutCreateInfo pipeline_layout_info {};
++	pipeline_layout_info.setLayoutCount         = 1;
++	pipeline_layout_info.pSetLayouts            = &m_set_layout;
++	pipeline_layout_info.pushConstantRangeCount = 1;
++	pipeline_layout_info.pPushConstantRanges    = &push;
++	RequireVulkanSuccess(
++	    graphics.device.createPipelineLayout(&pipeline_layout_info, nullptr, &m_pipeline_layout),
++	    "create thread-dispatch pipeline layout");
++
++	const auto                    module = CompileSPV(GPU_DISPATCH_THREADS_SPV, graphics.device);
++	vk::ComputePipelineCreateInfo pipeline_info {};
++	pipeline_info.stage.stage  = vk::ShaderStageFlagBits::eCompute;
++	pipeline_info.stage.module = module;
++	pipeline_info.stage.pName  = "main";
++	pipeline_info.layout       = m_pipeline_layout;
++	const auto result          = graphics.device.createComputePipelines(
++	    nullptr, 1, &pipeline_info, nullptr, &m_pipeline);
++	graphics.device.destroyShaderModule(module, nullptr);
++	RequireVulkanSuccess(result, "create thread-dispatch pipeline");
++	SetVulkanObjectNameF(graphics.device, m_pipeline, "Thread Dispatch Records");
++}
++
++ThreadDispatcher::~ThreadDispatcher() {
++	auto& device = m_context.GetGraphics().device;
++	device.destroyPipeline(m_pipeline, nullptr);
++	device.destroyPipelineLayout(m_pipeline_layout, nullptr);
++	device.destroyDescriptorSetLayout(m_set_layout, nullptr);
++}
++
++ThreadDispatcher::Record ThreadDispatcher::Next() {
++	const auto offset = vk::DeviceSize {m_next} * RecordBytes;
++	m_next            = (m_next + 1u) % RecordCount;
++	return {m_records.Handle(), offset, m_records.BufferDeviceAddress() + offset + 16u};
++}
++
++ThreadDispatcher::Record ThreadDispatcher::Convert(vk::CommandBuffer command, vk::Buffer source,
++                                                   vk::DeviceSize          source_offset,
++                                                   std::array<uint32_t, 3> local_size,
++                                                   std::array<uint32_t, 3> max_groups) {
++	const auto                     record    = Next();
++	const auto                     alignment = m_context.GetGraphics().StorageMinAlignment();
++	const auto                     aligned   = source_offset / alignment * alignment;
++	const vk::DescriptorBufferInfo infos[] {
++	    {source, aligned, source_offset - aligned + 12u},
++	    {record.buffer, 0, m_records.Size()},
++	};
++	std::array<vk::WriteDescriptorSet, 2> writes {};
++	for (uint32_t index = 0; index < writes.size(); ++index) {
++		writes[index].dstBinding      = index;
++		writes[index].descriptorCount = 1;
++		writes[index].descriptorType  = vk::DescriptorType::eStorageBuffer;
++		writes[index].pBufferInfo     = &infos[index];
++	}
++	const ConvertParameters parameters {static_cast<uint32_t>((source_offset - aligned) / 4u),
++	                                    static_cast<uint32_t>(record.groups_offset / 4u),
++	                                    {local_size[0], local_size[1], local_size[2]},
++	                                    {max_groups[0], max_groups[1], max_groups[2]}};
++
++	vk::MemoryBarrier before {};
++	before.srcAccessMask = vk::AccessFlagBits::eShaderWrite | vk::AccessFlagBits::eTransferWrite |
++	                       vk::AccessFlagBits::eShaderRead |
++	                       vk::AccessFlagBits::eIndirectCommandRead;
++	before.dstAccessMask = vk::AccessFlagBits::eShaderRead | vk::AccessFlagBits::eShaderWrite;
++	command.pipelineBarrier(vk::PipelineStageFlagBits::eAllCommands,
++	                        vk::PipelineStageFlagBits::eComputeShader, {}, 1, &before, 0, nullptr,
++	                        0, nullptr);
++	command.bindPipeline(vk::PipelineBindPoint::eCompute, m_pipeline);
++	command.pushDescriptorSetKHR(vk::PipelineBindPoint::eCompute, m_pipeline_layout, 0, writes);
++	command.pushConstants(m_pipeline_layout, vk::ShaderStageFlagBits::eCompute, 0,
++	                      sizeof(parameters), &parameters);
++	command.dispatch(1, 1, 1);
++	vk::MemoryBarrier after {};
++	after.srcAccessMask = vk::AccessFlagBits::eShaderWrite;
++	after.dstAccessMask =
++	    vk::AccessFlagBits::eIndirectCommandRead | vk::AccessFlagBits::eShaderRead;
++	command.pipelineBarrier(vk::PipelineStageFlagBits::eComputeShader,
++	                        vk::PipelineStageFlagBits::eDrawIndirect |
++	                            vk::PipelineStageFlagBits::eComputeShader,
++	                        {}, 1, &after, 0, nullptr, 0, nullptr);
++	return record;
++}
++
++} // namespace Libs::Graphics
+diff --git a/src/graphics/host_gpu/renderer/threadDispatch.h b/src/graphics/host_gpu/renderer/threadDispatch.h
+new file mode 100644
+index 00000000..db8b2cf1
+--- /dev/null
++++ b/src/graphics/host_gpu/renderer/threadDispatch.h
+@@ -0,0 +1,46 @@
++#ifndef EMULATOR_SRC_GRAPHICS_HOST_GPU_RENDERER_THREADDISPATCH_H_
++#define EMULATOR_SRC_GRAPHICS_HOST_GPU_RENDERER_THREADDISPATCH_H_
++
++#include "common/abi.h"
++#include "graphics/host_gpu/renderer/cache/streamBuffer.h"
++
++#include <array>
++#include <cstdint>
++
++namespace Libs::Graphics {
++
++class RenderContext;
++
++class ThreadDispatcher {
++public:
++	struct Record {
++		vk::Buffer     buffer;
++		vk::DeviceSize groups_offset = 0;
++		uint64_t       limit_address = 0;
++	};
++
++	explicit ThreadDispatcher(RenderContext& context);
++	~ThreadDispatcher();
++	KYTY_CLASS_NO_COPY(ThreadDispatcher);
++
++	[[nodiscard]] Record Convert(vk::CommandBuffer command, vk::Buffer source,
++	                             vk::DeviceSize source_offset, std::array<uint32_t, 3> local_size,
++	                             std::array<uint32_t, 3> max_groups);
++
++private:
++	static constexpr uint32_t RecordBytes = 32;
++	static constexpr uint32_t RecordCount = 4096;
++
++	[[nodiscard]] Record Next();
++
++	RenderContext&          m_context;
++	Buffer                  m_records;
++	uint32_t                m_next            = 0;
++	vk::DescriptorSetLayout m_set_layout      = nullptr;
++	vk::PipelineLayout      m_pipeline_layout = nullptr;
++	vk::Pipeline            m_pipeline        = nullptr;
++};
++
++} // namespace Libs::Graphics
++
++#endif // EMULATOR_SRC_GRAPHICS_HOST_GPU_RENDERER_THREADDISPATCH_H_
+diff --git a/src/graphics/host_gpu/shaders/gpu_dispatch_threads.comp b/src/graphics/host_gpu/shaders/gpu_dispatch_threads.comp
+new file mode 100644
+index 00000000..e9a9c05b
+--- /dev/null
++++ b/src/graphics/host_gpu/shaders/gpu_dispatch_threads.comp
+@@ -0,0 +1,46 @@
++#version 450
++
++layout(local_size_x = 1, local_size_y = 1, local_size_z = 1) in;
++
++layout(std430, binding = 0) readonly buffer Source {
++    uint source[];
++};
++
++layout(std430, binding = 1) buffer Target {
++    uint target[];
++};
++
++layout(push_constant) uniform Parameters {
++    uint source_word;
++    uint target_word;
++    uint local_x;
++    uint local_y;
++    uint local_z;
++    uint max_x;
++    uint max_y;
++    uint max_z;
++} parameters;
++
++uint Groups(uint threads, uint local_size) {
++    return threads / local_size + uint(threads % local_size != 0u);
++}
++
++void main() {
++    const uvec3 threads = uvec3(source[parameters.source_word], source[parameters.source_word + 1u],
++                                source[parameters.source_word + 2u]);
++    const uvec3 local_size =
++        max(uvec3(parameters.local_x, parameters.local_y, parameters.local_z), uvec3(1u));
++    uvec3 groups = uvec3(Groups(threads.x, local_size.x), Groups(threads.y, local_size.y),
++                         Groups(threads.z, local_size.z));
++    // Past the device limit the dispatch is undefined and a TDR, so it is skipped.
++    if (any(greaterThan(groups, uvec3(parameters.max_x, parameters.max_y, parameters.max_z)))) {
++        groups = uvec3(0u);
++    }
++    const uint base = parameters.target_word;
++    target[base + 0u] = groups.x;
++    target[base + 1u] = groups.y;
++    target[base + 2u] = groups.z;
++    target[base + 4u] = threads.x;
++    target[base + 5u] = threads.y;
++    target[base + 6u] = threads.z;
++}
+diff --git a/src/graphics/shader/recompiler/backend/spirv/spirvEmitterFlow.cpp b/src/graphics/shader/recompiler/backend/spirv/spirvEmitterFlow.cpp
+index c45e5973..a18071aa 100644
+--- a/src/graphics/shader/recompiler/backend/spirv/spirvEmitterFlow.cpp
++++ b/src/graphics/shader/recompiler/backend/spirv/spirvEmitterFlow.cpp
+@@ -778,6 +778,26 @@ uint32_t EmitGetDispatchThreadExtent(ValueEmitContext& ctx, const IR::Inst& inst
+ 	if (start == IR::PushData::NoStart || !inst.Arg(0).IsImmediate() || inst.Arg(0).U32() >= 3u) {
+ 		ctx.Fail(inst, "invalid dispatch thread extent");
+ 	}
++	const auto* compute = ctx.state.input_info.compute;
++	if (ctx.state.program.stage == ShaderType::Compute && compute != nullptr &&
++	    compute->dispatch_thread_limit_on_gpu) {
++		// A GPU-converted indirect dispatch: the first two dwords address the extents.
++		auto&      state  = ctx.state;
++		const auto base   = PackU64(state, EmitShaderDataDwordLoad(state, start),
++		                            EmitShaderDataDwordLoad(state, start + 1u));
++		const auto offset = state.builder.AllocateId();
++		state.builder.AddFunction(spv::OpUConvert, TypeU64(state), offset,
++		                          ConstantU32(state, inst.Arg(0).U32() * 4u));
++		const auto address = state.builder.AllocateId();
++		state.builder.AddFunction(spv::OpIAdd, TypeU64(state), address, base, offset);
++		const auto pointer = state.builder.AllocateId();
++		state.builder.AddFunction(spv::OpConvertUToPtr, TypePhysicalU32Pointer(state), pointer,
++		                          address);
++		const auto extent = state.builder.AllocateId();
++		state.builder.AddFunction(spv::OpLoad, TypeU32(state), extent, pointer,
++		                          spv::MemoryAccessAlignedMask, 4u);
++		return extent;
++	}
+ 	return EmitShaderDataDwordLoad(ctx.state, start + inst.Arg(0).U32());
+ }
+ 
+diff --git a/src/graphics/shader/recompiler/backend/spirv/spirvEmitterModule.cpp b/src/graphics/shader/recompiler/backend/spirv/spirvEmitterModule.cpp
+index 1ba22cdd..1451a16e 100644
+--- a/src/graphics/shader/recompiler/backend/spirv/spirvEmitterModule.cpp
++++ b/src/graphics/shader/recompiler/backend/spirv/spirvEmitterModule.cpp
+@@ -772,7 +772,9 @@ void DefineModule(EmitterState& state) {
+ 	}
+ 	const bool physical_addresses =
+ 	    state.program.info.uses_dma || state.program.info.uses_image_heap ||
+-	    state.program.info.uses_device_address || state.program.info.ray_query;
++	    state.program.info.uses_device_address || state.program.info.ray_query ||
++	    (state.program.stage == ShaderType::Compute && state.program.info.uses_dispatch_threads &&
++	     state.input_info.compute != nullptr && state.input_info.compute->dispatch_thread_limit_on_gpu);
+ 	if (physical_addresses) {
+ 		state.builder.RequireCapability(spv::CapabilityInt64);
+ 		state.builder.RequireCapability(spv::CapabilityPhysicalStorageBufferAddresses);
+diff --git a/src/graphics/shader/shader.cpp b/src/graphics/shader/shader.cpp
+index ed994f2e..d9aa6f53 100644
+--- a/src/graphics/shader/shader.cpp
++++ b/src/graphics/shader/shader.cpp
+@@ -544,7 +544,8 @@ void BuildStageStaticKey(const ShaderComputeInputInfo& info, std::vector<uint32_
+ 	key.push_back(info.thread_ids_num);
+ 	key.push_back(info.lds_size_dwords);
+ 	key.push_back(info.scratch_size_dwords);
+-	key.push_back(static_cast<uint32_t>(info.dispatch_thread_dimensions));
++	key.push_back(static_cast<uint32_t>(info.dispatch_thread_dimensions) |
++	              (static_cast<uint32_t>(info.dispatch_thread_limit_on_gpu) << 1u));
+ 	for (int i = 0; i < 3; i++) {
+ 		key.push_back(info.threads_num[i]);
+ 		key.push_back(static_cast<uint32_t>(info.group_id[i]));
+diff --git a/src/graphics/shader/shader.h b/src/graphics/shader/shader.h
+index 85f4fd6d..36ab5a45 100644
+--- a/src/graphics/shader/shader.h
++++ b/src/graphics/shader/shader.h
+@@ -178,6 +178,8 @@ struct ShaderComputeInputInfo: ShaderWorkgroupInputInfo {
+ 	uint64_t           indirect_args_address       = 0;
+ 	bool               group_id[3]                = {false, false, false};
+ 	bool               dispatch_thread_dimensions = false;
++	// The thread extents are in GPU memory; the dispatch-thread dwords hold their address.
++	bool               dispatch_thread_limit_on_gpu = false;
+ 	bool               lds_storage                = false;
+ 	int                thread_ids_num             = 0;
+ 	int                workgroup_register         = 0;

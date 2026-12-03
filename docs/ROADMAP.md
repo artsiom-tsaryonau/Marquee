@@ -79,9 +79,10 @@ for a while, not completed, and play checks do not judge sound by themselves.
   hang was official skipping one of the game's compute clears
   ([cause](CONSOLE_PREPARATION.md#the-cause-a-swallowed-clear-2026-12-03)).
   Open:
-  - frame rate, about 10–12 fps: CPU waits on the GPU at about 3,750 waits/s,
-    about 400 queue submits per frame, 530 MB/s of GPU→CPU downloads and 20,000
-    write-tracking faults/s (overlay, 2026-12-03)
+  - frame rate, 12–15 fps after `thread-dispatch-on-gpu.patch` (10–12 before).
+    Left: guest CPU reads of GPU-written pages (about 1,000 a second, each a
+    GPU drain) and the GPU thread recording about 4,000 draws and dispatches a
+    frame ([profile](../catalog/source-builds/kytyps5-fixed/README.md#pragmata-indirect-dispatches-converted-on-the-gpu))
   - saves, sound heard, later areas
 - **One emulator per console, fixes in one place (owner goal, 2026-11-30).**
   Every PS5 game should run on the same KytyPS5, with the PRAGMATA fix and any

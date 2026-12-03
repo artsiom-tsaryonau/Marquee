@@ -816,7 +816,7 @@
       "status": "gameplay",
       "checked": "2026-12-03",
       "runner": "kytyps5",
-      "note": "Needs the local build from catalog/source-builds/kytyps5-fixed (official 61db2f8 with Marquee's patch: the release skips one of the game's compute clears and hangs while loading, Xid 109). Through normal Play on that build: title, intro, and walking in the first corridor and the lobby after it; about 10-12 fps there, limited by CPU waits on the GPU, not the card. Two of three hidden runs reached the title (the third loaded fully but missed the timed check; no Xid). Analytics consent declined. Saves, sound heard and later areas not checked.",
+      "note": "Needs the local build from catalog/source-builds/kytyps5-fixed (official 61db2f8 with Marquee's patch: the release skips one of the game's compute clears and hangs while loading, Xid 109). Through normal Play on that build: title, intro, and walking in the first corridor and the lobby after it; 12-15 fps there since revision 4 (10-12 before), limited by CPU waits on the GPU and draw recording, not the card. Two of three hidden runs reached the title (the third loaded fully but missed the timed check; no Xid). Analytics consent declined. Saves, sound heard and later areas not checked.",
       "upstream": "KytyPS5 issue 292 (2026-08-24, Windows, older build): does not boot. PR 1495 names the game."
     },
     {
