@@ -194,3 +194,50 @@ test('tab navigation leaves browser shortcuts intact while plain keys keep wrapp
   assert.equal(isTabNavigationKey({ ...key('ArrowLeft'), altKey: true }), false);
   assert.equal(isTabNavigationKey(key('Tab')), false);
 });
+
+test('setup lookup keeps known requirements on failure, retries, and ignores stale or closed views', async () => {
+  const { SetupLookup } = await import('../src/lib/setup.svelte');
+  const lookup = new SetupLookup();
+  const known = { system: 'ps5', title_id: 'PPSA02530', needs: [{ id: 'build', ready: false }] };
+  await lookup.load({ editionSetup: async () => known }, 'game');
+  await lookup.load({ editionSetup: async () => { throw new Error('Offline'); } }, 'game');
+  assert.equal(lookup.value.title_id, known.title_id);assert.equal(lookup.error, 'Offline');assert.equal(lookup.loading, false);
+  let finish;
+  const old = lookup.load({ editionSetup: () => new Promise(resolve => finish = resolve) }, 'game');
+  await lookup.load({ editionSetup: async () => ({ ...known, title_id: 'new' }) }, 'other');
+  finish(known);await old;
+  assert.equal(lookup.value.title_id, 'new');assert.equal(lookup.error, '');
+  const closed = lookup.load({ editionSetup: () => new Promise(resolve => finish = resolve) }, 'other');
+  lookup.cancel();finish(known);await closed;
+  assert.equal(lookup.value.title_id, 'new');
+});
+
+test('initial setup failure remains distinct from confirmed ready and succeeds on retry', async () => {
+  const { SetupLookup } = await import('../src/lib/setup.svelte');
+  const lookup = new SetupLookup();
+  await lookup.load({ editionSetup: async () => { throw new Error('Unavailable'); } }, 'game');
+  assert.equal(lookup.value, null);assert.equal(lookup.error, 'Unavailable');
+  await lookup.load({ editionSetup: async () => ({ system: 'ps4', title_id: 'game', needs: [] }) }, 'game');
+  assert.equal(lookup.error, '');assert.deepEqual(lookup.value.needs, []);
+});
+
+test('storage retry clears a load error and partial failure preserves the previous complete overview', async () => {
+  const { StorageOverview } = await import('../src/lib/storageOverview.svelte');
+  const overview = new StorageOverview();
+  const api = { storageSnapshot: async () => ({ marker: 'healthy', scanning: false }), saveSnapshots: async () => [{ id: 'save' }] };
+  await overview.load({ ...api, storageSnapshot: async () => { throw new Error('Offline'); } });
+  assert.equal(overview.snapshot, null);assert.match(overview.error, /Offline/);
+  await overview.load(api);
+  assert.equal(overview.error, '');assert.equal(overview.snapshot.marker, 'healthy');
+  await overview.load({ storageSnapshot: async () => ({ marker: 'partial' }), saveSnapshots: async () => { throw new Error('Saves unavailable'); } });
+  assert.equal(overview.snapshot.marker, 'healthy');assert.equal(overview.saves[0].id, 'save');assert.match(overview.error, /Saves unavailable/);
+  await overview.load(api);assert.equal(overview.error, '');
+});
+
+test('closing Storage prevents a late reply from publishing', async () => {
+  const { StorageOverview } = await import('../src/lib/storageOverview.svelte');
+  const overview = new StorageOverview();let finish;
+  const pending = overview.load({ storageSnapshot: () => new Promise(resolve => finish = resolve), saveSnapshots: async () => [] });
+  overview.dispose();finish({ marker: 'late' });await pending;
+  assert.equal(overview.snapshot, null);
+});

@@ -115,7 +115,7 @@
       .sort((a, b) => Number(b.ready) - Number(a.ready) || a.name.localeCompare(b.name)),
   );
   const platforms = $derived(toolPlatformCounts(scoped).sort(([a],[b])=>labelOf(a).localeCompare(labelOf(b))));
-  const ready = $derived(scoped.filter((i) => i.ready).length);
+  const ready = $derived(items.filter((i) => i.ready).length);
   const attention = $derived(scoped.filter(toolNeedsAttention).length);
   const filterCount = $derived(Number(!!platform)+Number(!!kind)+Number(availability!=='all')+Number(libraryOnly));
   const filtering = $derived(!!query.trim()||filterCount>0);
@@ -229,11 +229,11 @@
         {@const busy = app.emulatorBusy[e.id]}
         <ToolCard seed={`emulator:${e.id}`} kind="Emulator" title={e.name} subtitle={e.systems.map(labelOf).join(' · ')}
           detail={e.firmware?.some((f) => f.required && !f.present) ? 'Required firmware is missing' : e.integrated ? 'Library launch supported' : 'Opens separately · no library launch adapter'}
-          badge={{ text: e.firmware?.some(f=>f.required&&!f.present)&&e.status!=='not_installed'?'Firmware needed':e.status === 'not_installed' ? 'Not installed' : e.status === 'update' ? 'Update available' : 'Installed', tone: e.firmware?.some(f=>f.required&&!f.present)&&e.status!=='not_installed'?'warn':e.status === 'ready' ? 'ok' : e.status === 'update' ? 'warn' : '' }}
+          badge={{ text: e.setup_build && !e.setup_build.ready ? 'Build required' : e.firmware?.some(f=>f.required&&!f.present)&&e.status!=='not_installed'?'Firmware needed':e.status === 'not_installed' ? 'Not installed' : e.status === 'update' ? 'Update available' : 'Installed', tone: e.firmware?.some(f=>f.required&&!f.present)&&e.status!=='not_installed'?'warn':e.status === 'ready' ? 'ok' : e.status === 'update' ? 'warn' : '' }}
           icon={app.artReady >= 0 ? coverSrc(e.icon) : undefined} ready={item.ready} {busy} onopen={() => (app.emulatorDialogId = e.id)}>
           {#snippet actions()}
             {#if e.status === 'not_installed'}
-              <button class="btn primary small" data-nav disabled={!!busy} onclick={() => app.installEmulator(e)}><Icon name="download" size={15} />{busy ? 'Installing…' : 'Install'}</button>
+              <button class="btn primary small" data-nav disabled={!!busy} onclick={() => app.installEmulator(e)}><Icon name="download" size={15} />{busy ? (e.setup_build ? 'Setting up…' : 'Installing…') : e.setup_build ? 'Set up' : e.source_build ? 'Build from source' : 'Install'}</button>
             {:else}
               <button class="btn primary small" data-nav disabled={!!busy} onclick={() => app.openEmulator(e)}><Icon name="play" size={15} />Open</button>
             {/if}

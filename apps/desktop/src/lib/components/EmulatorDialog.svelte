@@ -2,6 +2,7 @@
   import { modal } from '../modal';
   import { fade, fly } from 'svelte/transition';
   import { app } from '../state.svelte';
+  import { setupKey } from '../setup.svelte';
   import { artFromSeed } from '../art';
   import { coverSrc } from '../api/map';
   import { systemLabel } from '../labels';
@@ -16,6 +17,7 @@
 
   const emulator = $derived(app.emulators.find((e) => e.id === app.emulatorDialogId) ?? null);
   const sourceId = $derived(emulator?.source_build ? emulator.id : null);
+  const setupJob = $derived(emulator?.setup_build ? app.setup.states[setupKey(emulator.setup_build.system, emulator.setup_build.title_id)] : undefined);
   const dur = $derived(app.motionReduced ? 0 : 240);
 
   let args = $state<string[]>([]);
@@ -122,7 +124,7 @@
       <Artwork art={artFromSeed(`emulator:${e.id}`)} />
       <div class="shade"></div>
       {#if icon}<img class="icon" src={icon} alt="" />{:else}<span class="icon fallback"><Icon name="controller" size={34} /></span>{/if}
-      <button class="close btn glass small" data-nav onclick={() => (app.emulatorDialogId = null)} aria-label="Close"><Icon name="x" /></button>
+      <button class="close btn small" data-nav onclick={() => (app.emulatorDialogId = null)} aria-label="Close"><Icon name="x" /></button>
       <div class="titles">
         <h2 id="emu-title">{e.name}</h2>
         <p>{e.systems.map(systemLabel).join(' · ')}</p>
@@ -134,13 +136,13 @@
 
       <div class="status">
         <span class="badge" class:ok={e.status === 'ready'} class:warn={e.status === 'update'}>
-          {e.status === 'not_installed' ? 'Not installed' : e.status === 'update' ? 'Update available' : 'Installed'}
+          {e.setup_build && !e.setup_build.ready ? 'Build required' : e.status === 'not_installed' ? 'Not installed' : e.status === 'update' ? 'Update available' : 'Installed'}
         </span>
         {#if e.installed_version}<span class="ver">Version {e.installed_version}</span>{/if}
         {#if busy}<span class="busy" role="status">{busy}</span>{/if}
         <span class="spacer"></span>
         {#if e.status === 'not_installed'}
-          <button class="btn primary small" data-nav disabled={!!busy || startingBuild} onclick={() => e.source_build ? build() : app.installEmulator(e)}><Icon name="download" size={15} />{e.source_build ? 'Build from source' : 'Install'}</button>
+          <button class="btn primary small" data-nav disabled={!!busy || startingBuild} onclick={() => e.source_build ? build() : app.installEmulator(e)}><Icon name="download" size={15} />{e.setup_build ? 'Set up' : e.source_build ? 'Build from source' : 'Install'}</button>
         {:else}
           <button class="btn primary small" data-nav disabled={!!busy} onclick={() => app.openEmulator(e)}><Icon name="play" size={15} />Open</button>
           {#if e.status === 'update'}<button class="btn glass small" data-nav disabled={!!busy} onclick={() => e.source_build ? build() : app.installEmulator(e)}>Update</button>{/if}
@@ -149,6 +151,13 @@
 
       {#if e.id === 'duckstation'}<EmulatorProfile />{/if}
 
+      {#if e.setup_build}
+        <section>
+          <h3>Patched emulator setup</h3>
+          <p class="hint">Set up builds the required version and registers its launcher. The first build downloads source and dependencies and can take 10 minutes or more. Saves and settings are kept.</p>
+          {#if setupJob}<p role="status" class:error={setupJob.state === 'failed'}>{setupJob.message}</p>{/if}
+        </section>
+      {/if}
       {#if e.source_build}
         <section>
           <h3>Managed source build</h3>
@@ -225,10 +234,10 @@
   .icon { position: absolute; top: 24px; left: 28px; width: 84px; height: 84px; object-fit: contain; }
   :global(:root[data-effects='full']) .icon { filter: drop-shadow(0 8px 18px rgb(0 0 0 / .5)); }
   .icon.fallback { display: grid; place-items: center; border-radius: 22px; background: rgb(0 0 0 / .35); color: #fff; }
-  .close { position: absolute; top: 16px; right: 16px; }
-  .titles { position: absolute; left: 28px; right: 28px; bottom: 16px; }
+  .close { position: absolute; top: 16px; right: 16px; color: #fff; background: #101018; border: 1px solid #ffffff80; }
+  .titles { color: #fff; position: absolute; left: 28px; right: 28px; bottom: 16px; }
   .titles h2 { margin: 0; font-size: 26px; letter-spacing: -.5px; }
-  .titles p { margin: 3px 0 0; font-size: 13px; color: var(--text-soft); }
+  .titles p { margin: 3px 0 0; font-size: 13px; color: #f0f0f5; }
   .body { padding: 22px 28px 28px; display: grid; gap: 20px; }
   p { margin: 0; line-height: 1.6; font-size: 13px; }
   .lead { color: var(--text-soft); }

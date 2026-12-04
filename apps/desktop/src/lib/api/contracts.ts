@@ -401,6 +401,7 @@ export interface EmulatorProfileStatus {
 }
 
 export interface EmulatorInfo {
+  setup_build?: { system: string; title_id: string; ready: boolean } | null;
   firmware?: FirmwareStatus[];
   launch_presentation?: string;
   source_build?: boolean;

@@ -62,3 +62,29 @@ export class SetupRunner {
     }
   }
 }
+
+/** A failed lookup is not evidence that a game has no requirements. */
+export class SetupLookup {
+  value = $state<import('./api/contracts').GameSetup | null>(null);
+  error = $state('');
+  loading = $state(false);
+  private revision = 0;
+  private edition = '';
+
+  async load(api: Pick<LibraryApi, 'editionSetup'>, edition: string) {
+    const revision = ++this.revision;
+    if (edition !== this.edition) this.value = null;
+    this.edition = edition;
+    this.loading = true;
+    this.error = '';
+    try {
+      const value = await api.editionSetup(edition);
+      if (revision === this.revision) this.value = value;
+    } catch (error) {
+      if (revision === this.revision) this.error = messageOf(error);
+    } finally {
+      if (revision === this.revision) this.loading = false;
+    }
+  }
+  cancel() { this.revision++; this.loading = false; }
+}

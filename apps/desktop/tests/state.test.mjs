@@ -965,3 +965,29 @@ test('renaming reports success and failures restore the old title for an editabl
     assert.equal(await app.rename(fixtureGame('missing'), 'New title'), false);
   } finally { app.api = api; }
 });
+
+test('build-backed launcher setup uses the reviewed setup target and is excluded from bulk downloads', async () => {
+  const api = app.api, setup = app.setup, emulators = app.emulators, roots = app.roots;
+  const calls = [];
+  const emulator = { id: 'shadps4-ngs2', name: 'Patched shadPS4', integrated: true, source_build: false, systems: ['ps4'], status: 'not_installed', setup_build: { system: 'ps4', title_id: 'CUSA03745', ready: false } };
+  try {
+    app.emulators = [emulator];app.roots = [{ system: 'ps4' }];
+    assert.equal(app.neededEmulators.length, 0);
+    app.setup = { request: async (...args) => { calls.push(args);assert.ok(app.emulatorBusy[emulator.id]); } };
+    app.api = { ...api, installEmulator: async () => { throw new Error('Must not install only the launcher'); }, listEmulators: async () => [{ ...emulator, status: 'ready' }] };
+    await app.installEmulator(emulator);
+    assert.deepEqual(calls, [['ps4', 'CUSA03745']]);assert.equal(app.emulators[0].status, 'ready');assert.equal(app.emulatorBusy[emulator.id], undefined);
+  } finally { app.api = api;app.setup = setup;app.emulators = emulators;app.roots = roots; }
+});
+
+
+test('updating a launcher with a current build does not rebuild the emulator', async () => {
+  const api = app.api, setup = app.setup;
+  const calls = [];
+  try {
+    app.setup = { request: async () => { throw new Error('Current build must not rebuild'); } };
+    app.api = { ...api, installEmulator: async id => { calls.push(id);return []; }, snapshot: async () => { throw new Error('No snapshot needed for this fixture'); } };
+    await app.installEmulator({ id: 'shadps4-ngs2', name: 'Patched shadPS4', requirement: '', status: 'update', setup_build: { system: 'ps4', title_id: 'CUSA03745', ready: true } });
+    assert.deepEqual(calls, ['shadps4-ngs2']);
+  } finally { app.api = api;app.setup = setup; }
+});

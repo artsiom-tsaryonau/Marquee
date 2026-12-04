@@ -981,7 +981,7 @@ class AppState {
   /** Emulators the library folders need that are not installed yet (link downloads only). */
   get neededEmulators(): EmulatorInfo[] {
     const systems = new Set(this.roots.map((r) => r.system));
-    return this.emulators.filter((e) => e.integrated && !e.source_build && e.status === 'not_installed' && e.systems.some((s) => systems.has(s)));
+    return this.emulators.filter((e) => e.integrated && !e.source_build && !e.setup_build && e.status === 'not_installed' && e.systems.some((s) => systems.has(s)));
   }
 
   async installNeededEmulators() {
@@ -989,6 +989,14 @@ class AppState {
   }
 
   async installEmulator(emulator: EmulatorInfo) {
+    if (emulator.setup_build && (!emulator.setup_build.ready || emulator.status === 'not_installed')) {
+      const target = emulator.setup_build;
+      await this.emulatorAction(emulator.id, `Setting up ${emulator.name}…`, async () => {
+        await this.setup.request(target.system, target.title_id);
+        this.emulators = await this.api.listEmulators();
+      });
+      return;
+    }
     if (emulator.source_build) { await this.buildEmulator(emulator); return; }
     await this.emulatorAction(emulator.id, `Installing ${emulator.name}…`, async () => {
       this.emulators = await this.api.installEmulator(emulator.id);

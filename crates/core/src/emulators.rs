@@ -500,7 +500,16 @@ pub struct Installed {
 }
 
 #[derive(Debug, Clone, Serialize)]
+pub struct EmulatorSetupBuild {
+    pub system: String,
+    pub title_id: String,
+    pub ready: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct EmulatorInfo {
+    /// A bundled launcher whose executable is supplied by the title setup workflow.
+    pub setup_build: Option<EmulatorSetupBuild>,
     /// Firmware files this emulator reads and whether each is in place.
     pub firmware: Vec<FirmwareStatus>,
     pub launch_presentation: String,
@@ -645,13 +654,28 @@ pub fn info(
     latest: Option<&str>,
     cfg: &Config,
 ) -> EmulatorInfo {
-    let present = installed.is_some_and(|i| program_dir(paths, &def.id).join(&i.bin).is_file());
+    let setup_build = if is_local(def) {
+        crate::setup::builds()
+            .unwrap_or_default()
+            .into_iter()
+            .find(|build| build.emulator == def.id && build.required)
+    } else {
+        None
+    };
+    let build_ready = setup_build
+        .as_ref()
+        .is_none_or(|build| build.built(&paths.data_dir));
+    let present = build_ready
+        && installed.is_some_and(|i| program_dir(paths, &def.id).join(&i.bin).is_file());
     let status = match (present, installed, latest) {
         (false, _, _) | (_, None, _) => "not_installed",
         (_, Some(i), Some(l)) if i.version != l => "update",
         _ => "ready",
     };
     EmulatorInfo {
+        setup_build: setup_build.as_ref().and_then(|build| build.titles.first().map(|title_id| EmulatorSetupBuild {
+            system: build.system.clone(), title_id: title_id.clone(), ready: build_ready,
+        })),
         launch_presentation: match def.id.as_str() {
             "melonds" => "Library Play boots a DS cartridge directly. Mouse controls the touch screen. Source builds keep saves and states in Marquee's isolated data folders; DSi is not configured.",
             "blastem" => "Library Play boots a Genesis cartridge directly. No BIOS is needed. Arrows move; A/S/D are A/B/C; Enter is Start; Esc opens the menu. Config, saves and states stay in Marquee’s isolated folders.",
@@ -659,6 +683,7 @@ pub fn info(
             "duckstation" => "Library Play hides the main window with -nogui and shows the game fullscreen. A display is still required.",
             "mgba" => "Open uses Qt. To launch only the game window, add --marquee-sdl, -f, then an absolute game path as separate arguments. GB/GBC library Play uses Qt with the selected game. SDL is an optional game-only frontend; neither is displayless emulation.",
             "rpcs3" => "Library Play uses --no-gui with a verified base-disc ISO and the managed firmware/save profile. Tools opens RPCS3 configuration separately.",
+            "shadps4-ngs2" => "Library Play starts a prepared PS4 game directly with Marquee's patched shadPS4. Set up builds the required pinned revision before registering the launcher. Saves, settings and shader cache are shared with the released shadPS4 profile.",
             "shadps4" => "Experimental. Library Play passes -g and the prepared eboot or game folder. Tools still opens Big Picture. Config, saves and shader cache stay under Marquee's isolated XDG folders. Package extraction and a PS4 system descriptor remain separate.",
             "xenia" => "Experimental native Linux runner. Library Play starts a verified Xbox 360 ISO directly using Vulkan and keyboard controller emulation. Enter is Start; WASD moves, arrows look, and J/K/U/I are A/B/X/Y. Saves, content, config and cache stay inside Marquee. Game compatibility still requires live validation.",
             "kytyps5" => "Experimental. Library Play starts a decrypted PS5 game folder in a sandbox. Saves and the shader cache stay inside Marquee. Each game needs its own live test.",
@@ -858,6 +883,14 @@ pub fn install(paths: &Paths, def: &EmulatorDef, sink: &Arc<dyn EventSink>) -> R
         ));
     }
     if is_local(def) {
+        if crate::setup::builds()?.into_iter().any(|build| {
+            build.emulator == def.id && build.required && !build.built(&paths.data_dir)
+        }) {
+            return Err(AppError::new(
+                "SETUP_REQUIRED",
+                "Set up this emulator from its game page or Tools to build the required version",
+            ));
+        }
         return install_local(paths, def);
     }
     say(sink, &def.id, format!("Looking up {}…", def.name));
@@ -1363,6 +1396,52 @@ pub fn sync_runners(db: &Db, paths: &Paths) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn patched_launcher_requires_its_current_build_before_install_or_ready_status() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = Paths::resolve(Some(tmp.path().to_path_buf())).unwrap();
+        let def = find("shadps4-ngs2").unwrap();
+        let current = program_dir(&paths, &def.id);
+        fs::create_dir_all(&current).unwrap();
+        fs::write(current.join(&def.binary), b"launcher").unwrap();
+        let installed = Installed {
+            version: local_version(&def),
+            bin: def.binary.clone(),
+        };
+        let cfg = Config { args: vec![] };
+        let missing = info(&paths, &def, Some(&installed), None, &cfg);
+        assert_eq!(missing.status, "not_installed");
+        let target = missing.setup_build.unwrap();
+        assert_eq!(target.system, "ps4");
+        assert!(!target.ready);
+        assert!(missing
+            .launch_presentation
+            .contains("starts a prepared PS4 game directly"));
+        let sink: Arc<dyn EventSink> = Arc::new(crate::NoopSink);
+        assert_eq!(
+            install(&paths, &def, &sink).unwrap_err().code,
+            "SETUP_REQUIRED"
+        );
+        let build = crate::setup::builds()
+            .unwrap()
+            .into_iter()
+            .find(|b| b.emulator == def.id)
+            .unwrap();
+        let program = paths.data_dir.join(&build.program);
+        fs::create_dir_all(program.parent().unwrap()).unwrap();
+        fs::write(&program, b"program").unwrap();
+        fs::write(program.with_file_name("revision"), "outdated").unwrap();
+        assert_eq!(
+            info(&paths, &def, Some(&installed), None, &cfg).status,
+            "not_installed"
+        );
+        fs::write(program.with_file_name("revision"), build.revision.unwrap()).unwrap();
+        assert!(install(&paths, &def, &sink).is_ok());
+        let ready = info(&paths, &def, Some(&installed), None, &cfg);
+        assert_eq!(ready.status, "ready");
+        assert!(ready.setup_build.unwrap().ready);
+    }
+
     #[test]
     fn an_older_build_does_not_put_older_launchers_back() {
         let db = Db::open_in_memory().unwrap();

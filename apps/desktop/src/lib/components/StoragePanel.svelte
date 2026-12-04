@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { app } from '../state.svelte';
   import { asError } from '../api/core';
-  import type { SaveSnapshot, StorageSnapshot } from '../api/contracts';
+  import { StorageOverview } from '../storageOverview.svelte';
   import { bytes } from '../format';
   import Icon from './Icon.svelte';
   import StorageMove from './StorageMove.svelte';
@@ -14,12 +14,13 @@
     ['user-data', 'Saves and profiles'], ['media', 'Music, images and video'],
     ['streaming', 'Streaming'],
   ] as const;
-  let snapshot = $state<StorageSnapshot | null>(null);
-  let saves = $state<SaveSnapshot[]>([]);
+  const overview = new StorageOverview();
+  const snapshot = $derived(overview.snapshot);
+  const saves = $derived(overview.saves);
+  const loading = $derived(overview.loading);
   let confirming = $state('');
   let filter = $state('all');
   let busy = $state(false);
-  let loading = $state(false);
   let error = $state('');
   let notice = $state('');
   let disposed = false;
@@ -36,16 +37,9 @@
 
   async function refresh() {
     if (loading || disposed) return;
-    loading = true;
     clearTimeout(timer);
-    try {
-      const result = await app.api.storageSnapshot();
-      if (disposed) return;
-      snapshot = result;
-      saves = await app.api.saveSnapshots();
-      if (result.scanning) timer = setTimeout(() => void refresh(), 800);
-    } catch (e) { if (!disposed) error = asError(e).message; }
-    finally { if (!disposed) loading = false; }
+    await overview.load(app.api);
+    if (!disposed && !overview.error && snapshot?.scanning) timer = setTimeout(() => void refresh(), 800);
   }
   async function scan() {
     if (busy || loading || snapshot?.scanning) return;
@@ -90,7 +84,7 @@
   }
   onMount(() => {
     void refresh();
-    return () => { disposed = true; clearTimeout(timer); };
+    return () => { disposed = true; overview.dispose(); clearTimeout(timer); };
   });
 </script>
 
@@ -102,8 +96,9 @@
     </button>
   </header>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
+  {#if overview.error}<p class="error" role="alert">Could not load storage overview: {overview.error}</p><button class="btn glass small" data-nav disabled={loading} onclick={refresh}>Retry loading storage</button>{/if}
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
-  {#if !snapshot}<p role="status">{error ? 'Storage locations could not be loaded.' : 'Loading locations…'}</p>{#if error}<button class="btn glass small" data-nav onclick={refresh}>Retry</button>{/if}
+  {#if !snapshot}<p role="status">{overview.error ? 'Storage locations could not be loaded.' : 'Loading locations…'}</p>
   {:else}
     <section class="glass-panel destinations" aria-label="Storage folder settings">
       <div class="destination">

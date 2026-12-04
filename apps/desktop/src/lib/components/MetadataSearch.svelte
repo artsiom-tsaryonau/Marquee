@@ -15,6 +15,7 @@
   let selectedFields = $state<FactField[]>([]);
   let lastChange = $state<MetadataFactChange | null>(null);
   let reviewHeading = $state<HTMLHeadingElement>();
+  let reviewOpener: HTMLButtonElement | undefined;
   let busy = $state(false);
   let error = $state('');
   let note = $state('');
@@ -29,11 +30,17 @@
     return () => { disposed = true; };
   });
 
-  async function choose(candidate: MetadataCandidate) {
+  async function choose(candidate: MetadataCandidate, opener: HTMLButtonElement) {
+    reviewOpener = opener;
     chosen = candidate;
     selectedFields = factRows(review?.current, candidate.facts ?? {}).filter(row => row.changed && row.missing).map(row => row.field);
     await tick();
     reviewHeading?.focus();
+  }
+  async function cancelReview() {
+    chosen = null;
+    await tick();
+    if (reviewOpener?.isConnected) reviewOpener.focus();
   }
   function toggle(field: FactField) {
     selectedFields = selectedFields.includes(field) ? selectedFields.filter(value => value !== field) : [...selectedFields, field];
@@ -113,7 +120,7 @@
             {#if candidate.facts?.genre || candidate.facts?.players}<p class="facts">{candidate.facts.genre || ''}{candidate.facts.players ? ` · ${candidate.facts.players} player${candidate.facts.players === 1 ? '' : 's'}` : ''}</p>{/if}
             {#if candidate.facts}<details><summary data-nav>Preview game details</summary><p>{candidate.facts.description || 'No description supplied for this release.'}</p></details>{/if}
           </div>
-          <button class="btn glass small" data-nav disabled={busy} aria-pressed={candidate.facts ? chosen?.id === candidate.id : undefined} onclick={() => candidate.facts ? choose(candidate) : apply(candidate.id)}>{candidate.facts ? 'Review details' : 'Use artwork match'}</button>
+          <button class="btn glass small" data-nav disabled={busy} aria-pressed={candidate.facts ? chosen?.id === candidate.id : undefined} onclick={(event) => candidate.facts ? choose(candidate, event.currentTarget) : apply(candidate.id)}>{candidate.facts ? 'Review details' : 'Use artwork match'}</button>
         </li>
       {/each}</ul>
     {/if}
@@ -133,7 +140,7 @@
           </div>
         </fieldset>
       {/each}
-      <div class="actions"><button class="btn primary small" data-nav disabled={busy} onclick={saveDetails}>{selectedFields.length ? `Save selected details (${selectedFields.length})` : 'Save release reference'}</button><button class="btn glass small" data-nav disabled={busy} onclick={() => chosen = null}>Cancel review</button></div>
+      <div class="actions"><button class="btn primary small" data-nav disabled={busy} onclick={saveDetails}>{selectedFields.length ? `Save selected details (${selectedFields.length})` : 'Save release reference'}</button><button class="btn glass small" data-nav disabled={busy} onclick={cancelReview}>Cancel review</button></div>
     </section>
   {/if}
 </section>
