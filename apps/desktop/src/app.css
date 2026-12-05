@@ -9,6 +9,9 @@
   --text-soft: rgb(244 243 255 / 0.82);
   --text-dim: rgb(244 243 255 / 0.68);
   --accent: #8b5cf6;
+  --accent-fill: #7c3aed;
+  --accent-ink: #ffffff;
+  --focus-ring: #c4b5fd;
   --game-play: #88baff;
   --game-play-hover: #a3caff;
   --game-play-ink: #10213d;
@@ -81,10 +84,12 @@
   --text-soft: rgb(18 19 31 / 0.8);
   --text-dim: rgb(18 19 31 / 0.68);
   --accent: #7c3aed;
+  --accent-fill: var(--accent);
+  --focus-ring: #5b21b6;
   --game-play: #245bc1;
   --game-play-hover: #1d4fae;
   --game-play-ink: #ffffff;
-  --ok: #059669;
+  --ok: #047857;
   --warn: #b45309;
   --bad: #dc2626;
   --backdrop-opacity: 0.55;
@@ -105,6 +110,9 @@
   --text-soft: #c7d3e8;
   --text-dim: #a6b6d2;
   --accent: #79c9ff;
+  --accent-fill: var(--accent);
+  --accent-ink: #172137;
+  --focus-ring: #79c9ff;
   --radius: 8px;
   --select-bg: #1b2237;
   --select-bg-hover: #28314a;
@@ -120,14 +128,14 @@
   --text-soft: #33445f;
   --text-dim: #4d607c;
   --accent: #225fc6;
+  --accent-ink: #ffffff;
+  --focus-ring: #225fc6;
   --select-bg: #ffffff;
   --select-bg-hover: #e5edfa;
 }
 :root[data-style='aircloud'] .glass-panel { box-shadow: 0 1px 0 rgb(255 255 255 / .03) inset; }
 :root[data-style='aircloud'] .btn { border-radius: 8px; font-size: var(--button-font-size, 13px); }
 :root[data-style='aircloud'] .btn:not(.primary):not(.icon):not(.big) { height: var(--button-height, 40px); }
-:root[data-style='aircloud'] .btn.glass { color: var(--text-soft); background: var(--field); border-color: var(--line); }
-:root[data-style='aircloud'] .btn.primary { box-shadow: 0 5px 18px -9px hsl(var(--accent-h) 90% 60% / .65); }
 :root[data-style='aircloud'] .btn:hover { transform: translateY(-1px); }
 :root[data-style='aircloud'] .side { border-radius: 0; }
 :root[data-style='aircloud'] .nav { border-radius: 8px; font-size: var(--font-small); }
@@ -198,7 +206,7 @@ body {
   background: color-mix(in srgb, var(--accent) 50%, transparent);
 }
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 button {
@@ -259,12 +267,15 @@ h1, h2, h3, h4 { line-height: 1.25; }
   transform: scale(0.97);
 }
 .btn.primary {
-  color: #fff;
-  background: linear-gradient(135deg, hsl(var(--accent-h) 90% 62%), hsl(calc(var(--accent-h) + 30) 90% 52%));
-  box-shadow: 0 10px 30px -10px hsl(var(--accent-h) 90% 55% / 0.9), 0 1px 0 rgb(255 255 255 / 0.3) inset;
+  color: var(--accent-ink);
+  background: var(--accent-fill);
+  box-shadow: 0 2px 8px #0002;
 }
-.btn.primary:focus-visible {
-  box-shadow: 0 0 0 3px hsl(var(--accent-h) 95% 80%), 0 0 40px hsl(var(--accent-h) 95% 60% / 0.8);
+.btn.primary:focus-visible,
+.btn.glass:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 2px var(--bg);
 }
 .game-actions {
   --button-height: 46px;
@@ -286,18 +297,11 @@ h1, h2, h3, h4 { line-height: 1.25; }
   box-shadow: 0 0 0 2px var(--bg);
 }
 .btn.glass {
-  color: #fff;
-  background: rgb(255 255 255 / 0.12);
-  border: 1px solid rgb(255 255 255 / 0.16);
+  color: var(--text-soft);
+  background: var(--field);
+  border: 1px solid var(--line);
   backdrop-filter: var(--button-filter);
   -webkit-backdrop-filter: var(--button-filter);
-}
-:root[data-theme='light'] .settings .btn.glass,
-:root[data-theme='light'] .downloads .btn.glass {
-  color: var(--text);
-}
-.btn.glass:focus-visible {
-  box-shadow: 0 0 0 2px #fff, 0 0 24px rgb(255 255 255 / 0.4);
 }
 .btn.icon {
   width: var(--button-height, 46px);
@@ -421,9 +425,9 @@ select[data-nav]:disabled,
   color: var(--text);
 }
 .chip.on {
-  background: var(--accent);
+  background: var(--accent-fill);
   border-color: transparent;
-  color: #fff;
+  color: var(--accent-ink);
 }
 
 .pill {

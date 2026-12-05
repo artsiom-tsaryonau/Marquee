@@ -11,7 +11,7 @@
 {#if port}
   <div class="scrim" data-modal-dismiss role="presentation" onclick={() => (app.portDialogId = null)}></div>
   <div class="dialog glass-panel" role="dialog" aria-modal="true" aria-labelledby="port-title" use:modal={() => (app.portDialogId = null)}>
-    <header><div class="art"><Artwork art={port.art} /></div><div class="title"><span>Native port · {platformLabel[port.platform]}</span><h2 id="port-title">{port.name}</h2><p>{port.game}</p></div><button class="btn glass small close" data-nav aria-label="Close port settings" onclick={() => (app.portDialogId = null)}><Icon name="x" /></button></header>
+    <header><div class="art"><Artwork art={port.art} /></div><div class="title"><span>Native port · {platformLabel[port.platform]}</span><h2 id="port-title">{port.name}</h2><p>{port.game}</p></div><button class="btn small close" data-nav aria-label="Close port settings" onclick={() => (app.portDialogId = null)}><Icon name="x" /></button></header>
     <div class="body">
       <p class="status">{portStatusLabel(port)}</p>
       <h3>Game files and setup</h3><p>{port.requirement}</p>
@@ -40,7 +40,7 @@
   header { position:relative; overflow:hidden; min-height:160px; display:flex; align-items:end; padding:24px; }
   .art { position:absolute; inset:0; filter:saturate(.5) brightness(.35); }
   .title { position:relative; padding-right:44px; } .title span { font-size:12px; color:#ddd; } .title p { color:#ddd; } h2 { font-size:28px; color:#fff; margin:8px 0; }
-  .close { position:absolute; top:16px; right:16px; } .body { padding:24px; display:grid; gap:16px; }
+  .close { position:absolute; top:16px; right:16px; color:#fff; background:#101018; border:1px solid #ffffff80; } .body { padding:24px; display:grid; gap:16px; }
   p { margin:0; color:var(--text-soft); line-height:1.6; font-size:14px; } h3 { margin:0; font-size:18px; } .status { color:var(--warn); }
   .actions { display:flex; flex-wrap:wrap; gap:10px; } summary { cursor:pointer; color:var(--text-soft); padding:8px 0; } details { font-size:13px; border-top:1px solid var(--line); padding-top:12px; }
   dl { display:grid; grid-template-columns:100px 1fr; gap:12px; } dt { color:var(--text-dim); } dd { margin:0; overflow-wrap:anywhere; } .error { color:var(--bad); }

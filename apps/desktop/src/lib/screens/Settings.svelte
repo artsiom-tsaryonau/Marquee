@@ -395,14 +395,15 @@
     width: 20px;
     height: 20px;
     border-radius: 50%;
-    background: #fff;
+    background: var(--text);
     box-shadow: 0 2px 6px rgb(0 0 0 / 0.3);
     transition: transform 220ms var(--ease);
   }
   .switch.on {
-    background: var(--accent);
+    background: var(--accent-fill);
   }
   .switch.on i {
+    background: var(--accent-ink);
     transform: translateX(20px);
   }
   .seg {
@@ -427,8 +428,8 @@
     cursor: pointer;
   }
   .seg button.on {
-    background: var(--surface-strong);
-    color: var(--text);
+    background: var(--accent-fill);
+    color: var(--accent-ink);
     box-shadow: 0 2px 8px rgb(0 0 0 / 0.2);
   }
   .input {
