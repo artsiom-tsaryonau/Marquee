@@ -11,7 +11,8 @@
     "CUSA03173",
     "CUSA00556",
     "CUSA36843",
-    "CUSA25273"
+    "CUSA25273",
+    "CUSA00004"
   ],
   "binary": "marquee-run.sh",
   "launcher": "shadps4-ngs2",
@@ -28,7 +29,7 @@
     "-f",
     "false"
   ],
-  "requirement": "Marquee's shadPS4 for The Last Guardian, Gran Turismo Sport, Bloodborne, The Last of Us, Red Dead Redemption and KOF XV. Build it with `marquee setup ps4 CUSA02168` or from the game's page. Shares saves and settings with shadPS4.",
+  "requirement": "Marquee's shadPS4 for The Last Guardian, Gran Turismo Sport, Bloodborne, The Last of Us, Red Dead Redemption, KOF XV and inFAMOUS Second Son. Build it with `marquee setup ps4 CUSA02168` or from the game's page. Shares saves and settings with shadPS4.",
   "seed": [
     {
       "path": "shadPS4/custom_configs/CUSA03745.json",
@@ -59,6 +60,11 @@
       "path": "shadPS4/patches/marquee/TheLastOfUsRemastered.xml",
       "root": "data",
       "contents": "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<!-- From shadps4-emu/ps4_cheats cf33d5ba, PATCHES/TheLastOfUsRemastered.xml (this entry only). -->\n<Patch>\n    <TitleID>\n        <ID>CUSA00556</ID>\n    </TitleID>\n    <Metadata Title=\"The Last of Us Remastered\" Name=\"Remove 2-second frame time assert\" Note=\"The game halts itself when a frame takes over 2 seconds, which shader compiles can cause.\" Author=\"junminlee2004\" PatchVer=\"1.0\" AppVer=\"01.00\" AppElf=\"eboot.bin\" isEnabled=\"true\">\n        <PatchList>\n            <Line Type=\"bytes\" Address=\"0xd92862\" Value=\"9090\"/>\n        </PatchList>\n    </Metadata>\n    <Metadata Title=\"The Last of Us Remastered\" Name=\"Remove 2-second frame time assert\" Note=\"The game halts itself when a frame takes over 2 seconds, which shader compiles can cause.\" Author=\"junminlee2004\" PatchVer=\"1.0\" AppVer=\"01.11\" AppElf=\"eboot.bin\" isEnabled=\"true\">\n        <PatchList>\n            <Line Type=\"bytes\" Address=\"0xf3d88f\" Value=\"9090\"/>\n        </PatchList>\n    </Metadata>\n</Patch>\n"
+    },
+    {
+      "path": "shadPS4/custom_configs/CUSA00004.json",
+      "root": "data",
+      "contents": "{\n  \"GPU\": {\n    \"readbacks_mode\": 2\n  }\n}\n"
     }
   ]
 }

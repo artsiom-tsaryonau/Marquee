@@ -24,6 +24,26 @@
     },
     {
       "system": "ps4",
+      "key": "CUSA00004",
+      "status": "gameplay",
+      "checked": "2026-12-05",
+      "note": "Base with the 1.07 update merged, on Marquee's patched shadPS4 (revision 5) with precise readbacks (seeded; without them the camera sticks). Prologue through the first spray section (stencil and freehand) into the cutscene and free walking (Escape Sheriff). Motion from the keyboard and mouse: T holds the pad sideways, G shakes it, F6 aims spray with the mouse; O (R2) or E (L2) sprays.",
+      "runner": "shadps4-ngs2",
+      "upstream": "shadPS4 issue #3274 (camera; precise readbacks).",
+      "title": "inFAMOUS Second Son"
+    },
+    {
+      "system": "ps3",
+      "key": "NPEA00318",
+      "status": "gameplay",
+      "checked": "2026-12-05",
+      "note": "EU PSN package installed with its .rap. On Marquee's patched RPCS3 (runner rpcs3-fixed, which setup builds): released RPCS3 (pinned and 0.0.44-20690) crashes in the first in-engine cutscene, about 3 minutes in (Vulkan framebuffer cache, null read). Past it: look-around tutorial and walking at the docks (Head towards the disturbance). Right stick is Home/Delete/End/Page Down on RPCS3's default keyboard.",
+      "runner": "rpcs3-fixed",
+      "upstream": "RPCS3: Playable (crash in cutscenes reported on forums).",
+      "title": "inFAMOUS 2"
+    },
+    {
+      "system": "ps4",
       "key": "CUSA00076",
       "status": "gameplay",
       "checked": "2026-11-28",

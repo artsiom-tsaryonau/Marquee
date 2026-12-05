@@ -1,0 +1,24 @@
+{
+  "id": "rpcs3-fixed",
+  "name": "RPCS3 with Marquee's fix",
+  "kind": "emulator",
+  "systems": [
+    "ps3"
+  ],
+  "titles": [
+    "NPEA00318",
+    "BCES01143",
+    "BCUS98125"
+  ],
+  "binary": "marquee-run.sh",
+  "launcher": "rpcs3-fixed",
+  "config_subdir": "rpcs3",
+  "launch": [
+    "--no-gui",
+    "{rom}"
+  ],
+  "fullscreen_args": [
+    "--fullscreen"
+  ],
+  "requirement": "Marquee's RPCS3 for inFAMOUS 2. Build it with `marquee setup ps3 NPEA00318` or from the game's page. Uses the released RPCS3's folders, so its firmware, installed games, saves and settings are shared; set up RPCS3 and its firmware first."
+}

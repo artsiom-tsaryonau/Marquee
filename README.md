@@ -68,6 +68,7 @@ it runs without stutter. Results are from one Fedora PC with an NVIDIA RTX
 | PlayStation 2 | Need for Speed - Underground | Playable |
 | PlayStation 3 | Demon's Souls | Playable |
 | PlayStation 3 | God of War® III | Playable |
+| PlayStation 3 | inFAMOUS 2 | Playable |
 | PlayStation 3 | KILLZONE | Playable |
 | PlayStation 3 | Killzone 2 | Playable |
 | PlayStation 3 | Killzone 3 | Playable |
@@ -76,6 +77,7 @@ it runs without stutter. Results are from one Fedora PC with an NVIDIA RTX
 | PlayStation 3 | MotorStorm™ | Playable |
 | PlayStation 4 | Bloodborne | Playable |
 | PlayStation 4 | Gran Turismo Sport | Playable (races tinted red) |
+| PlayStation 4 | inFAMOUS Second Son | Playable |
 | PlayStation 4 | Red Dead Redemption | Playable |
 | PlayStation 4 | Stray | Playable |
 | PlayStation 4 | THE KING OF FIGHTERS XV | Playable |

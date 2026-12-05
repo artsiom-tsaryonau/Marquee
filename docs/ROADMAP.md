@@ -67,6 +67,13 @@ for a while, not completed, and play checks do not judge sound by themselves.
   kept, so unpack it again first); sound heard, a controller, a finished race; PS4 `.pkg` import, so
   this needs no hand preparation. The DLC archive is damaged (a second download
   is the same; a zeroed file header and no end record).
+- **inFAMOUS 2 (PS3) and inFAMOUS Second Son (PS4)** (owner, 2026-12-05).
+  inFAMOUS 2 reaches walking at the docks on
+  [rpcs3-fixed](../catalog/source-builds/rpcs3/README.md), which fixes a Vulkan
+  crash in the first cutscene. Second Son plays through the spray tutorial on the
+  patched shadPS4 (revision 5,
+  [keyboard and mouse motion](../catalog/source-builds/shadps4/README.md)).
+  Open: sound heard, later chapters, other PS3 games on rpcs3-fixed.
 - **TMNT: Shredder's Revenge (PS5)** reaches fighting in the first level on
   [kytyps5-fixed](../catalog/source-builds/kytyps5-fixed/README.md) (2026-12-03;
   the release now ignores its keys at the title). Open: saves across a restart,

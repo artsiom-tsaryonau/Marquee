@@ -1,0 +1,15 @@
+diff --git a/rpcs3/Emu/RSX/VK/VKFramebuffer.cpp b/rpcs3/Emu/RSX/VK/VKFramebuffer.cpp
+index 572935e7f..98b048467 100644
+--- a/rpcs3/Emu/RSX/VK/VKFramebuffer.cpp
++++ b/rpcs3/Emu/RSX/VK/VKFramebuffer.cpp
+@@ -79,7 +79,9 @@ namespace vk
+ 			auto& queue = found->second;
+ 			for (const auto& e : queue)
+ 			{
+-				if (e->attachments[0]->info.image == attachment)
++				// The other overload caches framebuffers with no attachments under
++				// the same size key (a pass with no colour or depth target).
++				if (!e->attachments.empty() && e->attachments[0]->info.image == attachment)
+ 				{
+ 					return e.get();
+ 				}

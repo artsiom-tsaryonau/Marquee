@@ -13,5 +13,8 @@
   ],
   "runner_kind": "emulator",
   "notes": "Verified base-disc ISO registration, games already installed in RPCS3 (USRDIR/EBOOT.BIN with an HG PARAM.SFO), dumped disc folders (PS3_GAME beside PS3_DISC.SFB) and direct RPCS3 launch. Installing a PKG or its licence and preparing encrypted images remain unsupported.",
-  "emulator": "rpcs3"
+  "emulator": "rpcs3",
+  "alternative_emulators": [
+    "rpcs3-fixed"
+  ]
 }

@@ -6,8 +6,8 @@
 set -eu
 commit=8317cf44e0ac0a8f2bcde36f369ede568a1bc5a1
 # Raise with catalog/setup.json whenever the commit or a patch changes.
-revision=4
-patches="marquee-ngs2.patch marquee-gt.patch"
+revision=5
+patches="marquee-ngs2.patch marquee-gt.patch marquee-motion.patch"
 recipe=$(cd "$(dirname "$0")" && pwd)
 data=${1:-${XDG_DATA_HOME:-$HOME/.local/share}/marquee}
 work=${MARQUEE_BUILD_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/marquee-builds/shadps4}

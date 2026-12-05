@@ -52,6 +52,18 @@ const RECIPE_FILES: &[(&str, &str)] = &[
         include_str!("../../../catalog/source-builds/kyty-demons-souls/precompile.sh"),
     ),
     (
+        "rpcs3/build.sh",
+        include_str!("../../../catalog/source-builds/rpcs3/build.sh"),
+    ),
+    (
+        "rpcs3/Containerfile",
+        include_str!("../../../catalog/source-builds/rpcs3/Containerfile"),
+    ),
+    (
+        "rpcs3/vk-empty-framebuffer.patch",
+        include_str!("../../../catalog/source-builds/rpcs3/vk-empty-framebuffer.patch"),
+    ),
+    (
         "shadps4/build.sh",
         include_str!("../../../catalog/source-builds/shadps4/build.sh"),
     ),
@@ -66,6 +78,10 @@ const RECIPE_FILES: &[(&str, &str)] = &[
     (
         "shadps4/marquee-ngs2.patch",
         include_str!("../../../catalog/source-builds/shadps4/marquee-ngs2.patch"),
+    ),
+    (
+        "shadps4/marquee-motion.patch",
+        include_str!("../../../catalog/source-builds/shadps4/marquee-motion.patch"),
     ),
 ];
 const CATALOGUE: &str = include_str!("../../../catalog/setup.json");

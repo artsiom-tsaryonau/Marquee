@@ -1,0 +1,179 @@
+diff --git a/src/input/controller.cpp b/src/input/controller.cpp
+index c3a9c56d..543406e5 100644
+--- a/src/input/controller.cpp
++++ b/src/input/controller.cpp
+@@ -112,6 +112,32 @@ void GameController::UpdateGyro(const float gyro[3]) {
+     std::memcpy(gyro_buf, gyro, sizeof(gyro_buf));
+ }
+ 
++void GameController::UpdateEmulatedGyro(const float gyro[3]) {
++    std::lock_guard lock{m_state_mutex};
++    std::memcpy(gyro_buf, gyro, sizeof(gyro_buf));
++    m_emulated_motion = true;
++}
++
++void GameController::SetMotionSideways(bool held) {
++    std::lock_guard lock{m_state_mutex};
++    if (held != m_motion_sideways) {
++        // A quarter turn about the pad's z axis: to the left when held, back when let go.
++        constexpr float h = 0.70710678f;
++        const float s = held ? h : -h;
++        const auto a = m_state.orientation;
++        m_state.orientation = {a.x * h + a.y * s, a.y * h - a.x * s, a.z * h + a.w * s,
++                               a.w * h - a.z * s};
++    }
++    m_motion_sideways = held;
++    PushStateLocked();
++}
++
++void GameController::SetMotionShake(bool held) {
++    std::lock_guard lock{m_state_mutex};
++    m_motion_shake = held;
++    PushStateLocked();
++}
++
+ void GameController::UpdateAcceleration(const float acceleration[3]) {
+     std::lock_guard lock{m_state_mutex};
+     std::memcpy(accel_buf, acceleration, sizeof(accel_buf));
+@@ -209,6 +235,26 @@ void GameController::PushStateLocked(u64 timestamp) {
+     m_state.OnGyro(gyro_buf);
+     m_state.OnAccel(accel_buf);
+     UpdateOrientationLocked(timestamp);
++    if (m_emulated_motion || m_motion_sideways || m_motion_shake) {
++        // Resting gravity (0, 9.81, 0) seen from the turned pad: v' = q* v q.
++        const auto& q = m_state.orientation;
++        const float vx = 0.0f, vy = 9.81f, vz = 0.0f;
++        const float rx = -q.x, ry = -q.y, rz = -q.z;
++        const float tx = 2.0f * (ry * vz - rz * vy), ty = 2.0f * (rz * vx - rx * vz),
++                    tz = 2.0f * (rx * vy - ry * vx);
++        float accel[3] = {vx + q.w * tx + (ry * tz - rz * ty),
++                          vy + q.w * ty + (rz * tx - rx * tz),
++                          vz + q.w * tz + (rx * ty - ry * tx)};
++        if (m_motion_shake) {
++            // About 7 shakes a second, 2 g each way along the pad's long axis.
++            const float phase = static_cast<float>(timestamp % 142'857) / 142'857.f;
++            const float swing = phase < 0.5f ? 19.6f : -19.6f;
++            accel[0] += swing;
++            const float gyro[3] = {0.0f, 0.0f, swing / 2.0f};
++            m_state.OnGyro(gyro);
++        }
++        m_state.OnAccel(accel);
++    }
+     m_state.time = timestamp;
+     m_state.touch_time_since_held_down =
+         m_touch_down_timestamp == 0 ? 0 : timestamp - m_touch_down_timestamp;
+diff --git a/src/input/controller.h b/src/input/controller.h
+index 6505cc04..ddd75025 100644
+--- a/src/input/controller.h
++++ b/src/input/controller.h
+@@ -96,6 +96,11 @@ public:
+     void Button(Libraries::Pad::OrbisPadButtonDataOffset button, bool isPressed);
+     void Axis(Input::Axis axis, int value, bool smooth = true);
+     void UpdateGyro(const float gyro[3]);
++    // Gyro made up from the mouse: gravity then turns with the pad, as on a real one.
++    void UpdateEmulatedGyro(const float gyro[3]);
++    // Keyboard motion: hold the pad turned sideways, or shake it, while a key is held.
++    void SetMotionSideways(bool held);
++    void SetMotionShake(bool held);
+     void UpdateAcceleration(const float acceleration[3]);
+     void PollState();
+     void ResetOrientation();
+@@ -118,6 +123,9 @@ private:
+     u8 m_next_touch_id{1};
+     u64 m_touch_down_timestamp{};
+     u64 m_last_orientation_update{};
++    bool m_emulated_motion{};
++    bool m_motion_sideways{};
++    bool m_motion_shake{};
+     Colour colour;
+     std::optional<Colour> override_colour{};
+ 
+diff --git a/src/input/input_handler.cpp b/src/input/input_handler.cpp
+index cf2057d8..8d4f304e 100644
+--- a/src/input/input_handler.cpp
++++ b/src/input/input_handler.cpp
+@@ -183,6 +183,9 @@ std::filesystem::path GetInputConfigFile(const std::string& game_id) {
+             {"hotkey_volume_down", "kpminus"},
+             {"hotkey_emulator_settings", "f3"},
+             {"hotkey_toggle_friends", "f2"},
++            // Marquee: keyboard motion (hold the pad sideways, shake it).
++            {"motion_sideways", "t"},
++            {"motion_shake", "g"},
+         };
+         std::string legacy_capture_binding;
+         bool legacy_capture_binding_found = false;
+@@ -825,6 +828,12 @@ void ControllerOutput::FinalizeUpdate(u8 gamepad_index) {
+         case MOUSE_GYRO_ROLL_MODE:
+             SetMouseGyroRollMode(new_button_state);
+             break;
++        case MOTION_SIDEWAYS:
++            controller->SetMotionSideways(new_button_state);
++            break;
++        case MOTION_SHAKE:
++            controller->SetMotionShake(new_button_state);
++            break;
+         default: // is a normal key (hopefully)
+             controller->Button(SDLGamepadToOrbisButton(button), new_button_state);
+             break;
+diff --git a/src/input/input_handler.h b/src/input/input_handler.h
+index a33a5b44..2ff99ecd 100644
+--- a/src/input/input_handler.h
++++ b/src/input/input_handler.h
+@@ -50,6 +50,8 @@
+ 
+ #define KEY_TOGGLE 0x00200000
+ #define MOUSE_GYRO_ROLL_MODE 0x00400000
++#define MOTION_SIDEWAYS 0x00800000
++#define MOTION_SHAKE 0x01000000
+ 
+ #define HOTKEY_FULLSCREEN 0xf0000001
+ #define HOTKEY_PAUSE 0xf0000002
+@@ -152,6 +154,8 @@ const std::map<std::string, u32> string_to_cbutton_map = {
+     {"rpaddle_high", SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1},
+     {"rpaddle_low", SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2},
+     {"mouse_gyro_roll_mode", MOUSE_GYRO_ROLL_MODE},
++    {"motion_sideways", MOTION_SIDEWAYS},
++    {"motion_shake", MOTION_SHAKE},
+     {"qam", SDL_GAMEPAD_BUTTON_MISC1},
+     {"r4", SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1},
+     {"l4", SDL_GAMEPAD_BUTTON_LEFT_PADDLE1},
+@@ -542,13 +546,15 @@ public:
+ 
+ class ControllerAllOutputs {
+ public:
+-    static constexpr u64 output_count = 43;
++    static constexpr u64 output_count = 45;
+     std::array<ControllerOutput, output_count> data = {
+         // Important: these have to be the first, or else they will update in the wrong order
+         ControllerOutput(LEFTJOYSTICK_HALFMODE),
+         ControllerOutput(RIGHTJOYSTICK_HALFMODE),
+         ControllerOutput(KEY_TOGGLE),
+         ControllerOutput(MOUSE_GYRO_ROLL_MODE),
++        ControllerOutput(MOTION_SIDEWAYS),
++        ControllerOutput(MOTION_SHAKE),
+ 
+         // Button mappings
+         ControllerOutput(SDL_GAMEPAD_BUTTON_NORTH),           // Triangle
+diff --git a/src/input/input_mouse.cpp b/src/input/input_mouse.cpp
+index f90c2048..37e763a2 100644
+--- a/src/input/input_mouse.cpp
++++ b/src/input/input_mouse.cpp
+@@ -85,17 +85,15 @@ void EmulateJoystick(GameController* controller, u32 interval) {
+     }
+ }
+ 
+-constexpr float constant_down_accel[3] = {0.0f, 9.81f, 0.0f};
+ void EmulateGyro(GameController* controller, u32 interval) {
+     float d_x = 0, d_y = 0;
+     SDL_GetRelativeMouseState(&d_x, &d_y);
+-    controller->UpdateAcceleration(constant_down_accel);
+     float gyro_from_mouse[3] = {-d_y / 100, -d_x / 100, 0.0f};
+     if (mouse_gyro_roll_mode) {
+         gyro_from_mouse[1] = 0.0f;
+         gyro_from_mouse[2] = -d_x / 100;
+     }
+-    controller->UpdateGyro(gyro_from_mouse);
++    controller->UpdateEmulatedGyro(gyro_from_mouse);
+ }
+ 
+ void EmulateTouchpad(GameController* controller, u32 interval) {

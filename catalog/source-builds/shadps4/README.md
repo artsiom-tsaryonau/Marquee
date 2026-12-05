@@ -3,7 +3,8 @@
 Marquee's one shadPS4 build (runner `shadps4-ngs2`,
 `catalog/emulators/shadps4-ngs2.json`): The Last Guardian and Gran Turismo Sport
 need its patches, and Bloodborne, The Last of Us, Red Dead Redemption and
-KOF XV moved to it on 2026-12-03 after each was played to gameplay on it.
+KOF XV moved to it on 2026-12-03 after each was played to gameplay on it, and
+inFAMOUS Second Son joined on 2026-12-05.
 Stray stays on the released shadPS4 (below). The Order: 1886 still has its own.
 The runner has the released shadPS4's per-game settings as seeds; its launcher
 copies any the shared folder lacks.
@@ -11,6 +12,28 @@ Build with `marquee setup ps4 <title-id>`, the game's page, or `./build.sh` on
 Fedora 44 x86_64. `build.sh` holds the upstream commit (`8317cf4` since
 2026-11-30) and a revision number; raise it, also in `catalog/setup.json`, when
 the commit or a patch changes, so an older build counts as missing.
+
+## Motion from the keyboard and mouse (`marquee-motion.patch`, revision 5, 2026-12-05)
+
+inFAMOUS Second Son asks you to hold the controller sideways, shake it and aim
+a spray can with it. Upstream's mouse-to-gyro (F6) turns the pad but always
+reports gravity straight down, so "sideways" can never be seen.
+
+| Upstream | Patch |
+| --- | --- |
+| Mouse-to-gyro reports constant gravity | Gravity turns with the pad's orientation, as on a real one |
+| No way to hold or shake the pad from the keyboard | `motion_sideways` (default T): a quarter turn to the left while held. `motion_shake` (default G): about 7 shakes a second, 2 g each way |
+
+Both bindings are added to `global.ini` like upstream's hotkeys, so they exist
+without hand editing. Real controllers are untouched.
+
+Playing the graffiti in Second Son: F6 (mouse to gyro), hold T; T+G when it
+asks to rattle the can; T+O (R2) or T+E (L2) to spray, moving the mouse to aim.
+The game ignores slow turns (below about 3 rad/s, presumably to cancel drift),
+so aim with quick mouse movements; an analogue stick mapped to gyro could not
+aim for that reason. F6 again afterwards. Precise readbacks are also needed
+(seeded): without them the camera sticks above Delsin after the shake
+([shadPS4 #3274](https://github.com/shadps4-emu/shadPS4/issues/3274)).
 
 ## Gran Turismo Sport (`marquee-gt.patch`, 2026-11-30)
 

@@ -26,6 +26,7 @@ const CATALOGUE: &[&str] = &[
     include_str!("../../../catalog/emulators/windows.json"),
     include_str!("../../../catalog/emulators/order1886.json"),
     include_str!("../../../catalog/emulators/shadps4-ngs2.json"),
+    include_str!("../../../catalog/emulators/rpcs3-fixed.json"),
     include_str!("../../../catalog/emulators/kyty-demons-souls.json"),
     include_str!("../../../catalog/emulators/xenia.json"),
     include_str!("../../../catalog/emulators/ymir.json"),
@@ -577,6 +578,7 @@ fn bundled_launcher(name: &str) -> Option<&'static str> {
         "order1886" => Some(include_str!("../../../catalog/launchers/order1886.sh")),
         "renpy" => Some(include_str!("../../../catalog/launchers/renpy.sh")),
         "shadps4-ngs2" => Some(include_str!("../../../catalog/launchers/shadps4-ngs2.sh")),
+        "rpcs3-fixed" => Some(include_str!("../../../catalog/launchers/rpcs3-fixed.sh")),
         "windows" => Some(include_str!("../../../catalog/launchers/windows.py")),
         _ => None,
     }
@@ -683,6 +685,7 @@ pub fn info(
             "duckstation" => "Library Play hides the main window with -nogui and shows the game fullscreen. A display is still required.",
             "mgba" => "Open uses Qt. To launch only the game window, add --marquee-sdl, -f, then an absolute game path as separate arguments. GB/GBC library Play uses Qt with the selected game. SDL is an optional game-only frontend; neither is displayless emulation.",
             "rpcs3" => "Library Play uses --no-gui with a verified base-disc ISO and the managed firmware/save profile. Tools opens RPCS3 configuration separately.",
+            "rpcs3-fixed" => "Library Play starts an installed PS3 game with Marquee's fixed RPCS3. Set up builds the required pinned revision before registering the launcher. Firmware, installed games, saves and settings are shared with the released RPCS3 profile.",
             "shadps4-ngs2" => "Library Play starts a prepared PS4 game directly with Marquee's patched shadPS4. Set up builds the required pinned revision before registering the launcher. Saves, settings and shader cache are shared with the released shadPS4 profile.",
             "shadps4" => "Experimental. Library Play passes -g and the prepared eboot or game folder. Tools still opens Big Picture. Config, saves and shader cache stay under Marquee's isolated XDG folders. Package extraction and a PS4 system descriptor remain separate.",
             "xenia" => "Experimental native Linux runner. Library Play starts a verified Xbox 360 ISO directly using Vulkan and keyboard controller emulation. Enter is Start; WASD moves, arrows look, and J/K/U/I are A/B/X/Y. Saves, content, config and cache stay inside Marquee. Game compatibility still requires live validation.",
@@ -2023,6 +2026,7 @@ mod tests {
             kinds,
             [
                 "duckstation",
+                "emulator",
                 "emulator",
                 "emulator",
                 "emulator",

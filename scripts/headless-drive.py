@@ -23,7 +23,8 @@ Commands (DISPLAY must name that XWayland):
     Menus repeat while a key is held (a long hold can wrap back to where it
     started): navigate menus with short taps (`key Left 80`), `hold` to move.
     seq "STEP; STEP; ..."   play a script. Steps: wait SECONDS | key KEYSYM [MS] [N] |
-                            hold KEYSYM[+KEYSYM] MS | click X Y | shot NAME
+                            hold KEYSYM[+KEYSYM] MS | click X Y | move X Y |
+                            shot NAME
 
 With a `play-check.sh --drive --out DIR` run, `--session DIR` replaces DISPLAY
 and writes shots into DIR:
@@ -288,8 +289,8 @@ def sequence(folder, script):
             key(x_display(), args[0], *(int(value) for value in args[1:3]))
         elif verb == "hold":
             hold(x_display(), args[0], int(args[1]))
-        elif verb == "click":
-            pointer(float(args[0]), float(args[1]), True)
+        elif verb in ("click", "move"):
+            pointer(float(args[0]), float(args[1]), verb == "click")
         else:
             sys.exit(f"Unknown step {step}")
 
