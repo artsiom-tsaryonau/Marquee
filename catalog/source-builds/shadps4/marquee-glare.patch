@@ -1,6 +1,6 @@
-NOT APPLIED. Removes the red tint of Gran Turismo Sport races, but the card then
-faults in most runs (Xid 31). Applies after marquee-ngs2.patch and
-marquee-gt.patch on the commit in build.sh. See docs/CONSOLE_PREPARATION.md.
+Gran Turismo Sport's red races: lets a mipmapped image be the source of a
+cropped read (its glare chain reads the top-left of a 960x540 target with 8
+levels). Applies after marquee-memory-safety.patch. See README.md.
 Written with AI help. GPL-2.0-or-later, like shadPS4.
 
 diff --git a/src/video_core/renderer_vulkan/vk_rasterizer.cpp b/src/video_core/renderer_vulkan/vk_rasterizer.cpp

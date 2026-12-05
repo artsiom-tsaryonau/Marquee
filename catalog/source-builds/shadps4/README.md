@@ -4,8 +4,8 @@ Marquee's one shadPS4 build (runner `shadps4-ngs2`,
 `catalog/emulators/shadps4-ngs2.json`): The Last Guardian and Gran Turismo Sport
 need its patches, and Bloodborne, The Last of Us, Red Dead Redemption and
 KOF XV moved to it on 2026-12-03 after each was played to gameplay on it, and
-inFAMOUS Second Son joined on 2026-12-05.
-Stray stays on the released shadPS4 (below). The Order: 1886 still has its own.
+inFAMOUS Second Son and Stray joined on 2026-12-05.
+The Order: 1886 still has its own.
 The runner has the released shadPS4's per-game settings as seeds; its launcher
 copies any the shared folder lacks.
 Build with `marquee setup ps4 <title-id>`, the game's page, or `./build.sh` on
@@ -54,8 +54,63 @@ hung Stray on its first load, with every thread asleep. With the narrower rule
 Stray loads, and GT Sport still reaches its menu, with one shader
 (`0xd0baf2ba`) keeping separate lists.
 
-`glare-attempt.patch` is **not applied**: it removes the red tint of races but
-faults the card in most runs.
+### Red races fixed, and why the card faulted (revision 6, 2026-12-05)
+
+`marquee-glare.patch` (the former `glare-attempt.patch`) is now applied: races
+have their right colours. The faults it seemed to cause, and a freeze of the
+whole PC on 2026-12-05, were two texture cache bugs that `marquee-memory-safety.patch`
+fixes. They were found by logging every GPU memory binding with its object name
+(`VK_EXT_device_address_binding_report`) and asking the driver for the faulting
+address (`VK_EXT_device_fault`); that logging is not part of the build.
+
+| Upstream | Patch |
+| --- | --- |
+| A tiled image's size is counted in bits in 32-bit arithmetic: 16384 x 16384 at 16 bits is 2^32 and wraps to 0. GT Sport's 16384² shadow map (a partially resident depth texture) then never registered in the cache, so every use made another 512 MiB image: more than 100 GiB of video memory was asked for in a minute and the PC froze | 64-bit arithmetic (`tile.h`) |
+| A texture descriptor is checked for its start address only. GT Sport binds one read from garbage: 1x15873, 732 layers, 3.7 GB at `0x28600`. Its upload asked for a 4 GiB staging buffer and the copy read past its end: `Xid 31`, copy engine, at exactly that buffer's end (`0x3_2B400000`, the address in every earlier fault) | Descriptors of 64 MB or more must lie in mapped memory, else they are bound blank like other invalid ones (logged once per address) |
+
+`marquee-glare.patch`: the glare chain reads the top-left of a 960x540 target
+with 8 levels as 480x270, 240x135 and smaller. Upstream crops only from
+one-level images, so each read became a new image filled from stale memory (one
+flat value, red when read as R11G11B10). The patch lets a mipmapped image be the
+source, gives each crop one level, and does not refresh such a source from
+guest memory.
+
+Checked with all three (hidden runs, RTX 5090): an Arcade race on Dragon Trail
+in right colours, about 9 minutes of driving and menus, then 13 minutes of the
+idle showcase: no `Xid`, video memory steady at 4 to 7 GB. One earlier run
+(before the descriptor check) stopped on a black screen with the logo: the
+emulated GPU thread waited forever for a readback of memory the GPU had written
+(`BufferCache::DownloadMemory` from a page fault during `RefreshComputeKey`).
+It was not seen again in four runs; watch for it.
+
+The recipe build (revision 6, without the logging) ran GT Sport for 9 minutes:
+menus with the 3D car in the showroom, then the idle showcase; peak video memory
+5.2 GB, no `Xid`. Still wrong: in some showcase shots the top-left quarter of
+the screen (exactly 960x540 of the 1920x1080 image) shows a darker, different
+picture, likely the same crop-from-mipmapped-image path as the glare, read back
+into the full image. Not yet looked at. Bloodborne, Red Dead Redemption, KOF XV, The Last
+Guardian, The Last of Us and Second Son each booted and drew on revision 6
+(2 minutes each, no input).
+
+## Stray's freeze: a lost wake-up (`marquee-sxlock.patch`, revision 6, 2026-12-05)
+
+The intermittent render-thread stall below was not the emulated GPU. A gdb dump
+at the freeze showed shadPS4's `GnmCleanupThread` asleep in
+`Common::SxLock::xlock_hard`, inside `std::atomic::wait`, while the lock word
+read `0x1`: unlocked. Nobody held the lock; the thread had missed the wake-up.
+Everything queued behind it (the GPU command thread, then the game's render
+thread) waited with it. Fedora 44's libstdc++ (GCC 16) can lose notifications
+in `std::atomic::wait`; GCC has a patch for it,
+[PR127757](https://gcc.gnu.org/pipermail/gcc-patches/2026-October/734005.html).
+
+| Upstream | Patch |
+| --- | --- |
+| `SxLock` sleeps in `std::atomic::wait` until notified | Waits by polling the lock word: spins briefly, then yields, then sleeps 100 µs between looks, so a lost notification costs at most 100 µs |
+
+Before: 2 of 2 runs froze in the opening (revision 4). With the patch: 3 of 3
+runs reached the opening alley and kept rendering for the whole test. shadPS4's
+guest semaphores use `std::counting_semaphore`, which rests on the same
+library code; they are untouched until a hang points there.
 
 ## The Last Guardian (`marquee-ngs2.patch`)
 
@@ -120,5 +175,7 @@ processor is waiting on something that never happens. Restoring the interrupt
 for RELEASE_MEM select 3 was not enough. Next: log what GpuComm waits on
 (WAIT_REG_MEM address/value or the CE/DE counters) at the freeze, or bisect the
 118 upstream commits since v0.21.0 (several runs per step: it is intermittent).
-The three good frame-pointer runs were luck. Stray stays on the released
-v0.21.0. Revision 4 rechecked the other six games to gameplay (2026-12-03).
+The three good frame-pointer runs were luck. Revision 4 rechecked the other six
+games to gameplay (2026-12-03). The stall was a lost wake-up in shadPS4's own
+lock, not the command processor: fixed in revision 6 (above), and Stray moved
+to this build.

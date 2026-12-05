@@ -1,0 +1,62 @@
+Stray froze in its opening: a thread slept on in Common::SxLock with the lock
+free, a wake-up lost in std::atomic::wait (libstdc++ of GCC 16, Fedora 44).
+The lock now polls its word instead. Applies after marquee-memory-safety.patch.
+Written with AI help. GPL-2.0-or-later, like shadPS4.
+
+diff --git a/src/common/sx_lock.cpp b/src/common/sx_lock.cpp
+index 27cdd702..d117897e 100644
+--- a/src/common/sx_lock.cpp
++++ b/src/common/sx_lock.cpp
+@@ -13,6 +13,22 @@ constexpr u32 ASX_LOOPS = 64;
+ 
+ namespace Common {
+ 
++// Waits until the lock word is no longer x. Not std::atomic::wait: with the libstdc++ of
++// GCC 16 (Fedora 44) a waiter slept on after the lock was released (Stray froze with this lock
++// free and a thread asleep in xlock_hard; compare libstdc++ PR127757). Polling cannot miss a
++// change; contention here is short, so the sleeps are rare.
++void SxLock::WaitChange(u64 x) {
++    for (u32 i = 0; raw_atomic.load(std::memory_order_acquire) == x; ++i) {
++        if (i < 64) {
++            _mm_pause();
++        } else if (i < 128) {
++            std::this_thread::yield();
++        } else {
++            std::this_thread::sleep_for(std::chrono::microseconds(100));
++        }
++    }
++}
++
+ void SxLock::downgrade() {
+     u64 x = raw;
+     if (!(x & SharedWaiters) &&
+@@ -113,7 +129,7 @@ void SxLock::xlock_hard(u64 tid) {
+          * lock and the exclusive waiters flag is set, we have
+          * to sleep.
+          */
+-        raw_atomic.wait(x);
++        WaitChange(x);
+     }
+ }
+ 
+@@ -198,7 +214,7 @@ void SxLock::slock_hard() {
+          * Since we have been unable to acquire the shared lock,
+          * we have to sleep.
+          */
+-        raw_atomic.wait(x);
++        WaitChange(x);
+     }
+ }
+ 
+diff --git a/src/common/sx_lock.h b/src/common/sx_lock.h
+index 4d6ab6b7..327e2c70 100644
+--- a/src/common/sx_lock.h
++++ b/src/common/sx_lock.h
+@@ -135,6 +135,7 @@ private:
+     void xunlock_hard(u64 tid);
+     void slock_hard();
+     void sunlock_hard();
++    void WaitChange(u64 x);
+ 
+     union {
+         std::atomic<u64> raw_atomic;

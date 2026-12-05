@@ -1,0 +1,76 @@
+Gran Turismo Sport froze the PC and faulted the card: two texture cache bugs,
+worth having for any game. Applies after marquee-ngs2.patch, marquee-gt.patch
+and marquee-motion.patch on the commit in build.sh. See README.md.
+Written with AI help. GPL-2.0-or-later, like shadPS4.
+
+diff --git a/src/video_core/renderer_vulkan/vk_rasterizer.cpp b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
+index 23a8241c..b0ecab07 100644
+--- a/src/video_core/renderer_vulkan/vk_rasterizer.cpp
++++ b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
+@@ -953,6 +953,24 @@ void Rasterizer::PrepareTextures(const Shader::Info& stage, Shader::Backend::Bin
+                 desc.view_info.range.extent.levels = 1;
+             }
+ 
++            // A T# read from garbage can describe gigabytes past mapped memory (Gran Turismo
++            // Sport: 1x15873, 732 layers, 3.7 GB at 0x28600). Uploading it overran a staging
++            // buffer and faulted the GPU. Check large ones against what is mapped.
++            constexpr u64 large_image = 64_MB;
++            if (desc.info.guest_size >= large_image &&
++                !IsMapped(desc.info.guest_address, desc.info.guest_size)) {
++                // The game binds the same one every draw: say so once per address.
++                static VAddr last_rejected{};
++                if (std::exchange(last_rejected, desc.info.guest_address) !=
++                    desc.info.guest_address) {
++                    LOG_WARNING(Render_Vulkan,
++                                "Rejecting T# beyond mapped memory: address={:#x}, size={:#x}",
++                                desc.info.guest_address, desc.info.guest_size);
++                }
++                image_id = {};
++                continue;
++            }
++
+             image_id = texture_cache.FindImage(desc);
+             auto* image = &texture_cache.GetImage(image_id);
+             if (auto depth_image_id = texture_cache.GetAssociatedDepth(*image)) {
+diff --git a/src/video_core/texture_cache/tile.h b/src/video_core/texture_cache/tile.h
+index 2356e40f..7ce8e6c0 100644
+--- a/src/video_core/texture_cache/tile.h
++++ b/src/video_core/texture_cache/tile.h
+@@ -307,11 +307,12 @@ constexpr std::tuple<u16, u16, size_t> ImageSizeLinearAligned(u32 pitch, u32 hei
+     const auto pitch_align = std::max(8u, 64u / ((bpp + 7) / 8));
+     auto pitch_aligned = (pitch + pitch_align - 1) & ~(pitch_align - 1);
+     const auto height_aligned = height;
+-    size_t log_sz = pitch_aligned * height_aligned * num_samples;
++    // 64-bit: a large image's size in bits passes 4 GiB.
++    size_t log_sz = size_t{pitch_aligned} * height_aligned * num_samples;
+     const auto slice_align = std::max(64u, 256u / ((bpp + 7) / 8));
+     while (log_sz % slice_align) {
+         pitch_aligned += pitch_align;
+-        log_sz = pitch_aligned * height_aligned * num_samples;
++        log_sz = size_t{pitch_aligned} * height_aligned * num_samples;
+     }
+     return {pitch_aligned, height_aligned, (log_sz * bpp + 7) / 8};
+ }
+@@ -322,10 +323,10 @@ constexpr std::tuple<u16, u16, size_t> ImageSizeMicroTiled(u32 pitch, u32 height
+     constexpr auto height_align = micro_tile_extent.second;
+     auto pitch_aligned = (pitch + pitch_align - 1) & ~(pitch_align - 1);
+     const auto height_aligned = (height + height_align - 1) & ~(height_align - 1);
+-    size_t log_sz = (pitch_aligned * height_aligned * bpp * num_samples + 7) / 8;
++    size_t log_sz = (size_t{pitch_aligned} * height_aligned * bpp * num_samples + 7) / 8;
+     while ((log_sz * thickness) % 256) {
+         pitch_aligned += pitch_align;
+-        log_sz = (pitch_aligned * height_aligned * bpp * num_samples + 7) / 8;
++        log_sz = (size_t{pitch_aligned} * height_aligned * bpp * num_samples + 7) / 8;
+     }
+     return {pitch_aligned, height_aligned, log_sz};
+ }
+@@ -346,7 +347,8 @@ constexpr std::tuple<u16, u16, size_t> ImageSizeMacroTiled(u32 pitch, u32 height
+     ASSERT(pitch_align != 0 && height_align != 0);
+     const auto pitch_aligned = (pitch + pitch_align - 1) & ~(pitch_align - 1);
+     const auto height_aligned = (height + height_align - 1) & ~(height_align - 1);
+-    const auto log_sz = pitch_aligned * height_aligned * num_samples;
++    // 64-bit: 16384 x 16384 at 16 bits is 2^32 bits, which wrapped to a size of 0.
++    const size_t log_sz = size_t{pitch_aligned} * height_aligned * num_samples;
+     return {pitch_aligned, height_aligned, (log_sz * bpp + 7) / 8};
+ }
+ 

@@ -12,7 +12,8 @@
     "CUSA00556",
     "CUSA36843",
     "CUSA25273",
-    "CUSA00004"
+    "CUSA00004",
+    "CUSA24899"
   ],
   "binary": "marquee-run.sh",
   "launcher": "shadps4-ngs2",

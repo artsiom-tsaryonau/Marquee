@@ -83,6 +83,18 @@ const RECIPE_FILES: &[(&str, &str)] = &[
         "shadps4/marquee-motion.patch",
         include_str!("../../../catalog/source-builds/shadps4/marquee-motion.patch"),
     ),
+    (
+        "shadps4/marquee-memory-safety.patch",
+        include_str!("../../../catalog/source-builds/shadps4/marquee-memory-safety.patch"),
+    ),
+    (
+        "shadps4/marquee-glare.patch",
+        include_str!("../../../catalog/source-builds/shadps4/marquee-glare.patch"),
+    ),
+    (
+        "shadps4/marquee-sxlock.patch",
+        include_str!("../../../catalog/source-builds/shadps4/marquee-sxlock.patch"),
+    ),
 ];
 const CATALOGUE: &str = include_str!("../../../catalog/setup.json");
 

@@ -157,13 +157,12 @@ for a while, not completed, and play checks do not judge sound by themselves.
   now one build (`shadps4-ngs2`, 2026-11-30); official and `order1886` remain.
   **Moved to it, 2026-12-03:** Bloodborne, The Last of Us, Red Dead Redemption
   and KOF XV (each played to gameplay on it), besides The Last Guardian and
-  GT Sport. **Stray stays on the released v0.21.0** (open, 2026-12-03): its
-  first-load hang came from Marquee's GT patch (fixed in revision 3); what
-  remains is an intermittent render-thread stall in the opening on upstream
-  `8317cf4`, patched or not, with shadPS4's GPU command thread spinning.
-  Revision 4 adds frame pointers so Unreal reports the stall instead of
-  crashing. Next steps in the
-  [notes](../catalog/source-builds/shadps4/README.md#stray-and-frame-pointers-revision-4).
+  GT Sport. **Stray moved too (2026-12-05, revision 6):** its first-load hang
+  came from Marquee's GT patch (fixed in revision 3); its opening stall was a
+  lost wake-up in shadPS4's `SxLock` under Fedora 44's libstdc++, fixed by
+  polling ([notes](../catalog/source-builds/shadps4/README.md#strays-freeze-a-lost-wake-up-marquee-sxlockpatch-revision-6-2026-12-05)).
+  Revision 6 also gives GT Sport's races their right colours and fixes the
+  texture cache bugs that froze the PC.
   **How versions move (owner agreed, 2026-11-30):**
   - One fixed upstream commit per emulator plus small, separate patches. Not a
     permanent split: moving means applying them to newer code and testing it. A
@@ -192,7 +191,7 @@ for a while, not completed, and play checks do not judge sound by themselves.
     hand. Tests will not cover later levels or how things sound.
   - Order (owner, 2026-11-30): PRAGMATA on one KytyPS5 first; then shadPS4
     (write its tests, record the released build, move its games to the patched
-    build if they pass; done 2026-12-03 except Stray, above); then The Order: 1886.
+    build if they pass; done 2026-12-03, Stray 2026-12-05); then The Order: 1886.
   - The Order's runner is not a shadPS4 install or a plain fork: its
     [README](https://github.com/JulioCacko/The-Order-1886_pc) describes the
     game's own code on the PC's processor, the PS4 system interfaces rewritten

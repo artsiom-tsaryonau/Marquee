@@ -894,8 +894,9 @@ display and silent audio, on an RTX 5090.
   brakes (`E`), the left stick steers (`A`, `D`).
 - **Precise readbacks** (`readbacks_mode` 2) fixed wrong letters in menu text
   ("Kfoto" for "Kyoto"); some can still appear.
-- **Open: races are tinted red. The cause is known; the fix is not stable**
-  (see below). The shipped build (revision 2) keeps the tint.
+- **Races are in right colours since revision 6 (2026-12-05)**; the faults
+  that kept the fix back were two texture cache bugs (see below and the
+  [recipe notes](../catalog/source-builds/shadps4/README.md#red-races-fixed-and-why-the-card-faulted-revision-6-2026-12-05)).
 - **Open:** the 3D car is missing on the car, colour and difficulty screens;
   sound unheard; a controller; finishing a race.
 
@@ -936,8 +937,11 @@ copy engine, virtual read, then `Device lost`, in the menus 2 to 7 minutes in.
   fault).
 - Validation reports nothing about the crops, and no image with crops was freed.
 - No `Xid` was seen in the day's earlier runs without the change.
-- Next: find which copy reads that address (log every copy's image and buffer
-  addresses, or a driver crash dump), starting from a clean test save.
+- **Found 2026-12-05:** `0x3_2B400000` is the end of a 4 GiB staging buffer
+  made for a texture descriptor read from garbage (3.7 GB at `0x28600`); the
+  upload's copy read past it. A second bug, a size wrapping to 0 for the 16384²
+  shadow map, leaked 512 MiB images until the PC froze. Both are fixed in
+  `marquee-memory-safety.patch` (revision 6), which also ships the glare fix.
 
 To capture again: Fedora's `renderdoc` package unpacked without installing, its
 implicit layer through `VK_ADD_IMPLICIT_LAYER_PATH` and
