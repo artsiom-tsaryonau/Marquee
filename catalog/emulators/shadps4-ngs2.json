@@ -30,7 +30,7 @@
     "-f",
     "false"
   ],
-  "requirement": "Marquee's shadPS4 for The Last Guardian, Gran Turismo Sport, Bloodborne, The Last of Us, Red Dead Redemption, KOF XV and inFAMOUS Second Son. Build it with `marquee setup ps4 CUSA02168` or from the game's page. Shares saves and settings with shadPS4.",
+  "requirement": "Marquee's shadPS4 for The Last Guardian, Gran Turismo Sport, Bloodborne, The Last of Us, Red Dead Redemption, KOF XV, inFAMOUS Second Son and Stray. Build it with `marquee setup ps4 CUSA02168` or from the game's page. Shares saves and settings with shadPS4.",
   "seed": [
     {
       "path": "shadPS4/custom_configs/CUSA03745.json",

@@ -92,6 +92,30 @@ into the full image. Not yet looked at. Bloodborne, Red Dead Redemption, KOF XV,
 Guardian, The Last of Us and Second Son each booted and drew on revision 6
 (2 minutes each, no input).
 
+### Open: races often hang at the start (2026-12-06)
+
+In most scripted tries the game froze on the pre-race screen right after Start
+(the baseline revision 6 too; two tries did reach the race). A thread dump at
+the freeze: the game thread `ZYWAP` holds a game mutex and polls, with
+`sceKernelUsleep(1000)`, until a counter in a sound object (48000 Hz, offset
+`0xbc`) drops to 0; it stayed at 4. Two threads (`Zh-b`, a job thread) wait on
+that mutex, the `sndx_*` sound threads wait on event flags, and the emulated
+GPU is idle. Audio output kept flowing, and replacing every `std::atomic::wait`
+based wait with a mutex and condition variable did not help. What should drop
+the counter is not known yet.
+
+### Performance notes (2026-12-06)
+
+Measured in a race on Dragon Trail (RTX 5090, Ryzen 9 9950X3D): 24 to 48 fps
+with hitches, menus a steady 60. Neither side is saturated: the GPU about 26%
+busy, shadPS4's GPU command thread (`GpuComm`) about 63%. A `perf` profile of
+that thread: 22% of its time in `Image::GetBarriers`. Once part of an image is
+in another layout, every later transition walks all its mip levels and layers
+one by one; GT Sport has images of 2048 layers x 7 levels, and the loop went
+through 733 million entries in 2 seconds. A rewrite that keeps runs of layers
+in one state (one barrier per run, same barriers as before) is built but not
+yet measured in a race, because of the hang above.
+
 ## Stray's freeze: a lost wake-up (`marquee-sxlock.patch`, revision 6, 2026-12-05)
 
 The intermittent render-thread stall below was not the emulated GPU. A gdb dump

@@ -76,7 +76,7 @@ it runs without stutter. Results are from one Fedora PC with an NVIDIA RTX
 | PlayStation 3 | MOTORSTORM®: PACIFIC RIFT | Playable |
 | PlayStation 3 | MotorStorm™ | Playable |
 | PlayStation 4 | Bloodborne | Playable |
-| PlayStation 4 | Gran Turismo Sport | Playable |
+| PlayStation 4 | Gran Turismo Sport | Playable (races often hang at the start) |
 | PlayStation 4 | inFAMOUS Second Son | Playable |
 | PlayStation 4 | Red Dead Redemption | Playable |
 | PlayStation 4 | Stray | Playable |

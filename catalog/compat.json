@@ -8,7 +8,8 @@
       "status": "gameplay",
       "checked": "2026-12-05",
       "runner": "shadps4-ngs2",
-      "note": "Base 1.00 only, on Marquee's patched build (revision 6), with precise readbacks. Arcade single race on Dragon Trail in the right colours (no more red tint since revision 6); menus with the 3D car in the showroom; idle showcase. Revision 6 also fixed the texture cache bugs that faulted the card and once froze the PC. Some showcase shots show a darker top-left quarter. 60 fps in menus, 22-34 in the race (revision 5). Offline the game offers Arcade Mode only. Update 1.69 crashes at boot. Cross (N) confirms, R2 (O) accelerates. Sound recorded, not listened to.",
+      "caveat": "races often hang at the start",
+      "note": "Base 1.00 only, on Marquee's patched build (revision 6), with precise readbacks. Arcade single race on Dragon Trail in the right colours (no more red tint since revision 6); menus with the 3D car in the showroom; idle showcase. Revision 6 also fixed the texture cache bugs that faulted the card and once froze the PC. Some showcase shots show a darker top-left quarter. Starting a race often hangs (2026-12-06: most scripted tries froze on the pre-race screen after Start; the game's sound engine waits forever with a lock held); try again if it does. 60 fps in menus, 22-34 in the race (revision 5). Offline the game offers Arcade Mode only. Update 1.69 crashes at boot. Cross (N) confirms, R2 (O) accelerates. Sound recorded, not listened to.",
       "upstream": "shadPS4's Linux report: nothing (does not start)."
     },
     {
