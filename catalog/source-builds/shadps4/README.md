@@ -124,6 +124,17 @@ over 2 s:
   ignores them). Untested: honouring priorities for the game's threads, or
   logging which thread takes that mutex first.
 
+Third look (same day), six more scripted tries on a build that logs event-flag
+sets: one got past Start (the loading screen), two ended on a black screen, three
+froze on the pre-race screen. The frozen ones, and only they, show the extra
+`Zh-b` signal to `sceSndxLoaderNotify` right after Start; the runs that got
+through never signal the loader at all. The loader thread opens no files and
+logs nothing after waking, so it likely finds its queue empty or locked. A build
+that logs every mutex lock of the sound threads and `Zh-b` slowed the game
+enough that the freeze did not show (one try, black screen), so the lock order
+is still unconfirmed. Next: log only the mutex that `ZYWAP` holds when it
+starts polling, not every lock.
+
 ### Performance notes (2026-12-06)
 
 Measured in a race on Dragon Trail (RTX 5090, Ryzen 9 9950X3D): 24 to 48 fps
