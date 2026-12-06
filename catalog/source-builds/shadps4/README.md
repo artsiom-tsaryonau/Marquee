@@ -135,6 +135,17 @@ enough that the freeze did not show (one try, black screen), so the lock order
 is still unconfirmed. Next: log only the mutex that `ZYWAP` holds when it
 starts polling, not every lock.
 
+Fourth look (same day), logging only `ZYWAP`'s mutexes and every lock that
+blocks on one it holds; one try, which hung. `ZYWAP` is not stuck in one place:
+it loops about 1 000 times a second over three sound mutexes, and it holds two
+other game-wide mutexes the whole time. The job threads (`Job#4`, `Job#5`) and
+`Zh-b` are all blocked on those two, so whatever job should finish the four
+sounds' loading can never run, and `ZYWAP` waits for that loading. A deadlock
+in the game's own ordering, which a real PS4 evidently avoids by timing. The
+mixer thread keeps cycling (blocked on `ZYWAP` only now and then), so audio is
+not the cause. Why the game gets there only some of the time is still open; a
+workaround would have to change how the game's mutexes behave, so none is tried.
+
 ### Performance notes (2026-12-06)
 
 Measured in a race on Dragon Trail (RTX 5090, Ryzen 9 9950X3D): 24 to 48 fps
