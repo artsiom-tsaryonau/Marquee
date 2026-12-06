@@ -871,8 +871,14 @@ which hangs a save search (the fork's notes).
 **Files kept (cleanup 2026-12-03, owner's choice):**
 - The base 1.00 game in the library: `imported-roms/ps4/CUSA02168`. The
   staging link `.staging/gtsport/game-base/CUSA02168` points to it.
-- Update 1.69 only as its PKG in the downloads folder. Unpack it again with
-  the tools above to test it.
+- Update 1.69 only as its PKG in the downloads folder (deleted again by
+  2026-12-06; the owner re-downloads it). To test it: unpack the update PKG with
+  the patched LibOrbisPkg into
+  `~/Games/Marquee/library/imported-roms/ps4/CUSA02168-UPDATE`, take its
+  `sce_sys` (real `param.sfo`) from ShadPKG, and leave the base folder
+  `CUSA02168` as it is. shadPS4 overlays the `-UPDATE` sibling on the base at
+  run time (`src/core/file_sys/fs.cpp`), and the library scan skips it. Boot
+  check: 1.69 stopped 8 s in on a null `__not__` in `ProductBootScreen.ad:99`.
 
 The RARs, the base PKG, and the staging copies of the base and the unpacked
 update were deleted. All of them were re-downloadable or duplicates.
