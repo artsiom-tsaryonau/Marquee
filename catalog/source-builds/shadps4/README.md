@@ -92,6 +92,15 @@ into the full image. Not yet looked at. Bloodborne, Red Dead Redemption, KOF XV,
 Guardian, The Last of Us and Second Son each booted and drew on revision 6
 (2 minutes each, no input).
 
+Showcase check (2026-12-06, revision 6, 24 screenshots 15 s apart after the main
+menu): one shot (a car blurring into the next) is visibly broken, not just a dark
+quarter: rectangular blocks of the car are repeated at the wrong places and
+offsets, the way a stale or partly refreshed cropped copy looks in a blur chain
+between two shots. The other 23 are clean. Plausibly the same cropped-read
+path as the glare (`RefreshSubrect`); it needs a GPU frame capture to settle.
+Also: the showcase froze on a "Loading..." screen after about 5 minutes (the
+last 7 shots are identical), so the freeze family is not only the race start.
+
 ### Open: races often hang at the start (2026-12-06)
 
 In most scripted tries the game froze on the pre-race screen right after Start
