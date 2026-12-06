@@ -59,14 +59,26 @@ for a while, not completed, and play checks do not judge sound by themselves.
 - **Gran Turismo Sport (PS4, owner goal, 2026-11-30).** Base 1.00 is in the
   library and drivable in Arcade on the patched shadPS4 build, which setup
   builds ([investigation](CONSOLE_PREPARATION.md#gran-turismo-sport-ps4-2026-11-30)).
-  Open, in order: **races are tinted red** (cause found; the
-  [fix](CONSOLE_PREPARATION.md#the-red-tint-renderdoc-2026-11-30) removes the
-  tint but faults the card in most runs; next: find the faulting copy); the
-  missing 3D car in the showroom; update 1.69, which crashes in its
-  boot script (owner asked for this investigation 2026-12-03; only its PKG is
-  kept, so unpack it again first); sound heard, a controller, a finished race; PS4 `.pkg` import, so
-  this needs no hand preparation. The DLC archive is damaged (a second download
-  is the same; a zeroed file header and no end record).
+  Red tint, card faults and the showroom car are fixed (shadPS4 revision 6).
+  **Status 2026-12-07, resume here** (details in the
+  [shadPS4 notes](../catalog/source-builds/shadps4/README.md#open-races-often-hang-at-the-start-2026-12-06)):
+  starting a race hangs in most tries, two ways.
+  1. *Black screen:* a shadPS4 video-player stall on clip `/movie/m040.mp4`
+     (video decoder waits for a frame buffer the game never frees). Next: log
+     why the game takes no frame (timing, pause state), then fix in shadPS4.
+  2. *Pre-race freeze:* Start stops the menu music (`GTS_Menu_BGM25`) and its 4
+     voices never finish stopping; the game polls for that forever. Next: find
+     the code that retires a voice (gdb from boot on the bank) and why it skips.
+  Ruled out: audio output, PSN timing, a mutex breaker, sound-thread file reads.
+  Tools: `~/.cache/marquee-builds/perf/gt-race.sh NAME BIN SECONDS` drives to
+  the pre-race screen; gdb scripts in the session scratchpad are throwaway.
+  Update 1.69 is unpacked in `~/Games/Marquee/.staging/gtsport/update-1.69-unpacked`
+  (outside the library); it still stops at its boot script
+  ([notes](CONSOLE_PREPARATION.md#gran-turismo-sport-ps4-2026-11-30)).
+  Later: the texture-layer speedup (unmeasured, `marquee-barrier-runs.patch`),
+  sound heard, a controller, a finished race, PS4 `.pkg` import. The DLC archive
+  is damaged (a second download is the same; a zeroed file header and no end
+  record).
 - **inFAMOUS 2 (PS3) and inFAMOUS Second Son (PS4)** (owner, 2026-12-05).
   inFAMOUS 2 reaches walking at the docks on
   [rpcs3-fixed](../catalog/source-builds/rpcs3/README.md), which fixes a Vulkan
