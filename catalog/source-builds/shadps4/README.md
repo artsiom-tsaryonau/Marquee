@@ -108,6 +108,22 @@ runs: update 1.69 crashes at boot
 ([console preparation](../../../docs/CONSOLE_PREPARATION.md#gran-turismo-sport-ps4-2026-11-30)),
 so whether the update avoids the hang is unknown.
 
+Second look (2026-12-06), revision 6 on 1.00, hung 3 of 3 scripted tries
+(Start pressed on the pre-race screen as soon as it is up). With logging on
+every event-flag set and blocking wait, and on any `sceAudioOutOutputs` wait
+over 2 s:
+- The audio output is not the blocker: no wait ever lasted 2 s.
+- The sound engine's event flags are nearly silent for the whole run. Only
+  `sndx_audio3d_notify` (twice, at start) and `sceSndxLoaderNotify` (once, from
+  the job thread `Zh-b`, just before the freeze) are ever set;
+  `sndx_stream_schedular_notify` never is. The loader thread woke, went back to
+  waiting at once, and the counter stayed at 4.
+- So the four sounds are probably never queued for the loader. `Zh-b` sets the
+  loader's flag, then blocks on the game mutex that `ZYWAP` holds while it
+  polls. Likely a guest race the PS4's strict thread priorities hide (shadPS4
+  ignores them). Untested: honouring priorities for the game's threads, or
+  logging which thread takes that mutex first.
+
 ### Performance notes (2026-12-06)
 
 Measured in a race on Dragon Trail (RTX 5090, Ryzen 9 9950X3D): 24 to 48 fps
