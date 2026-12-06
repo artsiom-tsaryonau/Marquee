@@ -101,8 +101,12 @@ the freeze: the game thread `ZYWAP` holds a game mutex and polls, with
 `0xbc`) drops to 0; it stayed at 4. Two threads (`Zh-b`, a job thread) wait on
 that mutex, the `sndx_*` sound threads wait on event flags, and the emulated
 GPU is idle. Audio output kept flowing, and replacing every `std::atomic::wait`
-based wait with a mutex and condition variable did not help. What should drop
-the counter is not known yet.
+based wait with a mutex and condition variable did not help
+(`marquee-host-sync.patch`, kept but not applied). What should drop the counter
+is not known yet. All of this is the original version 1.00, the only one that
+runs: update 1.69 crashes at boot
+([console preparation](../../../docs/CONSOLE_PREPARATION.md#gran-turismo-sport-ps4-2026-11-30)),
+so whether the update avoids the hang is unknown.
 
 ### Performance notes (2026-12-06)
 
@@ -113,8 +117,9 @@ that thread: 22% of its time in `Image::GetBarriers`. Once part of an image is
 in another layout, every later transition walks all its mip levels and layers
 one by one; GT Sport has images of 2048 layers x 7 levels, and the loop went
 through 733 million entries in 2 seconds. A rewrite that keeps runs of layers
-in one state (one barrier per run, same barriers as before) is built but not
-yet measured in a race, because of the hang above.
+in one state (one barrier per run, same barriers as before),
+`marquee-barrier-runs.patch`, is built but not applied: it is not yet measured
+in a race, because of the hang above.
 
 ## Stray's freeze: a lost wake-up (`marquee-sxlock.patch`, revision 6, 2026-12-05)
 

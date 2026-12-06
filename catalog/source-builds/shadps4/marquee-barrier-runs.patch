@@ -1,0 +1,141 @@
+Not applied yet (not in build.sh): built, not measured in a race.
+
+shadPS4 tracks image layouts per mip level and layer once part of an image is in
+another layout, and walked every level and layer on each later transition, one
+barrier each. Gran Turismo Sport has images of 2048 layers x 7 levels: the loop
+went through 733 million entries in 2 seconds and took 22% of the GPU command
+thread. This keeps runs of layers that share a state, one barrier per run: the
+same barriers as before, with work that no longer grows with the layer count.
+
+Applies after the other Marquee patches. Written with AI help. GPL-2.0-or-later
+
+diff --git a/src/video_core/texture_cache/image.cpp b/src/video_core/texture_cache/image.cpp
+index f8fb8071..12b0c617 100644
+--- a/src/video_core/texture_cache/image.cpp
++++ b/src/video_core/texture_cache/image.cpp
+@@ -268,17 +268,17 @@ void Image::GetBarriers(Barriers& barriers, BackingImage& image_backing, vk::Ima
+                         vk::AccessFlags2 dst_mask, vk::PipelineStageFlags2 dst_stage,
+                         std::optional<SubresourceRange> subres_range) {
+     auto& last_state = image_backing.state;
+-    auto& subresource_states = image_backing.subresource_states;
++    auto& runs_per_mip = image_backing.subresource_runs;
+ 
+     const bool needs_partial_transition =
+         subres_range &&
+         (subres_range->base != SubresourceBase{} || subres_range->extent != info.resources);
+-    const bool partially_transited = !subresource_states.empty();
++    const bool partially_transited = !runs_per_mip.empty();
+ 
+     if (needs_partial_transition || partially_transited) {
+         if (!partially_transited) {
+-            subresource_states.resize(info.resources.levels * info.resources.layers);
+-            std::fill(subresource_states.begin(), subresource_states.end(), last_state);
++            runs_per_mip.assign(info.resources.levels,
++                                {LayerRun{.end = info.resources.layers, .state = last_state}});
+         }
+ 
+         // In case of partial transition, we need to change the specified subresources only.
+@@ -292,17 +292,35 @@ void Image::GetBarriers(Barriers& barriers, BackingImage& image_backing, vk::Ima
+         const u32 end_layer = needs_partial_transition
+                                   ? subres_range->base.layer + subres_range->extent.layers
+                                   : info.resources.layers;
++        constexpr auto write_flags = vk::AccessFlagBits2::eTransferWrite |
++                                     vk::AccessFlagBits2::eShaderWrite |
++                                     vk::AccessFlagBits2::eMemoryWrite;
++        // Layers that share a state are kept as one run, and a run needing a barrier gets
++        // one barrier for all its layers: the same barriers as one per layer, but the
++        // work no longer grows with the layer count (GT Sport has 2048-layer images).
++        const auto split_at = [](std::vector<LayerRun>& runs, u32 layer) {
++            u32 begin = 0;
++            for (auto it = runs.begin(); it != runs.end(); ++it) {
++                if (layer > begin && layer < it->end) {
++                    runs.insert(it, LayerRun{.end = layer, .state = it->state});
++                    return;
++                }
++                begin = it->end;
++            }
++        };
+         for (u32 mip = start_mip; mip < end_mip; ++mip) {
+-            for (u32 layer = start_layer; layer < end_layer; ++layer) {
+-                // NOTE: these loops may produce a lot of small barriers.
+-                // If this becomes a problem, we can optimize it by merging adjacent barriers.
+-                const auto subres_idx = mip * info.resources.layers + layer;
+-                ASSERT(subres_idx < subresource_states.size());
+-                auto& state = subresource_states[subres_idx];
+-
+-                constexpr auto write_flags = vk::AccessFlagBits2::eTransferWrite |
+-                                             vk::AccessFlagBits2::eShaderWrite |
+-                                             vk::AccessFlagBits2::eMemoryWrite;
++            ASSERT(mip < runs_per_mip.size());
++            auto& runs = runs_per_mip[mip];
++            split_at(runs, start_layer);
++            split_at(runs, end_layer);
++            u32 begin = 0;
++            for (auto& run : runs) {
++                const u32 run_begin = begin;
++                begin = run.end;
++                if (run_begin < start_layer || run.end > end_layer) {
++                    continue;
++                }
++                auto& state = run.state;
+                 const bool is_write = static_cast<bool>(state.access_mask & write_flags);
+                 if (state.layout != dst_layout || state.access_mask != dst_mask || is_write) {
+                     barriers.emplace_back(vk::ImageMemoryBarrier2{
+@@ -319,8 +337,8 @@ void Image::GetBarriers(Barriers& barriers, BackingImage& image_backing, vk::Ima
+                             .aspectMask = aspect_mask,
+                             .baseMipLevel = mip,
+                             .levelCount = 1,
+-                            .baseArrayLayer = layer,
+-                            .layerCount = 1,
++                            .baseArrayLayer = run_begin,
++                            .layerCount = run.end - run_begin,
+                         },
+                     });
+                     state.layout = dst_layout;
+@@ -328,10 +346,20 @@ void Image::GetBarriers(Barriers& barriers, BackingImage& image_backing, vk::Ima
+                     state.pl_stage = dst_stage;
+                 }
+             }
++            // Merge neighbours that now share a state.
++            std::size_t kept = 0;
++            for (std::size_t i = 1; i < runs.size(); ++i) {
++                if (runs[i].state == runs[kept].state) {
++                    runs[kept].end = runs[i].end;
++                } else {
++                    runs[++kept] = runs[i];
++                }
++            }
++            runs.resize(kept + 1);
+         }
+ 
+         if (!needs_partial_transition) {
+-            subresource_states.clear();
++            runs_per_mip.clear();
+         }
+     } else { // Full resource transition
+         constexpr auto write_flags = vk::AccessFlagBits2::eTransferWrite |
+diff --git a/src/video_core/texture_cache/image.h b/src/video_core/texture_cache/image.h
+index 8aacb686..95faeff1 100644
+--- a/src/video_core/texture_cache/image.h
++++ b/src/video_core/texture_cache/image.h
+@@ -157,11 +157,19 @@ public:
+         vk::PipelineStageFlags2 pl_stage = vk::PipelineStageFlagBits2::eAllCommands;
+         vk::AccessFlags2 access_mask = vk::AccessFlagBits2::eNone;
+         vk::ImageLayout layout = vk::ImageLayout::eUndefined;
++        bool operator==(const State&) const = default;
++    };
++    // Layers [previous run's end, end) of one mip level, all in one state.
++    struct LayerRun {
++        u32 end;
++        State state;
+     };
+     struct BackingImage {
+         UniqueImage image;
+         State state;
+-        std::vector<State> subresource_states;
++        // Per mip level, once part of the image has another state; empty while
++        // the whole image is in `state`.
++        std::vector<std::vector<LayerRun>> subresource_runs;
+         SmallVector<ImageViewInfo, 2> image_view_infos;
+         SmallVector<ImageViewId, 2> image_view_ids;
+         u32 num_samples;

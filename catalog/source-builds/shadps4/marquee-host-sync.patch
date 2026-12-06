@@ -1,0 +1,188 @@
+Not applied yet (not in build.sh): built, not shown to fix anything.
+
+Extends marquee-sxlock.patch: std::atomic::wait, and std::counting_semaphore /
+std::binary_semaphore built on it, can miss a notification in GCC 16's libstdc++
+(Fedora 44, GCC PR127757). This replaces the remaining ones that matter: guest
+semaphores (every guest condition variable and sleep), the GPU thread's
+SendCommand<true> wait (readbacks), audio batch completion and pthread_once.
+Tried against Gran Turismo Sport's race-start hang: no change, so not applied.
+
+Applies after the other Marquee patches. Written with AI help. GPL-2.0-or-later
+
+diff --git a/src/common/host_sync.h b/src/common/host_sync.h
+new file mode 100644
+index 00000000..3e92c29c
+--- /dev/null
++++ b/src/common/host_sync.h
+@@ -0,0 +1,82 @@
++// SPDX-FileCopyrightText: Copyright 2026 Marquee
++// SPDX-License-Identifier: GPL-2.0-or-later
++
++#pragma once
++
++#include <atomic>
++#include <chrono>
++#include <condition_variable>
++#include <mutex>
++#include <thread>
++
++#include "common/types.h"
++
++namespace Common {
++
++// std::atomic::wait, and the std::counting_semaphore / std::binary_semaphore built
++// on it, can miss a notification in GCC 16's libstdc++ (Fedora 44, GCC PR127757):
++// the waiter then sleeps forever although the value changed. These replacements
++// do not use it.
++
++// A counting semaphore on a mutex and condition variable.
++class HostSemaphore {
++public:
++    explicit HostSemaphore(s64 initial = 0) : count{initial} {}
++
++    void release() {
++        // Notify under the lock: a waiter may destroy the semaphore as soon as it
++        // returns (Liverpool::SendCommand keeps it on the stack).
++        std::scoped_lock lock{mutex};
++        ++count;
++        cv.notify_one();
++    }
++
++    void acquire() {
++        std::unique_lock lock{mutex};
++        cv.wait(lock, [this] { return count > 0; });
++        --count;
++    }
++
++    bool try_acquire() {
++        std::scoped_lock lock{mutex};
++        if (count == 0) {
++            return false;
++        }
++        --count;
++        return true;
++    }
++
++    template <class Rep, class Period>
++    bool try_acquire_for(const std::chrono::duration<Rep, Period>& rel_time) {
++        std::unique_lock lock{mutex};
++        if (!cv.wait_for(lock, rel_time, [this] { return count > 0; })) {
++            return false;
++        }
++        --count;
++        return true;
++    }
++
++private:
++    std::mutex mutex;
++    std::condition_variable cv;
++    s64 count;
++};
++
++// Waits until `value` no longer holds `old` by looking at it: a short spin, then
++// yields, then 100 us sleeps, so a missed change costs at most 100 us.
++template <class T>
++void WaitChange(const std::atomic<T>& value, T old) {
++    for (u32 i = 0; value.load(std::memory_order_acquire) == old; ++i) {
++        if (i < 64) {
++#if defined(__x86_64__) || defined(_M_X64)
++            __builtin_ia32_pause();
++#endif
++        } else if (i < 128) {
++            std::this_thread::yield();
++        } else {
++            std::this_thread::sleep_for(std::chrono::microseconds(100));
++        }
++    }
++}
++
++} // namespace Common
+diff --git a/src/core/libraries/ajm/ajm_batch.h b/src/core/libraries/ajm/ajm_batch.h
+index c18e9efb..a5eae760 100644
+--- a/src/core/libraries/ajm/ajm_batch.h
++++ b/src/core/libraries/ajm/ajm_batch.h
+@@ -3,6 +3,7 @@
+ 
+ #pragma once
+ 
++#include "common/host_sync.h"
+ #include "common/assert.h"
+ #include "common/types.h"
+ #include "core/libraries/ajm/ajm.h"
+@@ -53,7 +54,7 @@ struct AjmBatch {
+     std::atomic_bool waiting{};
+     std::atomic_bool canceled{};
+     std::atomic_bool processed{};
+-    std::binary_semaphore finished{0};
++    Common::HostSemaphore finished{0};
+     boost::container::small_vector<AjmJob, 16> jobs;
+ 
+     static std::shared_ptr<AjmBatch> FromBatchBuffer(std::span<u8> buffer);
+diff --git a/src/core/libraries/kernel/sync/semaphore.h b/src/core/libraries/kernel/sync/semaphore.h
+index 88546ff2..2b69a2c0 100644
+--- a/src/core/libraries/kernel/sync/semaphore.h
++++ b/src/core/libraries/kernel/sync/semaphore.h
+@@ -15,7 +15,7 @@
+ #elif defined(__APPLE__)
+ #include <dispatch/dispatch.h>
+ #else
+-#include <semaphore>
++#include "common/host_sync.h"
+ #endif
+ 
+ namespace Libraries::Kernel {
+@@ -156,7 +156,7 @@ private:
+ #elif defined(__APPLE__)
+     dispatch_semaphore_t sem;
+ #else
+-    std::counting_semaphore<max> sem;
++    Common::HostSemaphore sem;
+ #endif
+ };
+ 
+diff --git a/src/core/libraries/kernel/threads/pthread.cpp b/src/core/libraries/kernel/threads/pthread.cpp
+index 5a78a99a..6a213431 100644
+--- a/src/core/libraries/kernel/threads/pthread.cpp
++++ b/src/core/libraries/kernel/threads/pthread.cpp
+@@ -1,6 +1,7 @@
+ // SPDX-FileCopyrightText: Copyright 2025-2026 shadPS4 Emulator Project
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
++#include "common/host_sync.h"
+ #include "common/arch.h"
+ #include "common/assert.h"
+ #include "common/thread.h"
+@@ -447,10 +448,10 @@ int PS4_SYSV_ABI posix_pthread_once(PthreadOnce* once_control,
+         } else if (state == PthreadOnceState::InProgress) {
+             if (once_control->state.compare_exchange_strong(state, PthreadOnceState::Wait,
+                                                             std::memory_order_acquire)) {
+-                once_control->state.wait(PthreadOnceState::Wait);
++                Common::WaitChange(once_control->state, PthreadOnceState::Wait);
+             }
+         } else if (state == PthreadOnceState::Wait) {
+-            once_control->state.wait(state);
++            Common::WaitChange(once_control->state, state);
+         } else {
+             return POSIX_EINVAL;
+         }
+diff --git a/src/video_core/amdgpu/liverpool.h b/src/video_core/amdgpu/liverpool.h
+index 3e48df68..00a7e8e0 100644
+--- a/src/video_core/amdgpu/liverpool.h
++++ b/src/video_core/amdgpu/liverpool.h
+@@ -13,6 +13,7 @@
+ #include <vector>
+ #include <queue>
+ 
++#include "common/host_sync.h"
+ #include "common/assert.h"
+ #include "common/slot_vector.h"
+ #include "common/types.h"
+@@ -100,7 +101,7 @@ public:
+     template <bool wait_done = false>
+     void SendCommand(auto&& func) {
+         if constexpr (wait_done) {
+-            std::binary_semaphore sem{0};
++            Common::HostSemaphore sem{0};
+             {
+                 std::scoped_lock lk{submit_mutex};
+                 command_queue.emplace([&sem, &func] {
