@@ -181,6 +181,26 @@ any run, hung or not. So the loader's wake-up after `Zh-b`'s signal involves no
 file I/O of its own; whatever it should finish happens in memory or through
 another path (AIO, `libSceFios2` workers), which is the next thing to log.
 
+What the game waits for (2026-12-07, gdb on revision 6). `ZYWAP`'s loop
+(guest `0xbbe0d3`-`0xbbe1de`) is the sound engine destroying a sound bank: it
+marks the bank stopping (`+0x2c = 2`), sends a stop command for it and its
+voices every 100 passes (`0xb975f0`), runs `0xbc4cd0`, mixes one 48 kHz block
+itself (`0xb923e0`) only if the global `0x2b8c780` is not -1, sleeps 1 ms, and
+repeats until the bank's live-voice count (`+0xbc`) is 0. At the freeze the
+bank is `GTS_Menu_BGM25`, the main-menu music, with 4 voices left, and
+`0x2b8c780` is -1, so only the separate mixer (`sndx_out_thread`) can retire
+them, and it never does. So: pressing Start stops the menu music and the music
+never finishes stopping. Why its voices do not end is still open (hardware
+watchpoints on the count from boot did not catch the bank's own increments; the
+count is raised elsewhere than `0xbbf4d6`/`0xbc08a8`).
+
+The black-screen variant is different and in shadPS4: the game opens a second
+clip (`/movie/m040.mp4`) through the video player, the demuxer reaches end of
+file at once and the audio decoder finishes, but the video decoder waits forever
+for a free frame buffer (the game never takes a video frame), so the demuxer
+hangs joining it and the clip never ends. `ZYWAP` waits on a condition variable
+(guest `0xbe3b35`) meanwhile.
+
 ### Performance notes (2026-12-06)
 
 Measured in a race on Dragon Trail (RTX 5090, Ryzen 9 9950X3D): 24 to 48 fps
