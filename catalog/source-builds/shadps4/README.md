@@ -155,6 +155,15 @@ mixer thread keeps cycling (blocked on `ZYWAP` only now and then), so audio is
 not the cause. Why the game gets there only some of the time is still open; a
 workaround would have to change how the game's mutexes behave, so none is tried.
 
+Offline-PSN test (same day). On each run the hang case issues four PSN requests
+(`NpRequest_0..3`, all answered "signed out" at once; shadPS4 completes them the
+instant they are made, a console answers after a network round trip). A build
+that makes each request take 500 ms (poll says "running" until then, wait
+sleeps) hung in 5 of 6 scripted tries (the sixth ended on the black screen),
+about the same as before, so the completion timing is not the cause. The
+signed-out state itself could only be changed with shadNet, which needs a
+server.
+
 ### Performance notes (2026-12-06)
 
 Measured in a race on Dragon Trail (RTX 5090, Ryzen 9 9950X3D): 24 to 48 fps
