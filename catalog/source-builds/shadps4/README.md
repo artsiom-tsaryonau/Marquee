@@ -146,7 +146,11 @@ one by one; GT Sport has images of 2048 layers x 7 levels, and the loop went
 through 733 million entries in 2 seconds. A rewrite that keeps runs of layers
 in one state (one barrier per run, same barriers as before),
 `marquee-barrier-runs.patch`, is built but not applied: it is not yet measured
-in a race, because of the hang above.
+in a race, because of the hang above. Tried on Red Dead Redemption instead
+(2026-12-06, 60 s of walking at Armadillo, two runs each): it holds its own 30 fps
+cap either way, and the GPU command thread used 52.0 / 51.1% of a core without
+the patch and 55.5 / 53.7% with it. No gain there (images with many layers are
+a GT Sport thing), so the patch stays unapplied until a GT race can be measured.
 
 ## Stray's freeze: a lost wake-up (`marquee-sxlock.patch`, revision 6, 2026-12-05)
 
