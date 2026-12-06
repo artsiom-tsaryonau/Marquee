@@ -164,6 +164,17 @@ about the same as before, so the completion timing is not the cause. The
 signed-out state itself could only be changed with shadNet, which needs a
 server.
 
+Mutex deadlock breaker (same day, tried and dropped). A lock-wait watchdog
+caught the exact pair at a hang: `Zh-b` waits for a mutex `ZYWAP` holds, and
+`Job#4` waits for one `Zh-b` holds. A build that lets a waiter go on without
+the mutex once it has starved 3 s while the owner only sleeps in polls (500+
+sleep calls) fired in 5 of 6 tries, every time for `Zh-b` against `ZYWAP`
+(11 times a run), and no lock wait lasted over 3 s afterwards, yet every one of
+those runs still sat on the pre-race screen. So the mutexes are a symptom: what
+`ZYWAP` waits for is not something those threads do. Not applied. Next lead:
+the sound loader thread, which `Zh-b` wakes just before the freeze and which
+then does nothing visible; logging its reads and their results.
+
 ### Performance notes (2026-12-06)
 
 Measured in a race on Dragon Trail (RTX 5090, Ryzen 9 9950X3D): 24 to 48 fps
