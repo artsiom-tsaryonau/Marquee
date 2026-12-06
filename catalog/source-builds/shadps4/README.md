@@ -175,6 +175,12 @@ those runs still sat on the pre-race screen. So the mutexes are a symptom: what
 the sound loader thread, which `Zh-b` wakes just before the freeze and which
 then does nothing visible; logging its reads and their results.
 
+Sound loader reads (same day). A build that logs every read, readv and preadv
+made by a `sndx_*` thread, run until it hung (4 of 5 tries): not one read in
+any run, hung or not. So the loader's wake-up after `Zh-b`'s signal involves no
+file I/O of its own; whatever it should finish happens in memory or through
+another path (AIO, `libSceFios2` workers), which is the next thing to log.
+
 ### Performance notes (2026-12-06)
 
 Measured in a race on Dragon Trail (RTX 5090, Ryzen 9 9950X3D): 24 to 48 fps
