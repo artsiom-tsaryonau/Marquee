@@ -880,6 +880,18 @@ which hangs a save search (the fork's notes).
   run time (`src/core/file_sys/fs.cpp`), and the library scan skips it. Boot
   check: 1.69 stopped 8 s in on a null `__not__` in `ProductBootScreen.ad:99`.
 
+  **Done 2026-12-06:** RAR to PKG with `marquee_media::archive` (57.6 GB PKG, a
+  few seconds), `pkg_extract` in bubblewrap with the patched LibOrbisPkg (5 min,
+  55 GB under `uroot`), `sce_sys` from ShadPKG (it segfaults after writing it).
+  The result sits in `~/Games/Marquee/.staging/gtsport/update-1.69-unpacked`,
+  outside the library, because with a `CUSA02168-UPDATE` folder next to the base
+  every launch runs 1.69. On revision 6 the log says `App Version: 01.69`; the
+  boot gets to `onBootSequenceDone`, then the same script error, then a null
+  read at `0x5e21d7`. 1.69 adds a profanity filter whose dictionary
+  (`/app0/DefaultDictionaries/ProfanityDictionary_en-GB.bin`) is in neither
+  package, a `grim3` cache and an `eos.dat`; the game's scripts sit inside the
+  `.vol` files, so the nil value could not be read.
+
 The RARs, the base PKG, and the staging copies of the base and the unpacked
 update were deleted. All of them were re-downloadable or duplicates.
 
