@@ -1,6 +1,6 @@
 # shadPS4 with Marquee's patches
 
-Marquee's one shadPS4 build (runner `shadps4-ngs2`,
+Marquee's one shadPS4 build (runner `shadps4-ngs2`, revision 7,
 `catalog/emulators/shadps4-ngs2.json`): The Last Guardian and Gran Turismo Sport
 need its patches, and Bloodborne, The Last of Us, Red Dead Redemption and
 KOF XV moved to it on 2026-12-03 after each was played to gameplay on it, and
@@ -12,6 +12,25 @@ Build with `marquee setup ps4 <title-id>`, the game's page, or `./build.sh` on
 Fedora 44 x86_64. `build.sh` holds the upstream commit (`8317cf4` since
 2026-11-30) and a revision number; raise it, also in `catalog/setup.json`, when
 the commit or a patch changes, so an older build counts as missing.
+
+## Audio froze when the default output changed (`marquee-sdl-default-device.patch`, revision 7, 2026-12-08)
+
+Gran Turismo Sport stalled at boot (black screen, no sound) in 5 of 5 scripted
+runs on 2026-12-08. A thread dump each time: the game's thread reopening its
+main audio port spun at 100% CPU inside `SDL_OpenAudioDevice`, holding the SDL
+device lock, while shadPS4's audio output threads and SDL's playback thread
+waited for that lock. A breakpoint in the loop showed it walking the same three
+streams forever: a circular list. Cause: when the default output device
+changes, SDL3 moves its logical devices to the new device but did not update
+the old list head's back pointer, so closing a stream later left a freed device
+in the list. Upstream SDL fixed it in commit `5ff9c11` (2026-07-19); shadPS4's
+bundled SDL is from 2026-05-14. The patch is that three-line fix. `build.sh`
+now force-resets submodules so it applies on every rebuild.
+
+With it, 6 of 6 scripted runs reached the menus (the boot stall is gone); the
+race-start freeze below is unchanged. Stray boots to its menu with sound.
+Any game can hit this when the default output changes mid-game (headphones,
+PipeWire picking a new default), not only Gran Turismo Sport.
 
 ## Motion from the keyboard and mouse (`marquee-motion.patch`, revision 5, 2026-12-05)
 
@@ -200,6 +219,10 @@ file at once and the audio decoder finishes, but the video decoder waits forever
 for a free frame buffer (the game never takes a video frame), so the demuxer
 hangs joining it and the clip never ends. `ZYWAP` waits on a condition variable
 (guest `0xbe3b35`) meanwhile.
+
+Revision 7 (2026-12-08): the race-start freeze still happens (4 of 4 valid
+scripted tries). The earlier black screens were partly the boot audio stall
+above; the video-player stall on `m040.mp4` was seen once and is not fixed.
 
 ### Performance notes (2026-12-06)
 

@@ -1,0 +1,21 @@
+Audio could freeze for good: when the default output device changes, SDL3 moves
+its logical devices to the new device but left the old list head's back pointer
+stale, so a later close kept a freed device in the list and the next open (or
+the mixer) looped over a circle forever. Gran Turismo Sport stalled at boot this
+way, reopening its main audio port. This is upstream SDL commit 5ff9c11
+(2026-07-19, Ryan C. Gordon), which shadPS4's bundled SDL (2026-05-14) lacks.
+zlib licence, like SDL.
+
+diff --git a/externals/sdl3/src/audio/SDL_audio.c b/externals/sdl3/src/audio/SDL_audio.c
+--- a/externals/sdl3/src/audio/SDL_audio.c
++++ b/externals/sdl3/src/audio/SDL_audio.c
+@@ -2458,6 +2458,9 @@
+                 logdev->physical_device = new_default_device;
+                 logdev->prev = NULL;
+                 logdev->next = new_default_device->logical_devices;
++                if (new_default_device->logical_devices) {
++                    new_default_device->logical_devices->prev = logdev;
++                }
+                 new_default_device->logical_devices = logdev;
+                 SDL_UnlockRWLock(current_audio.subsystem_rwlock);
+ 

@@ -6,8 +6,8 @@
 set -eu
 commit=8317cf44e0ac0a8f2bcde36f369ede568a1bc5a1
 # Raise with catalog/setup.json whenever the commit or a patch changes.
-revision=6
-patches="marquee-ngs2.patch marquee-gt.patch marquee-motion.patch marquee-memory-safety.patch marquee-glare.patch marquee-sxlock.patch"
+revision=7
+patches="marquee-ngs2.patch marquee-gt.patch marquee-motion.patch marquee-memory-safety.patch marquee-glare.patch marquee-sxlock.patch marquee-sdl-default-device.patch"
 recipe=$(cd "$(dirname "$0")" && pwd)
 data=${1:-${XDG_DATA_HOME:-$HOME/.local/share}/marquee}
 work=${MARQUEE_BUILD_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/marquee-builds/shadps4}
@@ -15,7 +15,7 @@ mkdir -p "$work"
 [ -d "$work/src" ] || git clone -q https://github.com/shadps4-emu/shadPS4.git "$work/src"
 git -C "$work/src" fetch -q origin "$commit"
 git -C "$work/src" checkout -q --force "$commit"
-git -C "$work/src" submodule update -q --init --recursive --depth 1
+git -C "$work/src" submodule update -q --init --recursive --depth 1 --force
 for patch in $patches; do git -C "$work/src" apply "$recipe/$patch"; done
 # Frame pointers in the emulator's own code: games that record a call stack
 # (Unreal Engine does) follow the frame chain into it when it calls them back.
