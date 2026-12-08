@@ -60,15 +60,17 @@ for a while, not completed, and play checks do not judge sound by themselves.
   library and drivable in Arcade on the patched shadPS4 build, which setup
   builds ([investigation](CONSOLE_PREPARATION.md#gran-turismo-sport-ps4-2026-11-30)).
   Red tint, card faults and the showroom car are fixed (shadPS4 revision 6).
-  **Status 2026-12-07, resume here** (details in the
+  **Status 2026-12-08, resume here** (details in the
   [shadPS4 notes](../catalog/source-builds/shadps4/README.md#open-races-often-hang-at-the-start-2026-12-06)):
-  starting a race hangs in most tries, two ways.
-  1. *Black screen:* a shadPS4 video-player stall on clip `/movie/m040.mp4`
-     (video decoder waits for a frame buffer the game never frees). Next: log
-     why the game takes no frame (timing, pause state), then fix in shadPS4.
-  2. *Pre-race freeze:* Start stops the menu music (`GTS_Menu_BGM25`) and its 4
-     voices never finish stopping; the game polls for that forever. Next: find
-     the code that retires a voice (gdb from boot on the bank) and why it skips.
+  revision 7 fixes a boot stall (SDL audio list corrupted when the default
+  output changes; upstream SDL fix). Still open:
+  1. *Pre-race freeze* (most tries): Start stops the menu music
+     (`GTS_Menu_BGM25`) and its 4 voices never finish stopping; the game polls
+     for that forever. Next: find the code that retires a voice (gdb from boot
+     on the bank) and why it skips.
+  2. *Video-player stall* (seen once): clip `/movie/m040.mp4` reaches end of
+     file at once and the video decoder waits for a frame buffer the game never
+     frees. Next: log why the game takes no frame, then fix in shadPS4.
   Ruled out: audio output, PSN timing, a mutex breaker, sound-thread file reads.
   Tools: `~/.cache/marquee-builds/perf/gt-race.sh NAME BIN SECONDS` drives to
   the pre-race screen; gdb scripts in the session scratchpad are throwaway.
