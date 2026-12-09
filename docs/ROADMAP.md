@@ -67,10 +67,6 @@ for a while, not completed, and play checks do not judge sound by themselves.
   ([shadPS4 notes](../catalog/source-builds/shadps4/README.md#races-hung-at-the-start-stopped-voices-stayed-in-use-marquee-ngs2patch-revision-8-2026-12-09)).
   Still open: the video-player stall on `/movie/m040.mp4` (seen once since
   revision 7; the video decoder waits for a frame buffer the game never frees).
-  KOF XV records silence in hidden checks on every build back to revision 5
-  (sound on 2026-12-03): its music reaches shadPS4's SDL stream at full volume
-  but SDL's mix in the check's private sound server is silent. Ask the owner
-  whether it is silent on the desktop too ([compat](../catalog/compat.json)).
   Tools: `~/.cache/marquee-builds/perf/gt-race.sh NAME BIN SECONDS` drives to
   a race and holds the throttle (pass a binary path outside
   `builds/shadps4-ngs2`, or it sees itself and says "busy"); gdb helpers

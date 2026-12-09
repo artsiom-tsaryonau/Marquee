@@ -68,7 +68,9 @@ audio_pids=()
 private() { exec env -u PIPEWIRE_REMOTE -u PULSE_SERVER XDG_RUNTIME_DIR="$silent_dir" PIPEWIRE_RUNTIME_DIR="$silent_dir" PULSE_RUNTIME_PATH="$silent_dir/pulse" "$@"; }
 wait_socket() { for _ in $(seq 1 100); do [ -S "$1" ] && return 0; sleep 0.1; done; echo "private audio server did not start ($1)" >&2; return 1; }
 start_silent_audio() {
-    private pipewire > "$silent_dir/pipewire.log" 2>&1 & audio_pids+=($!)
+    # No AirPlay discovery (Fedora's pipewire-config-raop): it found a MacBook on the
+    # network as an output, and a game that opened its audio later played to it.
+    private pipewire -P '{ module.raop = false }' > "$silent_dir/pipewire.log" 2>&1 & audio_pids+=($!)
     wait_socket "$silent_dir/pipewire-0"
     private wireplumber -p policy > "$silent_dir/wireplumber.log" 2>&1 & audio_pids+=($!)
     private pipewire-pulse > "$silent_dir/pulse.log" 2>&1 & audio_pids+=($!)

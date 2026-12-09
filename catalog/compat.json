@@ -66,7 +66,7 @@
       "key": "CUSA25273",
       "status": "gameplay",
       "checked": "2026-12-03",
-      "note": "Moved to Marquee's patched shadPS4 2026-12-03: Versus, P1 vs CPU, a match with hits. A Versus match at 60 FPS. Accept the agreement with short taps: held directions repeat and wrap. 2026-12-09: hidden checks record no sound (every build back to revision 5; it had sound on 2026-12-03). The game does send music: it reaches shadPS4's SDL audio stream (peak 0.18) at full volume, but SDL's mix inside the check's private sound server comes out silent. Possibly that server only; not yet heard on the desktop.",
+      "note": "Moved to Marquee's patched shadPS4 2026-12-03: Versus, P1 vs CPU, a match with hits. A Versus match at 60 FPS. Accept the agreement with short taps: held directions repeat and wrap. Sound recorded on revision 8 (2026-12-09): title jingle, then menu music after a button press.",
       "runner": "shadps4-ngs2",
       "upstream": "No shadPS4 report for this ID.",
       "title": "THE KING OF FIGHTERS XV"
