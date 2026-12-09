@@ -144,8 +144,7 @@ That version also reported a voice that ran out of waveform blocks as finished,
 which made The Last Guardian silent in 2 of 3 boots (its streamed music is
 dropped when a block arrives late), so that part was dropped; with Stop alone it
 had sound in 4 of 4 (one on revision 8), as on revision 7. Stray and Red Dead
-Redemption kept their
-sound (checked on the first version).
+Redemption kept their sound (checked on the first version).
 
 How it was found (2026-12-06 to 12-09; the dead ends, briefly): audio output
 timing, PSN replies taking 500 ms like a console's, a mutex deadlock breaker and
