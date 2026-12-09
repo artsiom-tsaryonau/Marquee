@@ -60,31 +60,24 @@ for a while, not completed, and play checks do not judge sound by themselves.
   library and drivable in Arcade on the patched shadPS4 build, which setup
   builds ([investigation](CONSOLE_PREPARATION.md#gran-turismo-sport-ps4-2026-11-30)).
   Red tint, card faults and the showroom car are fixed (shadPS4 revision 6).
-  **Status 2026-12-09, resume here** (details in the
-  [shadPS4 notes](../catalog/source-builds/shadps4/README.md#open-races-often-hang-at-the-start-2026-12-06)):
-  revision 7 fixes a boot stall (SDL audio list corrupted when the default
-  output changes; upstream SDL fix). Still open:
-  1. *Pre-race freeze* (most tries): Start stops the menu music
-     (`GTS_Menu_BGM25`) and its 4 voices never finish stopping; the game polls
-     for that forever. 2026-12-09: a breakpoint on the known acquire site
-     (0xbbe9e5) fires once at boot (`gts_buss`) and never for the menu bank,
-     so its 4 references come from another code path. Next: `perf/wrun.sh N`
-     finds the bank in memory once the menu loads (`perf/findbank.py`) and
-     puts a gdb data watchpoint on its count (bank+0xbc), logging every
-     change with pc, thread and backtrace (`perf/out/w-N.log`). Not yet run
-     to the end (switched off mid-run).
-  2. *Video-player stall* (seen once): clip `/movie/m040.mp4` reaches end of
-     file at once and the video decoder waits for a frame buffer the game never
-     frees. Next: log why the game takes no frame, then fix in shadPS4.
-  Ruled out: audio output, PSN timing, a mutex breaker, sound-thread file reads.
+  **Status 2026-12-09**: races start. Revision 7 fixed a boot stall (SDL audio
+  list corrupted when the default output changes); revision 8 fixes the
+  pre-race freeze: Marquee's NGS2 never reported a stopped voice as no longer
+  in use, so the game waited forever for the menu music to stop
+  ([shadPS4 notes](../catalog/source-builds/shadps4/README.md#races-hung-at-the-start-stopped-voices-stayed-in-use-marquee-ngs2patch-revision-8-2026-12-09)).
+  Still open: the video-player stall on `/movie/m040.mp4` (seen once since
+  revision 7; the video decoder waits for a frame buffer the game never frees).
+  KOF XV played no sound in 3 of 3 boots today, revision 7 and fix builds (sound on
+  2026-12-03; it uses Wwise, not NGS2): to look at.
   Tools: `~/.cache/marquee-builds/perf/gt-race.sh NAME BIN SECONDS` drives to
-  the pre-race screen (pass a binary path outside `builds/shadps4-ngs2`, e.g.
-  `~/.cache/marquee-builds/shadps4-r7.bin`, or it sees itself and says "busy").
+  a race and holds the throttle (pass a binary path outside
+  `builds/shadps4-ngs2`, or it sees itself and says "busy"); gdb helpers
+  `perf/findbank.py`, `perf/hostview.py`, `perf/wrun2.sh`.
   Update 1.69 is unpacked in `~/Games/Marquee/.staging/gtsport/update-1.69-unpacked`
   (outside the library); it still stops at its boot script
   ([notes](CONSOLE_PREPARATION.md#gran-turismo-sport-ps4-2026-11-30)).
   Later: the texture-layer speedup (unmeasured, `marquee-barrier-runs.patch`),
-  sound heard, a controller, a finished race, PS4 `.pkg` import. The DLC archive
+  a controller, a finished race, PS4 `.pkg` import. The DLC archive
   is damaged (a second download is the same; a zeroed file header and no end
   record).
 - **inFAMOUS 2 (PS3) and inFAMOUS Second Son (PS4)** (owner, 2026-12-05).

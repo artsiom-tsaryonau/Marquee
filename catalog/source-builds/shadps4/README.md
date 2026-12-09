@@ -1,6 +1,6 @@
 # shadPS4 with Marquee's patches
 
-Marquee's one shadPS4 build (runner `shadps4-ngs2`, revision 7,
+Marquee's one shadPS4 build (runner `shadps4-ngs2`, revision 8,
 `catalog/emulators/shadps4-ngs2.json`): The Last Guardian and Gran Turismo Sport
 need its patches, and Bloodborne, The Last of Us, Red Dead Redemption and
 KOF XV moved to it on 2026-12-03 after each was played to gameplay on it, and
@@ -28,7 +28,8 @@ bundled SDL is from 2026-05-14. The patch is that three-line fix. `build.sh`
 now force-resets submodules so it applies on every rebuild.
 
 With it, 6 of 6 scripted runs reached the menus (the boot stall is gone); the
-race-start freeze below is unchanged. Stray boots to its menu with sound.
+race-start freeze was a separate bug, fixed in revision 8 (below). Stray boots to
+its menu with sound.
 Any game can hit this when the default output changes mid-game (headphones,
 PipeWire picking a new default), not only Gran Turismo Sport.
 
@@ -120,109 +121,49 @@ path as the glare (`RefreshSubrect`); it needs a GPU frame capture to settle.
 Also: the showcase froze on a "Loading..." screen after about 5 minutes (the
 last 7 shots are identical), so the freeze family is not only the race start.
 
-### Open: races often hang at the start (2026-12-06)
+### Races hung at the start: stopped voices stayed "in use" (`marquee-ngs2.patch`, revision 8, 2026-12-09)
 
-In most scripted tries the game froze on the pre-race screen right after Start
-(the baseline revision 6 too; two tries did reach the race). A thread dump at
-the freeze: the game thread `ZYWAP` holds a game mutex and polls, with
-`sceKernelUsleep(1000)`, until a counter in a sound object (48000 Hz, offset
-`0xbc`) drops to 0; it stayed at 4. Two threads (`Zh-b`, a job thread) wait on
-that mutex, the `sndx_*` sound threads wait on event flags, and the emulated
-GPU is idle. Audio output kept flowing, and replacing every `std::atomic::wait`
-based wait with a mutex and condition variable did not help
-(`marquee-host-sync.patch`, kept but not applied). What should drop the counter
-is not known yet. All of this is the original version 1.00, the only one that
-runs: update 1.69 crashes at boot
-([console preparation](../../../docs/CONSOLE_PREPARATION.md#gran-turismo-sport-ps4-2026-11-30)),
-so whether the update avoids the hang is unknown.
+Until revision 8 most scripted tries froze on the pre-race screen right after
+Start (4 of 4 valid tries on revision 7). Pressing Start makes the game unload
+the menu music (sound bank `GTS_Menu_BGM25`): its thread `ZYWAP` sends a stop to
+the bank's sound instance every 100 passes and polls, with a 1 ms sleep, until
+the bank's reference count (`+0xbc`) is 0. Each playing music voice holds one
+reference, and the game releases a voice only once Sony's sound library NGS2
+reports it no longer in use: its voice table (`0xc8`-byte slots polled at guest
+`0xbc5012` through `sceNgs2VoiceGetState`) marks a slot finished (`0x100`) when
+the in-use flag (`0x1`) drops. Marquee's NGS2 cleared that flag only on a Kill
+event, never after Stop, so the stopped music voices never finished and the poll
+never ended. At a freeze 202 of the game's 256 voice slots were still held.
 
-Second look (2026-12-06), revision 6 on 1.00, hung 3 of 3 scripted tries
-(Start pressed on the pre-race screen as soon as it is up). With logging on
-every event-flag set and blocking wait, and on any `sceAudioOutOutputs` wait
-over 2 s:
-- The audio output is not the blocker: no wait ever lasted 2 s.
-- The sound engine's event flags are nearly silent for the whole run. Only
-  `sndx_audio3d_notify` (twice, at start) and `sceSndxLoaderNotify` (once, from
-  the job thread `Zh-b`, just before the freeze) are ever set;
-  `sndx_stream_schedular_notify` never is. The loader thread woke, went back to
-  waiting at once, and the counter stayed at 4.
-- So the four sounds are probably never queued for the loader. `Zh-b` sets the
-  loader's flag, then blocks on the game mutex that `ZYWAP` holds while it
-  polls. Likely a guest race the PS4's strict thread priorities hide (shadPS4
-  ignores them). Untested: honouring priorities for the game's threads, or
-  logging which thread takes that mutex first.
+Fix: a sampler voice is reported not in use once a Stop event has stopped it
+(Play or a new Setup makes it in use again). Every scripted try that reached
+the pre-race screen then started the race: 3 of 3 with this fix alone (the last on
+the recipe-built revision 8), and 2 of 2 with the broader first version (lap
+timer running, sound throughout).
+That version also reported a voice that ran out of waveform blocks as finished,
+which made The Last Guardian silent in 2 of 3 boots (its streamed music is
+dropped when a block arrives late), so that part was dropped; with Stop alone it
+had sound in 4 of 4 (one on revision 8), as on revision 7. Stray and Red Dead
+Redemption kept their
+sound (checked on the first version).
 
-Third look (same day), six more scripted tries on a build that logs event-flag
-sets: one got past Start (the loading screen), two ended on a black screen, three
-froze on the pre-race screen. The frozen ones, and only they, show the extra
-`Zh-b` signal to `sceSndxLoaderNotify` right after Start; the runs that got
-through never signal the loader at all. The loader thread opens no files and
-logs nothing after waking, so it likely finds its queue empty or locked. A build
-that logs every mutex lock of the sound threads and `Zh-b` slowed the game
-enough that the freeze did not show (one try, black screen), so the lock order
-is still unconfirmed. Next: log only the mutex that `ZYWAP` holds when it
-starts polling, not every lock.
+How it was found (2026-12-06 to 12-09; the dead ends, briefly): audio output
+timing, PSN replies taking 500 ms like a console's, a mutex deadlock breaker and
+the sound loader's file reads all changed nothing. The game threads blocked on
+`ZYWAP`'s mutexes were a symptom. Hardware watchpoints on the count's guest
+address caught the music's reference taken by the play command (guest
+`0xbbe970`, called from `0xb9b640`) and never released, and a memory scan at the
+freeze found the four holders: sound instance `0xc22`, a sequencer track and
+its voice node. The instance had seen the stop (flag `0x40` at `+0x138`) and its
+track was finished; the voice node waited for NGS2. (shadPS4 also maps direct
+memory a second time at a host address, so a watchpoint on the guest address
+misses host-side writes.)
 
-Fourth look (same day), logging only `ZYWAP`'s mutexes and every lock that
-blocks on one it holds; one try, which hung. `ZYWAP` is not stuck in one place:
-it loops about 1 000 times a second over three sound mutexes, and it holds two
-other game-wide mutexes the whole time. The job threads (`Job#4`, `Job#5`) and
-`Zh-b` are all blocked on those two, so whatever job should finish the four
-sounds' loading can never run, and `ZYWAP` waits for that loading. A deadlock
-in the game's own ordering, which a real PS4 evidently avoids by timing. The
-mixer thread keeps cycling (blocked on `ZYWAP` only now and then), so audio is
-not the cause. Why the game gets there only some of the time is still open; a
-workaround would have to change how the game's mutexes behave, so none is tried.
-
-Offline-PSN test (same day). On each run the hang case issues four PSN requests
-(`NpRequest_0..3`, all answered "signed out" at once; shadPS4 completes them the
-instant they are made, a console answers after a network round trip). A build
-that makes each request take 500 ms (poll says "running" until then, wait
-sleeps) hung in 5 of 6 scripted tries (the sixth ended on the black screen),
-about the same as before, so the completion timing is not the cause. The
-signed-out state itself could only be changed with shadNet, which needs a
-server.
-
-Mutex deadlock breaker (same day, tried and dropped). A lock-wait watchdog
-caught the exact pair at a hang: `Zh-b` waits for a mutex `ZYWAP` holds, and
-`Job#4` waits for one `Zh-b` holds. A build that lets a waiter go on without
-the mutex once it has starved 3 s while the owner only sleeps in polls (500+
-sleep calls) fired in 5 of 6 tries, every time for `Zh-b` against `ZYWAP`
-(11 times a run), and no lock wait lasted over 3 s afterwards, yet every one of
-those runs still sat on the pre-race screen. So the mutexes are a symptom: what
-`ZYWAP` waits for is not something those threads do. Not applied. Next lead:
-the sound loader thread, which `Zh-b` wakes just before the freeze and which
-then does nothing visible; logging its reads and their results.
-
-Sound loader reads (same day). A build that logs every read, readv and preadv
-made by a `sndx_*` thread, run until it hung (4 of 5 tries): not one read in
-any run, hung or not. So the loader's wake-up after `Zh-b`'s signal involves no
-file I/O of its own; whatever it should finish happens in memory or through
-another path (AIO, `libSceFios2` workers), which is the next thing to log.
-
-What the game waits for (2026-12-07, gdb on revision 6). `ZYWAP`'s loop
-(guest `0xbbe0d3`-`0xbbe1de`) is the sound engine destroying a sound bank: it
-marks the bank stopping (`+0x2c = 2`), sends a stop command for it and its
-voices every 100 passes (`0xb975f0`), runs `0xbc4cd0`, mixes one 48 kHz block
-itself (`0xb923e0`) only if the global `0x2b8c780` is not -1, sleeps 1 ms, and
-repeats until the bank's live-voice count (`+0xbc`) is 0. At the freeze the
-bank is `GTS_Menu_BGM25`, the main-menu music, with 4 voices left, and
-`0x2b8c780` is -1, so only the separate mixer (`sndx_out_thread`) can retire
-them, and it never does. So: pressing Start stops the menu music and the music
-never finishes stopping. Why its voices do not end is still open (hardware
-watchpoints on the count from boot did not catch the bank's own increments; the
-count is raised elsewhere than `0xbbf4d6`/`0xbc08a8`).
-
-The black-screen variant is different and in shadPS4: the game opens a second
-clip (`/movie/m040.mp4`) through the video player, the demuxer reaches end of
-file at once and the audio decoder finishes, but the video decoder waits forever
-for a free frame buffer (the game never takes a video frame), so the demuxer
-hangs joining it and the clip never ends. `ZYWAP` waits on a condition variable
-(guest `0xbe3b35`) meanwhile.
-
-Revision 7 (2026-12-08): the race-start freeze still happens (4 of 4 valid
-scripted tries). The earlier black screens were partly the boot audio stall
-above; the video-player stall on `m040.mp4` was seen once and is not fixed.
+Still open: the black-screen variant. The game opens a second clip
+(`/movie/m040.mp4`) through the video player, the demuxer reaches end of file at
+once and the audio decoder finishes, but the video decoder waits forever for a
+free frame buffer (the game never takes a video frame), so the demuxer hangs
+joining it and the clip never ends. Seen once since revision 7.
 
 ### Performance notes (2026-12-06)
 

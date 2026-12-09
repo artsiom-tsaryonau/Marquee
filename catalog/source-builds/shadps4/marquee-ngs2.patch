@@ -21,7 +21,7 @@ index 0c45a5d8..44984912 100644
  struct OrbisNgs2CustomVoiceReverbParam {
      OrbisNgs2VoiceParamHeader header;
 diff --git a/src/core/libraries/ngs2/ngs2_impl.cpp b/src/core/libraries/ngs2/ngs2_impl.cpp
-index a1772930..95302e4f 100644
+index a1772930..f4fec79c 100644
 --- a/src/core/libraries/ngs2/ngs2_impl.cpp
 +++ b/src/core/libraries/ngs2/ngs2_impl.cpp
 @@ -12,6 +12,7 @@
@@ -123,14 +123,22 @@ index a1772930..95302e4f 100644
          auto& info = *rack->info;
          std::copy_n(config.option.name, sizeof(info.name), info.name);
          info.name[sizeof(info.name) - 1] = 0;
-@@ -549,6 +602,20 @@ s32 CreateRack(const std::shared_ptr<System>& system, const RackConfig& config,
+@@ -549,6 +602,28 @@ s32 CreateRack(const std::shared_ptr<System>& system, const RackConfig& config,
      }
  }
  
++// A stopped sampler voice is reported as no longer in use, as firmware does: games such
++// as Gran Turismo Sport retire a voice only once its in-use flag drops after a Stop event,
++// and otherwise wait for it forever. (A voice that merely runs out of waveform blocks stays
++// in use: streaming games such as The Last Guardian refill it and lost their music when it
++// was retired.)
 +u32 VoiceFlags(const Rack& rack, u32 index) {
 +    u32 flags = rack.voices[index].state;
 +    if (rack.config.id == RackId::Sampler && (flags & StateFlagInUse)) {
 +        const auto& sampler = rack.runtime[index].sampler;
++        if (sampler.stopped) {
++            return flags & ~(StateFlagInUse | StateFlagPlaying | StateFlagPaused);
++        }
 +        if (sampler.playing && sampler.HasData()) {
 +            flags |= StateFlagPlaying;
 +        }
@@ -144,7 +152,7 @@ index a1772930..95302e4f 100644
  const OrbisNgs2VoiceParamHeader* NextParam(const OrbisNgs2VoiceParamHeader* header) {
      return header->next ? reinterpret_cast<const OrbisNgs2VoiceParamHeader*>(
                                reinterpret_cast<const u8*>(header) + header->next)
-@@ -577,6 +644,12 @@ s32 ApplyVoiceEvent(const HandleEntry& entry, u32 eventId) {
+@@ -577,6 +652,12 @@ s32 ApplyVoiceEvent(const HandleEntry& entry, u32 eventId) {
      const bool isSetup = isSampler ? runtime.sampler.IsSetup() : runtime.mastering.IsSetup();
      const auto event = static_cast<VoiceEvent>(eventId);
  
@@ -157,7 +165,15 @@ index a1772930..95302e4f 100644
      if (event == VoiceEvent::Play && !isSetup) {
          return ORBIS_NGS2_ERROR_UNINIT_VOICE;
      }
-@@ -692,10 +765,22 @@ s32 ApplyVoiceParam(const HandleEntry& entry, const OrbisNgs2VoiceParamHeader& h
+@@ -589,6 +670,7 @@ s32 ApplyVoiceEvent(const HandleEntry& entry, u32 eventId) {
+         if (isSampler) {
+             runtime.sampler.playing = true;
+             runtime.sampler.paused = false;
++            runtime.sampler.stopped = false;
+         } else {
+             runtime.mastering.playing = true;
+         }
+@@ -692,10 +774,22 @@ s32 ApplyVoiceParam(const HandleEntry& entry, const OrbisNgs2VoiceParamHeader& h
          if (param.port >= maxPorts || param.port >= runtime.ports.size()) {
              return ORBIS_NGS2_ERROR_INVALID_PORT_INDEX;
          }
@@ -183,7 +199,7 @@ index a1772930..95302e4f 100644
          runtime.ports[param.port].destInputId = param.destInputId;
          return ORBIS_OK;
      }
-@@ -719,10 +804,10 @@ s32 ApplyVoiceParam(const HandleEntry& entry, const OrbisNgs2VoiceParamHeader& h
+@@ -719,10 +813,10 @@ s32 ApplyVoiceParam(const HandleEntry& entry, const OrbisNgs2VoiceParamHeader& h
          if (!sizeIs(sizeof(OrbisNgs2SamplerVoiceSetupParam))) {
              return ORBIS_NGS2_ERROR_INVALID_VOICE_CONTROL_SIZE;
          }
@@ -195,7 +211,7 @@ index a1772930..95302e4f 100644
              state |= StateFlagInUse;
          }
          return result;
-@@ -752,10 +837,29 @@ s32 ApplyVoiceParam(const HandleEntry& entry, const OrbisNgs2VoiceParamHeader& h
+@@ -752,10 +846,29 @@ s32 ApplyVoiceParam(const HandleEntry& entry, const OrbisNgs2VoiceParamHeader& h
          return result;
      }
      default: {
@@ -226,7 +242,7 @@ index a1772930..95302e4f 100644
              return ORBIS_OK;
          }
          return ORBIS_NGS2_ERROR_INVALID_VOICE_CONTROL_ID;
-@@ -763,9 +867,35 @@ s32 ApplyVoiceParam(const HandleEntry& entry, const OrbisNgs2VoiceParamHeader& h
+@@ -763,9 +876,35 @@ s32 ApplyVoiceParam(const HandleEntry& entry, const OrbisNgs2VoiceParamHeader& h
      }
  }
  
@@ -262,7 +278,7 @@ index a1772930..95302e4f 100644
      for (const auto handle : system.racks) {
          const auto entry = FindHandle(handle, HandleType::Rack);
          if (!entry.rack || !entry.rack->alive) {
-@@ -775,6 +905,16 @@ void RenderSystem(System& system, std::span<const OrbisNgs2RenderBufferInfo> buf
+@@ -775,6 +914,16 @@ void RenderSystem(System& system, std::span<const OrbisNgs2RenderBufferInfo> buf
              samplerRacks.push_back(entry.rack);
          } else if (entry.rack->config.id == RackId::Mastering) {
              masteringRacks.push_back(entry.rack);
@@ -279,7 +295,7 @@ index a1772930..95302e4f 100644
          }
      }
  
-@@ -798,26 +938,21 @@ void RenderSystem(System& system, std::span<const OrbisNgs2RenderBufferInfo> buf
+@@ -798,26 +947,21 @@ void RenderSystem(System& system, std::span<const OrbisNgs2RenderBufferInfo> buf
              voiceOutput.resize(static_cast<size_t>(grain) * channels);
              sampler.Render(voiceOutput, grain, system.info->sampleRate);
  
@@ -320,7 +336,7 @@ index a1772930..95302e4f 100644
          }
      }
  
-@@ -1254,7 +1389,7 @@ s32 VoiceGetStateFlags(OrbisNgs2Handle voiceHandle, u32* outStateFlags) {
+@@ -1254,7 +1398,7 @@ s32 VoiceGetStateFlags(OrbisNgs2Handle voiceHandle, u32* outStateFlags) {
      }
  
      auto voice = LockedHandle{voiceHandle, HandleType::Voice};
@@ -329,7 +345,7 @@ index a1772930..95302e4f 100644
      return voice ? ORBIS_OK : ORBIS_NGS2_ERROR_INVALID_VOICE_HANDLE;
  }
  
-@@ -1273,7 +1408,8 @@ s32 VoiceGetState(OrbisNgs2Handle voiceHandle, OrbisNgs2VoiceState* outState, si
+@@ -1273,7 +1417,8 @@ s32 VoiceGetState(OrbisNgs2Handle voiceHandle, OrbisNgs2VoiceState* outState, si
      }
  
      const auto id = voice.entry.rack->config.id;
@@ -339,7 +355,7 @@ index a1772930..95302e4f 100644
                              : id == RackId::Submixer ? sizeof(OrbisNgs2SubmixerVoiceState)
                              : id == RackId::Reverb   ? sizeof(OrbisNgs2ReverbVoiceState)
                                                       : sizeof(OrbisNgs2MasteringVoiceState);
-@@ -1281,7 +1417,7 @@ s32 VoiceGetState(OrbisNgs2Handle voiceHandle, OrbisNgs2VoiceState* outState, si
+@@ -1281,7 +1426,7 @@ s32 VoiceGetState(OrbisNgs2Handle voiceHandle, OrbisNgs2VoiceState* outState, si
      // Firmware accepts intermediate sizes without writing any part of the state.
      if (stateSize == sizeof(*outState) || stateSize >= fullSize) {
          std::memset(outState, 0, stateSize == sizeof(*outState) ? sizeof(*outState) : fullSize);
@@ -349,7 +365,7 @@ index a1772930..95302e4f 100644
              const auto& sampler = voice.entry.rack->runtime[voice.entry.voiceIndex].sampler;
              auto* samplerState = reinterpret_cast<OrbisNgs2SamplerVoiceState*>(outState);
 diff --git a/src/core/libraries/ngs2/ngs2_runtime.h b/src/core/libraries/ngs2/ngs2_runtime.h
-index 347ed194..5ef10214 100644
+index 347ed194..2ae46488 100644
 --- a/src/core/libraries/ngs2/ngs2_runtime.h
 +++ b/src/core/libraries/ngs2/ngs2_runtime.h
 @@ -4,6 +4,7 @@
@@ -391,8 +407,12 @@ index 347ed194..5ef10214 100644
      }
  
      const void* WaveformData() const {
-@@ -96,8 +105,14 @@ public:
+@@ -94,10 +103,18 @@ public:
+ 
+     bool playing{};
      bool paused{};
++    // Set by a Stop event: the voice is then reported as no longer in use.
++    bool stopped{};
  
  private:
 +    bool DecodeBlock(const u8* source, u32 size, std::vector<float>& out);
@@ -406,7 +426,7 @@ index 347ed194..5ef10214 100644
      u32 sampleBytes{};
      u32 frameBytes{};
      u64 numDecodedSamples{};
-@@ -118,6 +133,10 @@ public:
+@@ -118,6 +135,10 @@ public:
          return setup;
      }
  
@@ -418,7 +438,7 @@ index 347ed194..5ef10214 100644
  
  private:
 diff --git a/src/core/libraries/ngs2/ngs2_sampler.cpp b/src/core/libraries/ngs2/ngs2_sampler.cpp
-index 3fe3dde2..1c3208a9 100644
+index 3fe3dde2..5e93708e 100644
 --- a/src/core/libraries/ngs2/ngs2_sampler.cpp
 +++ b/src/core/libraries/ngs2/ngs2_sampler.cpp
 @@ -5,6 +5,8 @@
@@ -481,7 +501,7 @@ index 3fe3dde2..1c3208a9 100644
          return true;
      default:
          return false;
-@@ -105,8 +144,31 @@ s32 SamplerVoice::Setup(const OrbisNgs2WaveformFormat& waveformFormat) {
+@@ -105,9 +144,33 @@ s32 SamplerVoice::Setup(const OrbisNgs2WaveformFormat& waveformFormat) {
  
      Reset();
      format = waveformFormat;
@@ -511,9 +531,11 @@ index 3fe3dde2..1c3208a9 100644
      frameBytes = sampleBytes * format.numChannels;
 +    sourceBytesPerFrame = frameBytes;
      setup = true;
++    stopped = false;
      return ORBIS_OK;
  }
-@@ -115,7 +177,10 @@ s32 SamplerVoice::AddBlocks(const void* data, u32 numBlocks, const OrbisNgs2Wave
+ 
+@@ -115,7 +178,10 @@ s32 SamplerVoice::AddBlocks(const void* data, u32 numBlocks, const OrbisNgs2Wave
      if (!setup) {
          return ORBIS_NGS2_ERROR_UNINIT_VOICE;
      }
@@ -525,7 +547,7 @@ index 3fe3dde2..1c3208a9 100644
          return ORBIS_NGS2_ERROR_INVALID_NUM_WAVEFORM_BLOCKS;
      }
      if (!aBlock || !data) {
-@@ -124,6 +189,33 @@ s32 SamplerVoice::AddBlocks(const void* data, u32 numBlocks, const OrbisNgs2Wave
+@@ -124,6 +190,33 @@ s32 SamplerVoice::AddBlocks(const void* data, u32 numBlocks, const OrbisNgs2Wave
  
      waveformData = data;
      for (const auto& block : std::span{aBlock, numBlocks}) {
@@ -559,7 +581,7 @@ index 3fe3dde2..1c3208a9 100644
          const u32 availableFrames = block.dataSize / frameBytes;
          const u32 numFrames = block.numSamples == 0 || block.numSamples == InfiniteRepeats
                                    ? availableFrames
-@@ -138,7 +230,39 @@ s32 SamplerVoice::AddBlocks(const void* data, u32 numBlocks, const OrbisNgs2Wave
+@@ -138,10 +231,43 @@ s32 SamplerVoice::AddBlocks(const void* data, u32 numBlocks, const OrbisNgs2Wave
      return ORBIS_OK;
  }
  
@@ -599,3 +621,15 @@ index 3fe3dde2..1c3208a9 100644
      setup = false;
      playing = false;
      paused = false;
++    stopped = false;
+     format = {};
+     sampleBytes = 0;
+     frameBytes = 0;
+@@ -153,6 +279,7 @@ void SamplerVoice::Reset() {
+ void SamplerVoice::Stop() {
+     playing = false;
+     paused = false;
++    stopped = true;
+     blocks.clear();
+ }
+ 

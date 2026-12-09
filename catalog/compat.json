@@ -6,10 +6,9 @@
       "key": "CUSA02168",
       "title": "Gran Turismo Sport",
       "status": "gameplay",
-      "checked": "2026-12-05",
+      "checked": "2026-12-09",
       "runner": "shadps4-ngs2",
-      "caveat": "races often hang at the start",
-      "note": "Base 1.00 only, on Marquee's patched build (revision 6), with precise readbacks. Arcade single race on Dragon Trail in the right colours (no more red tint since revision 6); menus with the 3D car in the showroom; idle showcase. Revision 6 also fixed the texture cache bugs that faulted the card and once froze the PC. Some showcase shots show a darker top-left quarter. Starting a race often hangs (2026-12-06: most scripted tries froze on the pre-race screen after Start; the game's sound engine waits forever with a lock held); try again if it does. 60 fps in menus, 22-34 in the race (revision 5). Offline the game offers Arcade Mode only. Update 1.69 crashes at boot. Cross (N) confirms, R2 (O) accelerates. Sound recorded, not listened to.",
+      "note": "Base 1.00 only, on Marquee's patched build (revision 8), with precise readbacks. Arcade single race on Dragon Trail in the right colours (no more red tint since revision 6); menus with the 3D car in the showroom; idle showcase. Revision 6 also fixed the texture cache bugs that faulted the card and once froze the PC. Some showcase shots show a darker top-left quarter. Races start (revision 8, 2026-12-09: 5 of 5 scripted tries drove into lap 1 with sound; before, the game hung on the pre-race screen after Start waiting for stopped menu-music voices). Revision 7 fixed a boot stall. Once seen: a black screen while a video clip stalls. 60 fps in menus, 22-34 in the race (revision 5). Offline the game offers Arcade Mode only. Update 1.69 crashes at boot. Cross (N) confirms, R2 (O) accelerates. Sound recorded, not listened to.",
       "upstream": "shadPS4's Linux report: nothing (does not start)."
     },
     {
@@ -67,7 +66,7 @@
       "key": "CUSA25273",
       "status": "gameplay",
       "checked": "2026-12-03",
-      "note": "Moved to Marquee's patched shadPS4 2026-12-03: Versus, P1 vs CPU, a match with hits. A Versus match at 60 FPS. Accept the agreement with short taps: held directions repeat and wrap.",
+      "note": "Moved to Marquee's patched shadPS4 2026-12-03: Versus, P1 vs CPU, a match with hits. A Versus match at 60 FPS. Accept the agreement with short taps: held directions repeat and wrap. 2026-12-09: no sound in 3 of 3 boots to the title screen (revision 7 and the revision 8 fix); it had sound on 2026-12-03. Not yet looked into.",
       "runner": "shadps4-ngs2",
       "upstream": "No shadPS4 report for this ID.",
       "title": "THE KING OF FIGHTERS XV"
