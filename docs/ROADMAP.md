@@ -64,7 +64,9 @@ for a while, not completed, and play checks do not judge sound by themselves.
   list corrupted when the default output changes); revision 8 fixes the
   pre-race freeze: Marquee's NGS2 never reported a stopped voice as no longer
   in use, so the game waited forever for the menu music to stop
-  ([shadPS4 notes](../catalog/source-builds/shadps4/README.md#races-hung-at-the-start-stopped-voices-stayed-in-use-marquee-ngs2patch-revision-8-2026-12-09)).
+  ([shadPS4 notes](../catalog/source-builds/shadps4/README.md#races-hung-at-the-start-stopped-voices-stayed-in-use-marquee-ngs2patch-revisions-8-and-9-2026-12-09));
+  revision 9 also releases voices that played to their end (240 of 256 voice
+  slots were held in a race on revision 8, about 110 now).
   Still open: the video-player stall on `/movie/m040.mp4` (seen once since
   revision 7; the video decoder waits for a frame buffer the game never frees).
   Tools: `~/.cache/marquee-builds/perf/gt-race.sh NAME BIN SECONDS` drives to

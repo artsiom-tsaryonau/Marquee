@@ -1,6 +1,6 @@
 # shadPS4 with Marquee's patches
 
-Marquee's one shadPS4 build (runner `shadps4-ngs2`, revision 8,
+Marquee's one shadPS4 build (runner `shadps4-ngs2`, revision 9,
 `catalog/emulators/shadps4-ngs2.json`): The Last Guardian and Gran Turismo Sport
 need its patches, and Bloodborne, The Last of Us, Red Dead Redemption and
 KOF XV moved to it on 2026-12-03 after each was played to gameplay on it, and
@@ -121,7 +121,7 @@ path as the glare (`RefreshSubrect`); it needs a GPU frame capture to settle.
 Also: the showcase froze on a "Loading..." screen after about 5 minutes (the
 last 7 shots are identical), so the freeze family is not only the race start.
 
-### Races hung at the start: stopped voices stayed "in use" (`marquee-ngs2.patch`, revision 8, 2026-12-09)
+### Races hung at the start: stopped voices stayed "in use" (`marquee-ngs2.patch`, revisions 8 and 9, 2026-12-09)
 
 Until revision 8 most scripted tries froze on the pre-race screen right after
 Start (4 of 4 valid tries on revision 7). Pressing Start makes the game unload
@@ -135,16 +135,20 @@ the in-use flag (`0x1`) drops. Marquee's NGS2 cleared that flag only on a Kill
 event, never after Stop, so the stopped music voices never finished and the poll
 never ended. At a freeze 202 of the game's 256 voice slots were still held.
 
-Fix: a sampler voice is reported not in use once a Stop event has stopped it
-(Play or a new Setup makes it in use again). Every scripted try that reached
-the pre-race screen then started the race: 3 of 3 with this fix alone (the last on
-the recipe-built revision 8), and 2 of 2 with the broader first version (lap
-timer running, sound throughout).
-That version also reported a voice that ran out of waveform blocks as finished,
-which made The Last Guardian silent in 2 of 3 boots (its streamed music is
-dropped when a block arrives late), so that part was dropped; with Stop alone it
-had sound in 4 of 4 (one on revision 8), as on revision 7. Stray and Red Dead
-Redemption kept their sound (checked on the first version).
+Fix (revision 8): a sampler voice is reported not in use once a Stop event has
+stopped it (Play or a new Setup makes it in use again). Every scripted try that
+reached the pre-race screen then started the race (5 of 5, lap timer running,
+sound throughout).
+
+Revision 9 (2026-12-10) also reports a voice that has played to the end of its
+waveform blocks as not in use (only once it has rendered, so a voice told to play
+before its first block is not retired). Without it the voices of finished sounds
+are never released: on revision 8, 240 of the 256 slots were held 30 s into a
+race and stayed there; with it, about 110 (sounds that really play, such as
+engines). Revision 8 left this part out because The Last Guardian went silent in
+2 of 3 boots with it, but those checks were broken by AirPlay (see
+`scripts/play-check.sh`: the private sound server had found a MacBook on the
+network and some games played to it); with that fixed it had sound in 3 of 3.
 
 How it was found (2026-12-06 to 12-09; the dead ends, briefly): audio output
 timing, PSN replies taking 500 ms like a console's, a mutex deadlock breaker and
