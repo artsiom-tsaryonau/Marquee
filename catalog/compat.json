@@ -998,6 +998,14 @@
       "checked": "2026-12-10",
       "note": "Arcade Mode: character select and a stage 1 fight with sound. The disc image comes from inside the PS5 re-release (PPSA31291), which itself closes 2 s after launch on KytyPS5 (\"GDS fill range is out of bounds\"). Cross is K, Start is Enter.",
       "title": "Tekken 3"
+    },
+    {
+      "system": "ps3",
+      "key": "NPEB01363",
+      "status": "gameplay",
+      "checked": "2026-12-10",
+      "note": "Owner's installed PSN copy: story episode 1 fight with sound. Lighting is badly blown out (characters glow white). Cross is X, Start is Enter.",
+      "title": "SOULCALIBUR V"
     }
   ]
 }
