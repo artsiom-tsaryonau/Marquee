@@ -1,6 +1,6 @@
 # shadPS4 with Marquee's patches
 
-Marquee's one shadPS4 build (runner `shadps4-ngs2`, revision 10,
+Marquee's one shadPS4 build (runner `shadps4-ngs2`, revision 11,
 `catalog/emulators/shadps4-ngs2.json`): The Last Guardian and Gran Turismo Sport
 need its patches, and Bloodborne, The Last of Us, Red Dead Redemption and
 KOF XV moved to it on 2026-12-03 after each was played to gameplay on it, and
@@ -162,11 +162,19 @@ track was finished; the voice node waited for NGS2. (shadPS4 also maps direct
 memory a second time at a host address, so a watchpoint on the guest address
 misses host-side writes.)
 
-Still open: the black-screen variant. The game opens a second clip
-(`/movie/m040.mp4`) through the video player, the demuxer reaches end of file at
-once and the audio decoder finishes, but the video decoder waits forever for a
-free frame buffer (the game never takes a video frame), so the demuxer hangs
-joining it and the clip never ends. Seen once since revision 7.
+The dark-screen variant (`marquee-avplayer-eof.patch`, revision 11, 2026-12-10):
+the game opens a second intro clip, `/movie/m040.mp4`, through the video player.
+At the end of a file the demuxer thread sets an end flag, notifies once and joins
+the decoder threads; the clip's stop event follows. In the stalled runs the video
+decoder never exited, so the demuxer never finished and the game waited on a dark
+screen (seen twice in about 40 scripted runs, once on a flat dark-green frame 23 s
+into a boot). Two waits could miss the end: a decoder waiting for a packet woke
+only for a packet, and the video decoder waiting for a free frame buffer woke only
+when the game freed one, which it does not once it stops taking frames. The packet
+waits now also wake at the end, and at the end of the file the video decoder gives
+up on a buffer after 2 s and drops the clip's remaining frames. Four scripted races
+on it ran through both clips; the stall could not be forced (starving the clip of
+buffers made the game stop it itself), so whether it is gone will show over time.
 
 ### Performance notes (2026-12-06)
 
@@ -182,9 +190,8 @@ in one state (one barrier per run, same barriers as before),
 in 4-minute Dragon Trail races with fps logging, alternating builds: 25.7 and
 28.6 fps without it, 35.8, 36.4 and 33.2 with it (about 29% faster), and fewer
 seconds with a frame over 50 ms (163 and 169 against 118 to 138). One patched
-boot froze on a flat dark-green frame 23 s in, before the menus; ten more
-patched boots and races did not, and no unpatched boot did either, so it is
-noted but not tied to the patch. Bloodborne, The Last of Us, inFAMOUS Second
+boot froze on a flat dark-green frame 23 s in; its log shows the video-clip stall
+above, not this patch. Bloodborne, The Last of Us, inFAMOUS Second
 Son, The Last Guardian, Stray, Red Dead Redemption and KOF XV boot and render as
 before on revision 10. On Red Dead Redemption (2026-12-06) it made no difference:
 that game holds its own 30 fps cap.

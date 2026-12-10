@@ -1,0 +1,103 @@
+The video player could leave a clip running forever once its file had ended
+(Gran Turismo Sport froze on a dark screen at its second intro clip,
+/movie/m040.mp4; seen twice in about 40 scripted runs).
+
+At the end of the file the demuxer thread sets m_is_eof, notifies once and joins
+the decoder threads. Two waits could miss that and never return, so the demuxer
+never finished and the game never got its stop event:
+- A decoder waiting for a packet woke only for a packet; one that began waiting
+  just before the end slept on. The packet waits now also wake at the end.
+- The video decoder waiting for a free frame buffer woke only when the game freed
+  one; a game that takes no more frames from the clip never does. At the end of
+  the file (and not paused) it now gives up after 2 s and drops the remaining
+  packets.
+
+Written with AI help. GPL-2.0-or-later
+
+diff --git a/src/core/libraries/avplayer/avplayer_source.cpp b/src/core/libraries/avplayer/avplayer_source.cpp
+index b4c9642f..1445edc9 100644
+--- a/src/core/libraries/avplayer/avplayer_source.cpp
++++ b/src/core/libraries/avplayer/avplayer_source.cpp
+@@ -718,6 +718,40 @@ Frame AvPlayerSource::PrepareVideoFrame(GuestBuffer buffer, const AVFrame& frame
+     };
+ }
+ 
++// The packet waits below also wake at the end of the file: the demuxer sets m_is_eof and
++// notifies once, and a decoder that began waiting just before would otherwise sleep on.
++//
++// Waits for the game to free a video frame buffer. Once the demuxer has reached the end
++// of the file, a game that takes no more frames (Gran Turismo Sport's second clip,
++// /movie/m040.mp4) would leave this thread waiting forever, and the demuxer waiting to
++// join it, so the clip never ends: after 2 s without a free buffer the remaining
++// frames are dropped. Returns false when the thread should stop decoding.
++bool AvPlayerSource::WaitForVideoBuffer(std::stop_token stop) {
++    using namespace std::chrono;
++    constexpr auto step = milliseconds(100);
++    constexpr auto give_up = seconds(2);
++    auto waited_at_eof = milliseconds(0);
++    while (!stop.stop_requested()) {
++        if (m_video_buffers_cv.WaitFor(step, [this] { return m_video_buffers.Size() != 0; })) {
++            return true;
++        }
++        if (!m_is_eof || m_is_paused) {
++            waited_at_eof = milliseconds(0);
++            continue;
++        }
++        waited_at_eof += step;
++        if (waited_at_eof >= give_up) {
++            LOG_WARNING(Lib_AvPlayer,
++                        "No free video buffer 2 s after the end of the file: dropping {} "
++                        "remaining packets",
++                        m_video_packets.Size());
++            m_video_packets.Clear();
++            return false;
++        }
++    }
++    return false;
++}
++
+ void AvPlayerSource::VideoDecoderThread(std::stop_token stop) {
+     using namespace std::chrono;
+     Common::SetCurrentThreadName("shadPS4:AvVideoDecoder");
+@@ -725,7 +759,8 @@ void AvPlayerSource::VideoDecoderThread(std::stop_token stop) {
+     LOG_INFO(Lib_AvPlayer, "Video Decoder Thread started");
+     while ((!m_is_eof || m_video_packets.Size() != 0) && !stop.stop_requested()) {
+         if (m_video_packets.Size() == 0 &&
+-            !m_video_packets_cv.Wait(stop, [this] { return m_video_packets.Size() != 0; })) {
++            !m_video_packets_cv.Wait(
++                stop, [this] { return m_video_packets.Size() != 0 || m_is_eof; })) {
+             continue;
+         }
+         const auto packet = m_video_packets.Pop();
+@@ -741,8 +776,7 @@ void AvPlayerSource::VideoDecoderThread(std::stop_token stop) {
+             return;
+         }
+         while (res >= 0) {
+-            if (m_video_buffers.Size() == 0 &&
+-                !m_video_buffers_cv.Wait(stop, [this] { return m_video_buffers.Size() != 0; })) {
++            if (m_video_buffers.Size() == 0 && !WaitForVideoBuffer(stop)) {
+                 break;
+             }
+             auto up_frame = AVFramePtr(av_frame_alloc(), &ReleaseAVFrame);
+@@ -848,7 +882,8 @@ void AvPlayerSource::AudioDecoderThread(std::stop_token stop) {
+     LOG_INFO(Lib_AvPlayer, "Audio Decoder Thread started");
+     while ((!m_is_eof || m_audio_packets.Size() != 0) && !stop.stop_requested()) {
+         if (m_audio_packets.Size() == 0 &&
+-            !m_audio_packets_cv.Wait(stop, [this] { return m_audio_packets.Size() != 0; })) {
++            !m_audio_packets_cv.Wait(
++                stop, [this] { return m_audio_packets.Size() != 0 || m_is_eof; })) {
+             continue;
+         }
+         const auto packet = m_audio_packets.Pop();
+diff --git a/src/core/libraries/avplayer/avplayer_source.h b/src/core/libraries/avplayer/avplayer_source.h
+index a835a146..12cc11ab 100644
+--- a/src/core/libraries/avplayer/avplayer_source.h
++++ b/src/core/libraries/avplayer/avplayer_source.h
+@@ -187,6 +187,7 @@ private:
+ 
+     void DemuxerThread(std::stop_token stop);
+     void VideoDecoderThread(std::stop_token stop);
++    bool WaitForVideoBuffer(std::stop_token stop);
+     void AudioDecoderThread(std::stop_token stop);
+ 
+     bool HasRunningThreads() const;

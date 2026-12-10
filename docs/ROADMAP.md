@@ -67,11 +67,11 @@ for a while, not completed, and play checks do not judge sound by themselves.
   ([shadPS4 notes](../catalog/source-builds/shadps4/README.md#races-hung-at-the-start-stopped-voices-stayed-in-use-marquee-ngs2patch-revisions-8-and-9-2026-12-09));
   revision 9 also releases voices that played to their end (240 of 256 voice
   slots were held in a race on revision 8, about 110 now).
-  Still open: the video-player stall on `/movie/m040.mp4` (seen once since
-  revision 7; the video decoder waits for a frame buffer the game never frees).
+  Revision 11 fixes the video-player stall on `/movie/m040.mp4` (seen twice;
+  the clip never ended once its file did); it could not be forced in tests, so
+  watch for a dark screen at the intro.
   Tools: `~/.cache/marquee-builds/perf/gt-race.sh NAME BIN SECONDS` drives to
-  a race and holds the throttle (pass a binary path outside
-  `builds/shadps4-ngs2`, or it sees itself and says "busy"); gdb helpers
+  a race and holds the throttle; gdb helpers
   `perf/findbank.py`, `perf/hostview.py`, `perf/wrun2.sh`.
   Update 1.69 is unpacked in `~/Games/Marquee/.staging/gtsport/update-1.69-unpacked`
   (outside the library); it still stops at its boot script
