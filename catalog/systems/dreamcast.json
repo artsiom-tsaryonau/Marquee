@@ -4,10 +4,11 @@
   "supported_extensions": [
     "cdi",
     "gdi",
-    "chd"
+    "chd",
+    "cue"
   ],
   "skipped_extensions": [],
   "runner_kind": "emulator",
   "emulator": "flycast",
-  "notes": "Disc images only; Flycast has a built-in HLE BIOS for most games."
+  "notes": "Disc images only; Flycast has a built-in HLE BIOS for most games. A .cue is a Redump GD-ROM sheet (its .bin tracks are not entries)."
 }

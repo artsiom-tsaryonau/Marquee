@@ -853,6 +853,78 @@
       "status": "gameplay",
       "checked": "2026-11-30",
       "note": "PAL. Arcade single race at the Nurburgring: accelerated and steered. First run asks for a name and to format the blank memory card; needed once. Saves were restored after the check. Sound recorded, not listened to. Cross is K."
+    },
+    {
+      "system": "gbc",
+      "key": "Legend of Zelda, The - Oracle of Seasons (USA, Australia)",
+      "status": "boots",
+      "checked": "2026-12-10",
+      "note": "Hidden boot check: title screen with music. No input sent; not played.",
+      "title": "The Legend of Zelda: Oracle of Seasons"
+    },
+    {
+      "system": "nes",
+      "key": "Castlevania (Europe)",
+      "status": "boots",
+      "checked": "2026-12-10",
+      "note": "Hidden boot check: title, then the attract demo with music. No input sent; not played.",
+      "title": "Castlevania"
+    },
+    {
+      "system": "nes",
+      "key": "Super Mario Bros. + Duck Hunt + World Class Track Meet (USA) (Rev 1)",
+      "status": "boots",
+      "checked": "2026-12-10",
+      "note": "Hidden boot check: the game-select menu (no music there). No input sent; not played.",
+      "title": "Super Mario Bros. + Duck Hunt + World Class Track Meet"
+    },
+    {
+      "system": "nes",
+      "key": "Taito Chase H.Q. (Japan)",
+      "status": "boots",
+      "checked": "2026-12-10",
+      "note": "Hidden boot check: title screen with music. No input sent; not played.",
+      "title": "Taito Chase H.Q."
+    },
+    {
+      "system": "snes",
+      "key": "Super Mario World 2 - Yoshi's Island   (Rev 1) (axekin.com)",
+      "status": "boots",
+      "checked": "2026-12-10",
+      "note": "Hidden boot check: the language select screen. No input sent; not played.",
+      "title": "Super Mario World 2: Yoshi's Island"
+    },
+    {
+      "system": "dreamcast",
+      "key": "Vanishing Point  (axekin.com)",
+      "status": "boots",
+      "checked": "2026-12-10",
+      "note": "A Dreamcast GD-ROM dump (Redump cue sheet) that had been filed as a PlayStation game, where the BIOS asked for a disc; moved to the Dreamcast folder 2026-12-10, and Dreamcast now accepts .cue. Hidden boot check in Flycast: intro video and the title screen with sound. In the hidden check the picture is 448 x 336 in the middle of the frame. No input sent; not played.",
+      "title": "Vanishing Point"
+    },
+    {
+      "system": "ps1",
+      "key": "SLUS_007.76",
+      "status": "boots",
+      "checked": "2026-12-10",
+      "note": "Disc 2 of Metal Gear Solid, which plays as one entry with disc 1 (F8 changes discs). Booted on its own: an intro scene with sound.",
+      "title": "Metal Gear Solid (Disc 2)"
+    },
+    {
+      "system": "renpy",
+      "key": "iNSight-of-you",
+      "status": "boots",
+      "checked": "2026-12-10",
+      "note": "Hidden boot check: the main menu. No input sent; not played.",
+      "title": "iNSight-of-you"
+    },
+    {
+      "system": "renpy",
+      "key": "nif",
+      "status": "boots",
+      "checked": "2026-12-10",
+      "note": "Hidden boot check: the opening 18+ warning screen. No input sent; not played.",
+      "title": "nif"
     }
   ]
 }

@@ -251,6 +251,30 @@ fn is_saturn(dir: &Path, wanted: &[(Entry, PathBuf)]) -> bool {
     })
 }
 
+/// A Redump GD-ROM sheet: Dreamcast discs have a high-density area, which no
+/// PlayStation or Saturn sheet has.
+fn is_dreamcast(dir: &Path, wanted: &[(Entry, PathBuf)]) -> bool {
+    wanted.iter().any(|(_, rel)| {
+        ext_of(rel) == "cue"
+            && fs::read(dir.join(rel)).is_ok_and(|bytes| {
+                String::from_utf8_lossy(&bytes)
+                    .to_ascii_uppercase()
+                    .contains("HIGH-DENSITY AREA")
+            })
+    })
+}
+
+/// The system a disc filed as PlayStation really belongs to, when its files say so.
+fn other_disc_system(dir: &Path, wanted: &[(Entry, PathBuf)]) -> Option<&'static str> {
+    if is_saturn(dir, wanted) {
+        Some("saturn")
+    } else if is_dreamcast(dir, wanted) {
+        Some("dreamcast")
+    } else {
+        None
+    }
+}
+
 /// Move published files to another system's folder, keeping their layout.
 fn move_published(from: &Path, to: &Path, wanted: &[(Entry, PathBuf)]) -> Result<()> {
     if let Some((_, rel)) = wanted.iter().find(|(_, rel)| to.join(rel).exists()) {
@@ -698,19 +722,27 @@ impl Core {
             .collect();
         if pending.is_empty() {
             // An earlier import (or one that stopped before the move) left a
-            // Saturn disc among PlayStation files: move it now.
-            if system == "ps1" && is_saturn(&dest_dir, &wanted) {
-                let saturn = self.intake_root("saturn")?;
-                move_published(&dest_dir, &saturn, &wanted)?;
+            // Saturn or Dreamcast disc among PlayStation files: move it now.
+            if let Some(other) = (system == "ps1")
+                .then(|| other_disc_system(&dest_dir, &wanted))
+                .flatten()
+            {
+                let folder = self.intake_root(other)?;
+                move_published(&dest_dir, &folder, &wanted)?;
+                let name = if other == "saturn" {
+                    "Saturn"
+                } else {
+                    "Dreamcast"
+                };
                 return Ok(report(
                     Outcome::Imported,
-                    Some("saturn".into()),
-                    Some(saturn),
+                    Some(other.into()),
+                    Some(folder),
                     wanted
                         .iter()
                         .map(|(_, r)| r.display().to_string())
                         .collect(),
-                    "Moved this Saturn disc out of the PlayStation folder.".into(),
+                    format!("Moved this {name} disc out of the PlayStation folder."),
                 ));
             }
             return Ok(report(
@@ -807,8 +839,11 @@ impl Core {
             .flatten();
         let actual = if original_xbox {
             "xbox".to_string()
-        } else if guessed_disc && is_saturn(&dest_dir, &wanted) {
-            "saturn".to_string()
+        } else if let Some(other) = guessed_disc
+            .then(|| other_disc_system(&dest_dir, &wanted))
+            .flatten()
+        {
+            other.to_string()
         } else {
             on_disc.map_or_else(|| system.clone(), str::to_string)
         };
@@ -1114,6 +1149,35 @@ mod tests {
         );
         let other = c.intake_archive(&ps1_archive, false).unwrap();
         assert_eq!(other.system.as_deref(), Some("ps1"));
+    }
+
+    #[test]
+    fn a_dreamcast_gd_rom_sheet_is_filed_under_dreamcast_not_playstation() {
+        let tmp = tempfile::tempdir().unwrap();
+        let c = core(&tmp.path().join("data"));
+        let cue = b"REM SINGLE-DENSITY AREA\nFILE \"VP (Track 1).bin\" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\nREM HIGH-DENSITY AREA\nFILE \"VP (Track 3).bin\" BINARY\n  TRACK 03 MODE1/2352\n    INDEX 01 00:00:00\n";
+        let archive = tmp.path().join("VP.zip");
+        make_zip(
+            &archive,
+            &[
+                ("VP.cue", cue),
+                ("VP (Track 1).bin", &[0u8; 4704]),
+                ("VP (Track 3).bin", &[0u8; 4704]),
+            ],
+        );
+        let report = c.intake_archive(&archive, false).unwrap();
+        assert_eq!(report.outcome, Outcome::Imported);
+        assert_eq!(report.system.as_deref(), Some("dreamcast"));
+        let dest = report.dest.unwrap();
+        assert!(dest.ends_with("dreamcast"));
+        assert!(dest.join("VP/VP.cue").is_file());
+        // A copy stranded in the PlayStation folder is moved on the next import.
+        let ps1 = c.intake_root("ps1").unwrap();
+        fs::rename(dest.join("VP"), ps1.join("VP")).unwrap();
+        let moved = c.intake_archive(&archive, false).unwrap();
+        assert_eq!(moved.system.as_deref(), Some("dreamcast"));
+        assert!(dest.join("VP/VP.cue").is_file());
+        assert!(!ps1.join("VP").exists());
     }
 
     #[test]

@@ -579,7 +579,7 @@ mod tests {
             .join("builds/kytyps5-fixed/kyty_emulator");
         fs::create_dir_all(program.parent().unwrap()).unwrap();
         fs::write(&program, b"x").unwrap();
-        fs::write(program.with_file_name("revision"), "4\n").unwrap();
+        fs::write(program.with_file_name("revision"), "5\n").unwrap();
         let ready = core.title_setup("ps5", "PPSA02530").unwrap();
         assert!(need(&ready, "kytyps5-fixed").unwrap().ready);
         // A build from an older recipe counts as missing until it is rebuilt.
