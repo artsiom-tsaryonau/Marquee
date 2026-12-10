@@ -251,8 +251,8 @@ for a while, not completed, and play checks do not judge sound by themselves.
 Marquee already runs Windows games with a pinned umu-launcher and its own Proton
 copies, without Lutris ([Windows runner](LAUNCHERS.md#windows-games-without-lutris-2026-11-28)).
 On 2026-11-29 all 8 Windows games checked and all Ren'Py games booted
-([boot checks](LAUNCHERS.md); EA App, Epic and Purple were left out because they
-sign in to accounts). Next: play past the menus, then `winecfg` and installers in the app. Proton selection is
+([boot checks](LAUNCHERS.md)); EA App, Epic and Purple open to their sign-in
+pages (2026-12-10), which are left to the owner. Next: play past the menus, then `winecfg` and installers in the app. Proton selection is
 automatic ([Windows runner](LAUNCHERS.md)). This work is the base for C1 in the
 feature plan. Windows and Ren'Py games are not packaged (owner, 2026-11-28).
 
@@ -265,11 +265,9 @@ Steam first, then Epic, then GOG ([store milestones](#store-milestones-retained)
 Checked with hidden play checks, tests and builds. Finished items leave this list;
 their result goes to the registry or the owning guide.
 
-1. **Untested console games:** the newly added NES, SNES, Game Boy Color and
-   other entries without a result.
-2. **Keyboard under a Russian layout** on the other emulators.
-3. **Windows games past the menus**, leaving sign-ins alone.
-4. **App during a command-line launch:** no library error while `marquee launch`
+1. **Keyboard under a Russian layout** on the other emulators.
+2. **Windows games past the menus**, leaving sign-ins alone.
+3. **App during a command-line launch:** no library error while `marquee launch`
    runs.
 
 ### Waits for the owner

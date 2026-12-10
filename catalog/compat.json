@@ -925,6 +925,38 @@
       "checked": "2026-12-10",
       "note": "Hidden boot check: the opening 18+ warning screen. No input sent; not played.",
       "title": "nif"
+    },
+    {
+      "system": "renpy",
+      "key": "UnexpectedConsequences",
+      "status": "boots",
+      "checked": "2026-12-10",
+      "note": "Hidden boot check: the opening adult-content warning. No input sent; not played.",
+      "title": "UnexpectedConsequences"
+    },
+    {
+      "system": "windows",
+      "key": "Purple",
+      "status": "boots",
+      "checked": "2026-12-10",
+      "note": "NCSOFT's PURPLE launcher (for Aion 2): opens to its sign-in page. Signing in is left to the owner.",
+      "title": "Purple"
+    },
+    {
+      "system": "windows",
+      "key": "EA App",
+      "status": "boots",
+      "checked": "2026-12-10",
+      "note": "Opens to the EA sign-in window (second try; the first closed itself after 48 s before drawing, probably an update restart). Signing in is left to the owner.",
+      "title": "EA App"
+    },
+    {
+      "system": "windows",
+      "key": "Epic Games Store",
+      "status": "boots",
+      "checked": "2026-12-10",
+      "note": "Opens to the Epic sign-in page. Signing in is left to the owner.",
+      "title": "Epic Games Store"
     }
   ]
 }
