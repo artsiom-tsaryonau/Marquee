@@ -214,6 +214,8 @@ for a while, not completed, and play checks do not judge sound by themselves.
     GPL-2.0-or-later). So first try The Order on the patched shadPS4 build,
     which has not been done; if it fails, find out why, and move fixes over only
     if that is small. Otherwise keep it as a separate port.
+- **ASTRO BOT (PS5)** (added 2026-12-10) closes 14 s after launch on KytyPS5:
+  "unsupported texture mip view changes physical layout" (`descriptors.cpp:596`).
 - **TEKKEN 8 (PS5)** cannot run: both downloads have zeroed program files.
 - **Controllers (owner asked, 2026-11-30).** None is connected or tested. The
   KytyPS5 and The Order sandboxes pass `/dev/input` but not `/dev/hidraw`, so
@@ -265,7 +267,14 @@ Steam first, then Epic, then GOG ([store milestones](#store-milestones-retained)
 Checked with hidden play checks, tests and builds. Finished items leave this list;
 their result goes to the registry or the owning guide.
 
-1. **Keyboard under a Russian layout** on the other emulators.
+1. **Keyboard under a Russian layout.** Checked 2026-12-10 (`us,ru` with Russian
+   active; `headless-drive.py` step `layout us,ru:1`). Keys work in shadPS4,
+   KytyPS5, DuckStation, Vita3K, Ymir and the Demon's Souls build; they are
+   ignored by RPCS3, PCSX2, PPSSPP, RMG, Azahar and melonDS. Dolphin, Eden,
+   Xenia, BlastEm, Flycast unclear. A preload library that pins the first layout
+   fixed RPCS3 (prototype `~/.cache/marquee-builds/perf/libmarquee-uslayout.so`);
+   Azahar, RMG, melonDS, PCSX2 not retested with its fix, PPSSPP (SDL) needs
+   another way. Not wired into Marquee yet.
 2. **Windows games past the menus**, leaving sign-ins alone.
 3. **App during a command-line launch:** no library error while `marquee launch`
    runs.

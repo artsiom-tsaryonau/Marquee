@@ -80,6 +80,18 @@
       "section": "UI",
       "key": "hideInactiveMouse\\default",
       "value": "false"
+    },
+    {
+      "path": "azahar-emu/qt-config.ini",
+      "section": "Miscellaneous",
+      "key": "check_for_update_on_start",
+      "value": "false"
+    },
+    {
+      "path": "azahar-emu/qt-config.ini",
+      "section": "Miscellaneous",
+      "key": "check_for_update_on_start\\default",
+      "value": "false"
     }
   ]
 }

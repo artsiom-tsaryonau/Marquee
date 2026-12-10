@@ -17,14 +17,17 @@ Commands (DISPLAY must name that XWayland):
 
     windows                 list top-level windows
     shot OUT.png [NAME]     save the largest mapped window, or the one whose title contains NAME
-    key KEYSYM [MS] [N]     press an X keysym (x, space, Return, Up) via XTest
+    key KEYSYM [MS] [N]     press an X keysym (x, space, Return, Up) via XTest;
+                            code:NN is raw X keycode NN, a key's place whatever the layout
+                            (code:44 is the key marked J on a US keyboard)
     click X Y | move X Y    pointer in window coordinates via Gamescope's libei socket
     close [NAME]            ask the largest window (or the one titled NAME) to close
     Menus repeat while a key is held (a long hold can wrap back to where it
     started): navigate menus with short taps (`key Left 80`), `hold` to move.
     seq "STEP; STEP; ..."   play a script. Steps: wait SECONDS | key KEYSYM [MS] [N] |
                             hold KEYSYM[+KEYSYM] MS | click X Y | move X Y |
-                            shot NAME
+                            shot NAME | layout XKB[:N] (setxkbmap on this display, e.g. ru;
+                            us,ru:1 loads both as a desktop does and switches to the second)
 
 With a `play-check.sh --drive --out DIR` run, `--session DIR` replaces DISPLAY
 and writes shots into DIR:
@@ -89,16 +92,26 @@ def shot(disp, path, title=None):
     print("saved", path, width, height, name)
 
 
+def keycode(disp, keysym):
+    """The X keycode for a keysym in the current layout, or `code:NN` as given."""
+    from Xlib import XK
+
+    if keysym.startswith("code:"):
+        return int(keysym[5:])
+    code = disp.keysym_to_keycode(XK.string_to_keysym(keysym))
+    if not code:
+        sys.exit(f"Unknown keysym {keysym}")
+    return code
+
+
 def key(disp, keysym, hold_ms=100, repeat=1):
-    from Xlib import X, XK
+    from Xlib import X
     from Xlib.ext import xtest
 
     window = largest(disp)[0]
     window.set_input_focus(X.RevertToParent, X.CurrentTime)
     disp.sync()
-    code = disp.keysym_to_keycode(XK.string_to_keysym(keysym))
-    if not code:
-        sys.exit(f"Unknown keysym {keysym}")
+    code = keycode(disp, keysym)
     for _ in range(repeat):
         xtest.fake_input(disp, X.KeyPress, code)
         disp.sync()
@@ -230,16 +243,11 @@ def pointer(x, y, press):
 
 def hold(disp, chord, hold_ms):
     """Keep several keys down together, for example walking while turning."""
-    from Xlib import X, XK
+    from Xlib import X
     from Xlib.ext import xtest
 
     largest(disp)[0].set_input_focus(X.RevertToParent, X.CurrentTime)
-    codes = []
-    for keysym in chord.split("+"):
-        code = disp.keysym_to_keycode(XK.string_to_keysym(keysym))
-        if not code:
-            sys.exit(f"Unknown keysym {keysym}")
-        codes.append(code)
+    codes = [keycode(disp, keysym) for keysym in chord.split("+")]
     for code in codes:
         xtest.fake_input(disp, X.KeyPress, code)
     disp.sync()
@@ -270,6 +278,25 @@ def session(folder):
     return folder
 
 
+def layout(spec):
+    """Load XKB layouts on this display and make group N (0 first) the active one."""
+    names, _, group = spec.partition(":")
+    subprocess.run(["setxkbmap", "-display", os.environ["DISPLAY"], "-layout", names], check=True)
+    x11 = ctypes.CDLL("libX11.so.6")
+    x11.XOpenDisplay.restype = ctypes.c_void_p
+    x11.XkbLockGroup.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_uint]
+    x11.XSync.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+    disp = x11.XOpenDisplay(None)
+    if not disp:
+        sys.exit("layout: cannot open the display")
+    core_keyboard = 0x100
+    x11.XkbLockGroup(disp, core_keyboard, int(group or 0))
+    x11.XSync(disp, 0)
+    x11.XCloseDisplay(disp)
+    print("layout", spec)
+
+
 def sequence(folder, script):
     if folder is None:
         sys.exit("seq needs --session DIR")
@@ -291,6 +318,8 @@ def sequence(folder, script):
             hold(x_display(), args[0], int(args[1]))
         elif verb in ("click", "move"):
             pointer(float(args[0]), float(args[1]), verb == "click")
+        elif verb == "layout":
+            layout(args[0])
         else:
             sys.exit(f"Unknown step {step}")
 
