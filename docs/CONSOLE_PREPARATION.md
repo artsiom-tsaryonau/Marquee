@@ -900,6 +900,18 @@ which hangs a save search (the fork's notes).
   package, a `grim3` cache and an `eos.dat`; the game's scripts sit inside the
   `.vol` files, so the nil value could not be read.
 
+  **Looked into again 2026-12-10 (revision 12):** same crash. At the fault the
+  script's strings in guest memory show line 99 sits just after
+  `onBootSequenceDone::Begin`, among `SaveData::migrateDataInSaveData`,
+  `SaveData::OnlineState` and `Garage::upgrade`: 1.69's conversion of the online
+  save. Which value is nil is not known. Ruled out: a fresh save and download
+  folder; a stand-in profanity dictionary (the filter then fails to parse it, the
+  crash is unchanged); the PSN account (answering `sceNpGetState` signed in, with
+  an account ID and NP ID, changes nothing). Next: unpack the compiled script
+  (`ProductBootScreen.adc`) from the game's volume and disassemble line 99.
+  Memory scan: `~/.cache/marquee-builds/perf/gt169dump.sh`, `memgrep.py`;
+  a boot with everything restored after: `perf/gt169.sh TAG [fresh] [dict]`.
+
 The RARs, the base PKG, and the staging copies of the base and the unpacked
 update were deleted. All of them were re-downloadable or duplicates.
 
