@@ -1,4 +1,5 @@
-Not applied yet (not in build.sh): built, not measured in a race.
+Applied from revision 10 (2026-12-10): GT Sport races about 29% faster (35 fps
+mean against 27 over three 4-minute races each).
 
 shadPS4 tracks image layouts per mip level and layer once part of an image is in
 another layout, and walked every level and layer on each later transition, one

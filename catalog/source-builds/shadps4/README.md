@@ -1,6 +1,6 @@
 # shadPS4 with Marquee's patches
 
-Marquee's one shadPS4 build (runner `shadps4-ngs2`, revision 9,
+Marquee's one shadPS4 build (runner `shadps4-ngs2`, revision 10,
 `catalog/emulators/shadps4-ngs2.json`): The Last Guardian and Gran Turismo Sport
 need its patches, and Bloodborne, The Last of Us, Red Dead Redemption and
 KOF XV moved to it on 2026-12-03 after each was played to gameplay on it, and
@@ -178,12 +178,16 @@ in another layout, every later transition walks all its mip levels and layers
 one by one; GT Sport has images of 2048 layers x 7 levels, and the loop went
 through 733 million entries in 2 seconds. A rewrite that keeps runs of layers
 in one state (one barrier per run, same barriers as before),
-`marquee-barrier-runs.patch`, is built but not applied: it is not yet measured
-in a race, because of the hang above. Tried on Red Dead Redemption instead
-(2026-12-06, 60 s of walking at Armadillo, two runs each): it holds its own 30 fps
-cap either way, and the GPU command thread used 52.0 / 51.1% of a core without
-the patch and 55.5 / 53.7% with it. No gain there (images with many layers are
-a GT Sport thing), so the patch stays unapplied until a GT race can be measured.
+`marquee-barrier-runs.patch`, is applied from revision 10 (2026-12-10). Measured
+in 4-minute Dragon Trail races with fps logging, alternating builds: 25.7 and
+28.6 fps without it, 35.8, 36.4 and 33.2 with it (about 29% faster), and fewer
+seconds with a frame over 50 ms (163 and 169 against 118 to 138). One patched
+boot froze on a flat dark-green frame 23 s in, before the menus; ten more
+patched boots and races did not, and no unpatched boot did either, so it is
+noted but not tied to the patch. Bloodborne, The Last of Us, inFAMOUS Second
+Son, The Last Guardian, Stray, Red Dead Redemption and KOF XV boot and render as
+before on revision 10. On Red Dead Redemption (2026-12-06) it made no difference:
+that game holds its own 30 fps cap.
 
 ## Stray's freeze: a lost wake-up (`marquee-sxlock.patch`, revision 6, 2026-12-05)
 

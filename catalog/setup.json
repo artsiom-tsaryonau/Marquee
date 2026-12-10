@@ -42,7 +42,7 @@
       "titles": ["CUSA03745", "CUSA02168", "CUSA03173", "CUSA00556", "CUSA36843", "CUSA25273", "CUSA00004", "CUSA24899"],
       "emulator": "shadps4-ngs2",
       "program": "builds/shadps4-ngs2/shadps4",
-      "revision": "9",
+      "revision": "10",
       "script": "shadps4/build.sh",
       "required": true,
       "why": "Marquee's one shadPS4 for PS4 games: the released shadPS4 plays The Last Guardian without sound and stops Gran Turismo Sport after its display setup."

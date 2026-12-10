@@ -76,8 +76,9 @@ for a while, not completed, and play checks do not judge sound by themselves.
   Update 1.69 is unpacked in `~/Games/Marquee/.staging/gtsport/update-1.69-unpacked`
   (outside the library); it still stops at its boot script
   ([notes](CONSOLE_PREPARATION.md#gran-turismo-sport-ps4-2026-11-30)).
-  Later: the texture-layer speedup (unmeasured, `marquee-barrier-runs.patch`),
-  a controller, a finished race, PS4 `.pkg` import. The DLC archive
+  Revision 10 applies the texture-layer speedup (`marquee-barrier-runs.patch`):
+  races about 29% faster (35 fps mean against 27). Later: a controller, a
+  finished race, PS4 `.pkg` import. The DLC archive
   is damaged (a second download is the same; a zeroed file header and no end
   record).
 - **inFAMOUS 2 (PS3) and inFAMOUS Second Son (PS4)** (owner, 2026-12-05).
