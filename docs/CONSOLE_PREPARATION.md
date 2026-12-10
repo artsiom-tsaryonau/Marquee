@@ -393,9 +393,14 @@ passed. The next live gate is gameplay, followed by native save and relaunch.
   title and intro drew correctly. Stutter was not measured.
 - **KytyPS5 official:** `--shader-cache` is reloaded on a second launch (Guilty
   Gear 39 pipelines, TMNT 12). Its download has no precompile program.
-- **Candidate, not changed:** shadPS4's `Vulkan.pipeline_cache_enabled` is off
-  by default and on for The Last of Us only. Each title needs a two-launch check
-  before it is turned on.
+- **shadPS4, not changed:** `Vulkan.pipeline_cache_enabled` is off by default
+  and on for The Last of Us only. Measured on Gran Turismo Sport (2026-12-10,
+  revision 11, 4-minute races with fps logging): cache off 45.4 fps and 88
+  seconds with a frame over 50 ms; on, first launch 41.6 fps and 86; on, second
+  launch with 2378 pipelines preloaded at boot (295 MB) 38.0 fps and 124. No
+  gain: its hitches are not first-time shader compiles. It stays off; turning it
+  on for other titles would need a measured benefit, which idle boots cannot
+  show.
 
 ## PS5 games: KytyPS5 (2026-11-29)
 

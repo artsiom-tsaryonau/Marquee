@@ -271,8 +271,6 @@ their result goes to the registry or the owning guide.
 4. **Windows games past the menus**, leaving sign-ins alone.
 5. **App during a command-line launch:** no library error while `marquee launch`
    runs.
-6. **shadPS4 pipeline cache:** two launches per PS4 title before turning it on
-   ([shader caches](CONSOLE_PREPARATION.md#shader-caches-across-emulators-reviewed-2026-11-29)).
 
 ### Waits for the owner
 
