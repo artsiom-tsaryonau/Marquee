@@ -1,0 +1,76 @@
+Gran Turismo Sport (CUSA02168) with update 1.69 starts. Both changes apply only
+to that title and version.
+
+1. It stopped at boot: ProductBootScreen.ad:99, "invalid operand ((nil)) to unary
+   operator __not__". The screen's onInitialize registers a BootSequenceDone
+   listener at line 25 and sets its static sMoveOn at line 28; the handler waits
+   in `while (!sMoveOn)`. When loading has already finished, the registration
+   calls the handler at once, before sMoveOn exists. The console loads slowly
+   enough; here it does not. The loading thread opens pf_dict_cached_*.bin just
+   before it finishes: that open now waits 10 s, once.
+2. It stopped when giving the first car: it renders a 400x225 thumbnail and
+   asserts that the PNG is over 10 KB; the compressed one is about 2 KB. Thumbnails
+   are written without compression.
+
+Written with AI help. GPL-2.0-or-later
+
+diff --git a/src/core/libraries/kernel/file_system.cpp b/src/core/libraries/kernel/file_system.cpp
+index 4b0bde94..ff64daf0 100644
+--- a/src/core/libraries/kernel/file_system.cpp
++++ b/src/core/libraries/kernel/file_system.cpp
+@@ -22,6 +22,7 @@
+ 
+ #include "common/assert.h"
+ #include "common/error.h"
++#include "common/elf_info.h"
+ #include "common/logging/log.h"
+ #include "common/scope_exit.h"
+ #include "common/singleton.h"
+@@ -195,6 +196,21 @@ s32 PS4_SYSV_ABI open(const char* raw_path, s32 flags, u16 mode) {
+ 
+     LOG_INFO(Kernel_Fs, "path = {} flags = {:#x} mode = {:#o}", raw_path, flags, mode);
+ 
++    // Gran Turismo Sport 1.69: its boot screen registers for "boot done" a few lines
++    // before it creates the flag that handler reads. The console loads slowly enough for
++    // the screen to come first; here loading can finish before it, and the script then
++    // stops on a nil value. Loading opens this file just before it ends: hold it back.
++    if (std::strstr(raw_path, "pf_dict_cached")) {
++        const auto& game = Common::ElfInfo::Instance();
++        if (game.GameSerial() == "CUSA02168" && game.AppVer() == "01.69") {
++            static std::atomic_bool held{false};
++            if (!held.exchange(true)) {
++                LOG_INFO(Kernel_Fs, "Holding Gran Turismo Sport's loading for 10 s");
++                std::this_thread::sleep_for(std::chrono::seconds(10));
++            }
++        }
++    }
++
+     if (raw_path[0] == '\0') {
+         *__Error() = POSIX_ENOENT;
+         return -1;
+diff --git a/src/core/libraries/libpng/pngenc.cpp b/src/core/libraries/libpng/pngenc.cpp
+index 00f4bdb0..e2a86670 100644
+--- a/src/core/libraries/libpng/pngenc.cpp
++++ b/src/core/libraries/libpng/pngenc.cpp
+@@ -3,6 +3,7 @@
+ 
+ #include <algorithm>
+ #include <png.h>
++#include "common/elf_info.h"
+ #include "common/logging/log.h"
+ #include "core/libraries/error_codes.h"
+ #include "core/libraries/libpng/pngenc.h"
+@@ -168,7 +169,12 @@ s32 PS4_SYSV_ABI scePngEncEncode(OrbisPngEncHandle handle, const OrbisPngEncEnco
+         png_set_bgr(pngh->png_ptr);
+     }
+ 
+-    png_set_compression_level(pngh->png_ptr, std::clamp<u16>(param->compression_level, 0, 9));
++    // Gran Turismo Sport 1.69 stops on a car thumbnail whose PNG is under 10 KB, which
++    // the compressed one here is. Stored without compression it passes.
++    const bool store_only = Common::ElfInfo::Instance().GameSerial() == "CUSA02168" &&
++                            Common::ElfInfo::Instance().AppVer() == "01.69";
++    png_set_compression_level(
++        pngh->png_ptr, store_only ? 0 : std::clamp<u16>(param->compression_level, 0, 9));
+     png_set_filter(pngh->png_ptr, 0, MapPngFilter(param->filter_type));
+ 
+     png_write_info(pngh->png_ptr, pngh->info_ptr);

@@ -74,8 +74,11 @@ for a while, not completed, and play checks do not judge sound by themselves.
   a race and holds the throttle; gdb helpers
   `perf/findbank.py`, `perf/hostview.py`, `perf/wrun2.sh`.
   Update 1.69 is unpacked in `~/Games/Marquee/.staging/gtsport/update-1.69-unpacked`
-  (outside the library); it still stops at its boot script
-  ([notes](CONSOLE_PREPARATION.md#gran-turismo-sport-ps4-2026-11-30)).
+  (outside the library). **Revision 13 (2026-12-10) gets it racing**: a timing
+  bug in the game's boot script and a thumbnail size check
+  ([notes](CONSOLE_PREPARATION.md#gran-turismo-sport-ps4-2026-11-30)). Open:
+  showroom car not drawn, a longer race, Campaign; owner decides whether to
+  switch their install from 1.00.
   Revision 10 applies the texture-layer speedup (`marquee-barrier-runs.patch`):
   races about 29% faster (35 fps mean against 27). Later: a controller, a
   finished race. The DLC archive
