@@ -13,7 +13,8 @@
     "CUSA36843",
     "CUSA25273",
     "CUSA00004",
-    "CUSA24899"
+    "CUSA24899",
+    "CUSA00917"
   ],
   "binary": "marquee-run.sh",
   "launcher": "shadps4-ngs2",
@@ -64,6 +65,11 @@
     },
     {
       "path": "shadPS4/custom_configs/CUSA00004.json",
+      "root": "data",
+      "contents": "{\n  \"GPU\": {\n    \"readbacks_mode\": 2\n  }\n}\n"
+    },
+    {
+      "path": "shadPS4/custom_configs/CUSA00917.json",
       "root": "data",
       "contents": "{\n  \"GPU\": {\n    \"readbacks_mode\": 2\n  }\n}\n"
     }

@@ -1,6 +1,6 @@
 # shadPS4 with Marquee's patches
 
-Marquee's one shadPS4 build (runner `shadps4-ngs2`, revision 11,
+Marquee's one shadPS4 build (runner `shadps4-ngs2`, revision 12,
 `catalog/emulators/shadps4-ngs2.json`): The Last Guardian and Gran Turismo Sport
 need its patches, and Bloodborne, The Last of Us, Red Dead Redemption and
 KOF XV moved to it on 2026-12-03 after each was played to gameplay on it, and
@@ -12,6 +12,16 @@ Build with `marquee setup ps4 <title-id>`, the game's page, or `./build.sh` on
 Fedora 44 x86_64. `build.sh` holds the upstream commit (`8317cf4` since
 2026-11-30) and a revision number; raise it, also in `catalog/setup.json`, when
 the commit or a patch changes, so an older build counts as missing.
+
+## Uncharted 4 reaches gameplay (`marquee-exec-write.patch`, revision 12, 2026-12-10)
+
+CUSA00917 (1.00) boots and runs its menus on the released shadPS4 0.21.0, which
+closes while loading the first level (`resource_discover_pass.cpp:289`). On this
+build it needs two things: precise GPU readbacks (seeded; without them the game's
+own assert in `meshraycaster.cpp` fires, its ray tests reading stale results), and
+the patch: a shader writes one 32-bit half of EXEC, which the recompiler did not
+accept as a destination. With both: the opening boat chase (accelerating and
+steering), the crash into the sea and swimming underwater, with sound.
 
 ## Audio froze when the default output changed (`marquee-sdl-default-device.patch`, revision 7, 2026-12-08)
 

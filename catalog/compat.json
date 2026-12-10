@@ -965,6 +965,15 @@
       "checked": "2026-12-10",
       "note": "World Racing quick race (Mediterranean Paradise): accelerated to 87 and steered, with sound. Cross is K. The language screen is silent.",
       "title": "Need for Speed: Hot Pursuit 2"
+    },
+    {
+      "system": "ps4",
+      "key": "CUSA00917",
+      "status": "gameplay",
+      "checked": "2026-12-10",
+      "runner": "shadps4-ngs2",
+      "note": "Base 1.00 on Marquee's patched shadPS4 (revision 12) with precise readbacks: the opening boat chase (drove and steered), the crash into the sea and swimming underwater, with sound. The save-slot window at New Game needs a mouse click. Menu backgrounds show blocky colours. Cross is N, R2 is O. Only the opening was played.",
+      "title": "Uncharted 4: A Thief's End"
     }
   ]
 }
