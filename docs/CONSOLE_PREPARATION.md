@@ -916,7 +916,17 @@ display and silent audio, on an RTX 5090.
 - **Confirm is Cross** (`N` with shadPS4's keys). R2 accelerates (`O`), L2
   brakes (`E`), the left stick steers (`A`, `D`).
 - **Precise readbacks** (`readbacks_mode` 2) fixed wrong letters in menu text
-  ("Kfoto" for "Kyoto"); some can still appear.
+  ("Kfoto" for "Kyoto"); some can still appear. Rechecked on revision 11
+  (2026-12-10): with mode 1 the game closed itself before a race, with mode 0
+  cars drew with black patches, so mode 2 stays.
+- **What limits race speed (2026-12-10, revision 11):** no thread is saturated
+  (`GpuComm` 47% of a core, the game's six job threads about 25% each). Of 40
+  gdb samples of `GpuComm`, 12 were in `BufferCache::SynchronizeMemory`: 8
+  waiting for the memory tracker's region lock (which the page-fault handler
+  takes when game threads write watched memory) and 4 in `mprotect` re-arming
+  page watches; 10 waited in `poll` on the driver. The shader pipeline cache does
+  not help ([shader caches](#shader-caches-across-emulators-reviewed-2026-11-29)).
+  Faster races would need shadPS4's memory tracking reworked (upstream).
 - **Races are in right colours since revision 6 (2026-12-05)**; the faults
   that kept the fix back were two texture cache bugs (see below and the
   [recipe notes](../catalog/source-builds/shadps4/README.md#red-races-fixed-and-why-the-card-faulted-revision-6-2026-12-05)).
