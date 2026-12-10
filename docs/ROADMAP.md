@@ -90,8 +90,9 @@ for a while, not completed, and play checks do not judge sound by themselves.
   Open: sound heard, later chapters, other PS3 games on rpcs3-fixed.
 - **TMNT: Shredder's Revenge (PS5)** reaches fighting in the first level on
   [kytyps5-fixed](../catalog/source-builds/kytyps5-fixed/README.md) (2026-12-03;
-  the release now ignores its keys at the title). Open: saves across a restart,
-  sound heard.
+  the release now ignores its keys at the title). Saves work across a restart
+  (2026-12-10). Open: sound heard; skipping the intro video sometimes closes the
+  emulator (fault in its video player's audio thread).
 - **Guilty Gear -Strive- (PS5)** reached the tutorial fight on `kytyps5` in a
   hidden check. Open: a Versus or Arcade match, saves, stutter, sound heard.
 - **PRAGMATA (PS5)** plays from Play on official KytyPS5 with Marquee's fix
@@ -264,12 +265,11 @@ Steam first, then Epic, then GOG ([store milestones](#store-milestones-retained)
 Checked with hidden play checks, tests and builds. Finished items leave this list;
 their result goes to the registry or the owning guide.
 
-1. **TMNT:** save, restart and load (its package is exported and verified).
-2. **Untested console games:** the newly added NES, SNES, Game Boy Color and
+1. **Untested console games:** the newly added NES, SNES, Game Boy Color and
    other entries without a result.
-3. **Keyboard under a Russian layout** on the other emulators.
-4. **Windows games past the menus**, leaving sign-ins alone.
-5. **App during a command-line launch:** no library error while `marquee launch`
+2. **Keyboard under a Russian layout** on the other emulators.
+3. **Windows games past the menus**, leaving sign-ins alone.
+4. **App during a command-line launch:** no library error while `marquee launch`
    runs.
 
 ### Waits for the owner
