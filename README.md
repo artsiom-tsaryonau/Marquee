@@ -117,11 +117,6 @@ it runs without stutter. Results are from one Fedora PC with an NVIDIA RTX
 | Xbox 360 | Space Channel 5 Part 2 | Yes |
 | Xbox 360 | Vanquish | Yes |
 
-| Counted only | Playable | Menus only | Starts only |
-| --- | --- | --- | --- |
-| Windows (Wine/Proton) | 0 | 0 | 11 |
-| Ren'Py | 0 | 0 | 45 |
-
 <!-- compat:end -->
 
 **Native ports** are separate from this list. Ship of Harkinian was accepted in

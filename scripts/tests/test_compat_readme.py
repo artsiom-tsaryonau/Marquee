@@ -9,7 +9,7 @@ class CompatReadme(unittest.TestCase):
     def test_the_readme_matches_the_registry(self):
         SCRIPT["main"](["--check"])
 
-    def test_windows_and_renpy_games_are_never_named(self):
+    def test_windows_and_renpy_games_are_left_out(self):
         games = [
             {"system": "renpy", "key": "SecretName", "status": "boots"},
             {"system": "windows", "key": "OtherName", "status": "boots"},
@@ -19,7 +19,7 @@ class CompatReadme(unittest.TestCase):
         self.assertNotIn("SecretName", text)
         self.assertNotIn("OtherName", text)
         self.assertIn("| PlayStation 5 | A \\| B | Yes |", text)
-        self.assertIn("| Ren'Py | 0 | 0 | 1 |", text)
+        self.assertNotIn("Ren'Py", text)
 
 
 if __name__ == "__main__":
