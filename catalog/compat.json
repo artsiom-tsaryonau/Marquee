@@ -957,6 +957,14 @@
       "checked": "2026-12-10",
       "note": "Opens to the Epic sign-in page. Signing in is left to the owner.",
       "title": "Epic Games Store"
+    },
+    {
+      "system": "ps2",
+      "key": "SLES_507.31",
+      "status": "gameplay",
+      "checked": "2026-12-10",
+      "note": "World Racing quick race (Mediterranean Paradise): accelerated to 87 and steered, with sound. Cross is K. The language screen is silent.",
+      "title": "Need for Speed: Hot Pursuit 2"
     }
   ]
 }
