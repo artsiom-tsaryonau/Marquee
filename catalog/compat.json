@@ -1006,6 +1006,30 @@
       "checked": "2026-12-10",
       "note": "Owner's installed PSN copy: story episode 1 fight with sound. Lighting is badly blown out (characters glow white). Cross is X, Start is Enter.",
       "title": "SOULCALIBUR V"
+    },
+    {
+      "system": "ps1",
+      "key": "SLES_020.18",
+      "status": "gameplay",
+      "checked": "2026-12-10",
+      "note": "Single race (Demolition): drove, with sound. The throttle is the right stick up (T); at name entry move to the return arrow to continue.",
+      "title": "Demolition Racer"
+    },
+    {
+      "system": "ps5",
+      "key": "PPSA21564",
+      "status": "broken",
+      "checked": "2026-12-10",
+      "note": "Closes 14 s after launch on KytyPS5: \"unsupported texture mip view changes physical layout\" (descriptors.cpp:596).",
+      "title": "ASTRO BOT"
+    },
+    {
+      "system": "ps5",
+      "key": "PPSA31291",
+      "status": "broken",
+      "checked": "2026-12-10",
+      "note": "Closes 2 s after launch on KytyPS5: \"BufferCache: GDS fill range is out of bounds\". The PS1 disc image inside the package plays in DuckStation (SLUS_004.02).",
+      "title": "TEKKEN 3"
     }
   ]
 }

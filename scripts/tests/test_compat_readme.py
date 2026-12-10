@@ -18,7 +18,7 @@ class CompatReadme(unittest.TestCase):
         text = SCRIPT["render"](games)
         self.assertNotIn("SecretName", text)
         self.assertNotIn("OtherName", text)
-        self.assertIn("| PlayStation 5 | A \\| B | Playable |", text)
+        self.assertIn("| PlayStation 5 | A \\| B | Yes |", text)
         self.assertIn("| Ren'Py | 0 | 0 | 1 |", text)
 
 
