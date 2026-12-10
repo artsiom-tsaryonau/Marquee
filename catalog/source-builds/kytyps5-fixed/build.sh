@@ -11,7 +11,7 @@ set -eu
 # The commit behind KytyPS5-2026-11-26-61db2f8 (catalog/emulators/kytyps5.json).
 commit=61db2f8874d4a94fd2908a87cefa973ddc48ef6e
 # Raise with every change to the patches; catalog/setup.json asks for the same.
-revision=4
+revision=5
 recipe=$(cd "$(dirname "$0")" && pwd)
 data=${1:-${XDG_DATA_HOME:-$HOME/.local/share}/marquee}
 work=${MARQUEE_BUILD_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/marquee-builds/kytyps5-fixed}
@@ -21,6 +21,9 @@ mkdir -p "$work"
 [ -d "$work/src/.git" ] || git clone -q --filter=blob:none https://github.com/KytyPS5/KytyPS5.git "$work/src"
 git -C "$work/src" fetch -q origin || true
 git -C "$work/src" checkout -q --force "$commit"
+# Files a patch added last time are untracked and would stop it applying again;
+# the build folder (_Build) is ignored and kept.
+git -C "$work/src" clean -fdq
 git -C "$work/src" submodule update -q --init --recursive --depth 1
 for patch in "$recipe"/*.patch; do git -C "$work/src" apply "$patch"; done
 # The same build image as the RE Engine recipe. Link-time optimisation as in

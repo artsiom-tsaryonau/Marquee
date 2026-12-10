@@ -88,7 +88,9 @@ pulse.cmd = [
     { cmd = "load-module" args = "module-null-sink sink_name=silent" flags = [ ] }
 ]
 CONF
-    private pipewire > "$audio/pipewire.log" 2>&1 & pids+=($!)
+    # No AirPlay discovery (Fedora's pipewire-config-raop): it found a MacBook on the
+    # network as an output, and the game played to it instead of to this server.
+    private pipewire -P '{ module.raop = false }' > "$audio/pipewire.log" 2>&1 & pids+=($!)
     wait_socket "$audio/pipewire-0" || return 1
     # The policy profile runs no hardware monitors: no sound cards, no microphone.
     private wireplumber -p policy > "$audio/wireplumber.log" 2>&1 & pids+=($!)

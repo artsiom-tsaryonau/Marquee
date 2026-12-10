@@ -18,6 +18,7 @@ setup rebuilds older builds.
 
 | Patch | Fixes |
 | --- | --- |
+| `avplayer-close-race.patch` | TMNT: Shredder's Revenge sometimes closes the emulator when its intro video is skipped: the game closes the video player while its own audio thread still asks whether the player is active, and the emulator read the freed player (a fault in `pthread_mutex_lock` from `AvPlayerIsActive`, thread `av_audio_output_thread`). Handles now stay valid while a call uses them; a closed handle reads as null |
 | `depth-dcc-bits.patch` | Demon's Souls exits in character creation: "unsupported sampled depth image" |
 | `meta-clear-runs.patch` | PRAGMATA hangs while loading (`Xid 109`) |
 | `thread-dispatch-on-gpu.patch` | PRAGMATA's frame rate: about 1,100 times a second the emulator read an indirect dispatch's thread counts back to the CPU, draining the GPU each time |

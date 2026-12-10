@@ -91,8 +91,8 @@ for a while, not completed, and play checks do not judge sound by themselves.
 - **TMNT: Shredder's Revenge (PS5)** reaches fighting in the first level on
   [kytyps5-fixed](../catalog/source-builds/kytyps5-fixed/README.md) (2026-12-03;
   the release now ignores its keys at the title). Saves work across a restart
-  (2026-12-10). Open: sound heard; skipping the intro video sometimes closes the
-  emulator (fault in its video player's audio thread).
+  (2026-12-10). Skipping the intro video no longer closes the emulator
+  (kytyps5-fixed revision 5). Open: sound heard.
 - **Guilty Gear -Strive- (PS5)** reached the tutorial fight on `kytyps5` in a
   hidden check. Open: a Versus or Arcade match, saves, stutter, sound heard.
 - **PRAGMATA (PS5)** plays from Play on official KytyPS5 with Marquee's fix
