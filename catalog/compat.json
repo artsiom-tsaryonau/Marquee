@@ -982,6 +982,14 @@
       "checked": "2026-12-10",
       "note": "Arcade Battle: character select and a full stage 1 fight with sound. Cross is K, Start is Enter.",
       "title": "Tekken 5"
+    },
+    {
+      "system": "ps2",
+      "key": "SLES_517.99",
+      "status": "gameplay",
+      "checked": "2026-12-10",
+      "note": "Arcade: character select and a stage 1 fight (Talim) with sound. At first boot choose Yes to start without a save. Cross is K, Start is Enter.",
+      "title": "Soulcalibur II"
     }
   ]
 }
