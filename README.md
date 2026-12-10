@@ -103,7 +103,6 @@ it runs without stutter. Results are from one Fedora PC with an NVIDIA RTX
 | PlayStation 5 | Guilty Gear -Strive- | Yes |
 | PlayStation 5 | PRAGMATA | Yes |
 | PlayStation 5 | Teenage Mutant Ninja Turtles: Shredder's Revenge | Yes |
-| PlayStation 5 | TEKKEN 3 | No: does not run |
 | PSP | Persona 3 Portable | Yes |
 | PS Vita | MOTORSTORM RC | Yes |
 | Xbox | Forza Motorsport | Yes |

@@ -996,7 +996,7 @@
       "key": "SLUS_004.02",
       "status": "gameplay",
       "checked": "2026-12-10",
-      "note": "Arcade Mode: character select and a stage 1 fight with sound. The disc image comes from inside the PS5 re-release (PPSA31291), which itself closes 2 s after launch on KytyPS5 (\"GDS fill range is out of bounds\"). Cross is K, Start is Enter.",
+      "note": "Arcade Mode: character select and a stage 1 fight with sound. The disc image comes from inside the PS5 re-release (PPSA31291), which does not run on KytyPS5; it was removed. Cross is K, Start is Enter.",
       "title": "Tekken 3"
     },
     {
@@ -1022,14 +1022,6 @@
       "checked": "2026-12-10",
       "note": "Closes 14 s after launch on KytyPS5: \"unsupported texture mip view changes physical layout\" (descriptors.cpp:596).",
       "title": "ASTRO BOT"
-    },
-    {
-      "system": "ps5",
-      "key": "PPSA31291",
-      "status": "broken",
-      "checked": "2026-12-10",
-      "note": "Closes 2 s after launch on KytyPS5: \"BufferCache: GDS fill range is out of bounds\". The PS1 disc image inside the package plays in DuckStation (SLUS_004.02).",
-      "title": "TEKKEN 3"
     }
   ]
 }
