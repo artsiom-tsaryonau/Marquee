@@ -41,7 +41,7 @@
     {
       "path": "shadPS4/custom_configs/CUSA02168.json",
       "root": "data",
-      "contents": "{\n  \"GPU\": {\n    \"readbacks_mode\": 2\n  }\n}\n"
+      "contents": "{\n  \"GPU\": {\n    \"readbacks_mode\": 2,\n    \"readback_linear_images_enabled\": true\n  }\n}\n"
     },
     {
       "path": "shadPS4/custom_configs/CUSA03173.json",

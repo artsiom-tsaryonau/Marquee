@@ -907,10 +907,12 @@ which hangs a save search (the fork's notes).
   `ProductBootScreen.onInitialize` registers for `BootSequenceDone` three lines
   before it sets `sMoveOn`, which the handler waits on; if loading has finished,
   the handler runs at once and reads nil. [`marquee-gt169.patch`](../catalog/source-builds/shadps4/marquee-gt169.patch)
-  holds loading back 10 s, and writes car thumbnails uncompressed (the game
-  asserts they are over 10 KB). With it, in a throwaway profile: first-time setup,
+  holds loading back 10 s. Car thumbnails and previews came out blank (and the
+  game asserts the thumbnail's PNG is over 10 KB) until
+  `readback_linear_images_enabled` was turned on for the title (revision 14;
+  an existing `custom_configs/CUSA02168.json` needs the line added). With both, in a throwaway profile: first-time setup,
   the first car, the main menu with Campaign, an Arcade single race at Northern
-  Isle driven. The showroom car does not draw. Pop-ups of the emulator itself
+  Isle driven. The outdoor colour preview in the dealership washes out green. Pop-ups of the emulator itself
   need a mouse click. Installed 2026-12-10 as
   `imported-roms/ps4/CUSA02168-UPDATE`.
 

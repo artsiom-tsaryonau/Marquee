@@ -77,7 +77,10 @@ for a while, not completed, and play checks do not judge sound by themselves.
   (outside the library). **Revision 13 (2026-12-10) gets it racing**: a timing
   bug in the game's boot script and a thumbnail size check
   ([notes](CONSOLE_PREPARATION.md#gran-turismo-sport-ps4-2026-11-30)). Open:
-  showroom car not drawn, a longer race, Campaign. Both versions are installed;
+  green wash in the outdoor colour preview, a longer race, Campaign. The 1.69
+  race looked slow on revision 14 (about a third of real time, Northern Isle);
+  not yet compared with `readback_linear_images_enabled` off (1.00 on Dragon
+  Trail runs at full speed with it on). Script: `perf/gt169speed.sh NAME true|false`. Both versions are installed;
   the game's page picks one, each with its own saves.
   Revision 10 applies the texture-layer speedup (`marquee-barrier-runs.patch`):
   races about 29% faster (35 fps mean against 27). Later: a controller, a

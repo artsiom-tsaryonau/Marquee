@@ -1,6 +1,6 @@
 # shadPS4 with Marquee's patches
 
-Marquee's one shadPS4 build (runner `shadps4-ngs2`, revision 13,
+Marquee's one shadPS4 build (runner `shadps4-ngs2`, revision 14,
 `catalog/emulators/shadps4-ngs2.json`): The Last Guardian and Gran Turismo Sport
 need its patches, and Bloodborne, The Last of Us, Red Dead Redemption and
 KOF XV moved to it on 2026-12-03 after each was played to gameplay on it, and
@@ -15,8 +15,11 @@ the commit or a patch changes, so an older build counts as missing.
 
 ## Gran Turismo Sport update 1.69 starts (`marquee-gt169.patch`, revision 13, 2026-12-10)
 
-A timing bug in the game's boot script, and a size check on car thumbnails; both
-fixes apply only to CUSA02168 1.69. Cause and result in
+A timing bug in the game's boot script; the fix applies only to CUSA02168 1.69.
+Revision 14 drops the thumbnail workaround of revision 13: the thumbnails were
+blank because the picture never came back from the GPU, which the game's
+`readback_linear_images_enabled` setting (seeded for CUSA02168) fixes. It also
+brings back the car previews. Cause and result in
 [console preparation](../../../docs/CONSOLE_PREPARATION.md#gran-turismo-sport-ps4-2026-11-30).
 
 ## Uncharted 4 reaches gameplay (`marquee-exec-write.patch`, revision 12, 2026-12-10)
