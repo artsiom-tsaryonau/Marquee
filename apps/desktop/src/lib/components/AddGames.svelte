@@ -18,6 +18,7 @@
     copy_files: 'Copy game files',
     import_package: 'Import game package',
     install_ps3: 'Install into RPCS3',
+    unpack_pkg: 'Unpack package',
     xbox360_arcade: 'Add Xbox 360 Arcade game',
     in_library: 'Already in your library',
     refused: 'Cannot be added',

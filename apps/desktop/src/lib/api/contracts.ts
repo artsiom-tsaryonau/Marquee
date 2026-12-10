@@ -151,7 +151,7 @@ export interface SkipCount {
 /** What `identify_add` says one file or game folder is (`crates/core/src/add.rs`). */
 export interface AddPlan {
   path: string;
-  route: 'unpack' | 'copy_game' | 'copy_files' | 'import_package' | 'install_ps3' | 'xbox360_arcade' | 'in_library' | 'refused' | 'unknown';
+  route: 'unpack' | 'copy_game' | 'copy_files' | 'import_package' | 'install_ps3' | 'unpack_pkg' | 'xbox360_arcade' | 'in_library' | 'refused' | 'unknown';
   system: string | null;
   title: string | null;
   id: string | null;

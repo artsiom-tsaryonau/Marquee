@@ -208,3 +208,29 @@ Documents and images in the archive (`.txt`, `.nfo`, `.jpg`, ...) are ignored. A
   jobs remain open.
 - Compressed disc formats (`.chd`, `.pbp`) are still filed by extension, and ROM hashes are not verified.
 - Whether a Neo Geo set actually runs depends on its BIOS and parent sets (see `neogeo.rs`).
+
+## PS4 and PS5 packages (2026-12-10)
+
+`marquee add` and the Add games window take a PS4 or PS5 `.pkg`, or an archive
+holding exactly one, and unpack it into that console's library as a game folder.
+The package is told apart by its header, not its name; a preview reads the title
+ID from the header and writes nothing.
+
+| Package | Unpacked with | Not handled |
+| --- | --- | --- |
+| PS4 base game | [ShadPKG](https://github.com/seregonwar/ShadPKG) 2.1.0 | Updates and add-ons (ShadPKG crashes on updates) |
+| PS5 debug package (unencrypted image) | `fpkg-cli` from [PSVIETHOA FPKG Builder](https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder) 3.3.0 | Retail-encrypted packages |
+
+Each tool is downloaded on first use into `<data>/tools/` from the pinned
+release, checked against its SHA-256, and run in bubblewrap with no network and
+no home folder, the package read-only and one new folder to write into. Of the
+FPKG Builder download only the command-line program is kept; the project has no
+licence, so Marquee never ships it. The result must be the game the package
+named, with a real program file, or nothing is added.
+
+PS3 packages are installed by RPCS3 as before; PSP and Vita packages are still
+converted by hand.
+
+Checked: TEKKEN 3 (PPSA31291, PS5) added in 5 seconds including the tool
+download; Uncharted 4 (CUSA00917, PS4) from its 61 GB RAR in 3 minutes, its
+program identical to the copy that plays.

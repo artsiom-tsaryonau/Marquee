@@ -78,7 +78,7 @@ for a while, not completed, and play checks do not judge sound by themselves.
   ([notes](CONSOLE_PREPARATION.md#gran-turismo-sport-ps4-2026-11-30)).
   Revision 10 applies the texture-layer speedup (`marquee-barrier-runs.patch`):
   races about 29% faster (35 fps mean against 27). Later: a controller, a
-  finished race, PS4 `.pkg` import. The DLC archive
+  finished race. The DLC archive
   is damaged (a second download is the same; a zeroed file header and no end
   record).
 - **inFAMOUS 2 (PS3) and inFAMOUS Second Son (PS4)** (owner, 2026-12-05).
@@ -239,10 +239,12 @@ for a while, not completed, and play checks do not judge sound by themselves.
   ([intake](INTAKE.md#adding-games-one-entry-2026-11-30)). Open, in order: the
   desktop's pickers and drop tried by hand; BIOS and Windows routes; merging the
   reviewed preparation route (still under Downloads); manager jobs with progress,
-  cancel and history; an inbox folder; naming an archived disc before unpacking;
-  PS4 and PS5 packages.
+  cancel and history; an inbox folder; naming an archived disc before unpacking.
+  PS4 base games and PS5 debug packages unpack through Add since 2026-12-10
+  ([packages](INTAKE.md#ps4-and-ps5-packages-2026-12-10)); PS4 updates and
+  add-ons do not.
 - **Setup still done by hand:** PSN `.pkg` conversion (PSP1), Switch update/DLC
-  filing (NSW1), PS4 preparation (PS4-2), Wii U archives (WIIU1), Vita dump or
+  filing (NSW1), PS4 updates and add-ons, Wii U archives (WIIU1), Vita dump or
   `.pkg` installs (VITA1).
 - **Game packages:** export and import work from the CLI and the app
   ([packages](PORTABLE_PACKAGES.md)). Open: launching an imported game in a second

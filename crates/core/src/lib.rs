@@ -8,6 +8,7 @@ mod build_inputs;
 pub mod catalog;
 pub mod compat;
 pub mod console;
+mod console_pkg;
 pub mod cue;
 pub mod db;
 pub mod desktop_rendering;

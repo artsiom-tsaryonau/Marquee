@@ -409,14 +409,17 @@ passed. The next live gate is gameplay, followed by native save and relaunch.
   the Demon's Souls fork, with `--shader-cache` (off by default upstream). State
   is in `<data>/kytyps5/user/`. Demon's Souls keeps its title runner.
 - **Input needed.** A decrypted game folder (`eboot.bin` beside
-  `sce_sys/param.json`). Marquee does not unpack PS5 `.pkg` files.
+  `sce_sys/param.json`). Debug `.pkg` files unpack through Add
+  ([packages](INTAKE.md#ps4-and-ps5-packages-2026-12-10)).
 - **Debug packages.** The owner's TMNT package is a `FIH Debug` package with an
   unencrypted image (its high entropy is compression, not encryption). It was unpacked once with the third-party
   [PSVIETHOA FPKG Builder](https://github.com/thanhsondev/PSVIETHOA-FPKG-Builder)
   3.3.0 (`fpkg-cli pkg-info`, `pkg-extract`; SHA-256 checked), run with no network
   or home folder, the package read-only. It needs the standard all-zero passcode
   and no console keys. The tool has no repository licence and its release bundles
-  Sony publishing tools, so Marquee neither ships nor calls it. Retail-encrypted
+  Sony publishing tools, so Marquee never ships it. Since 2026-12-10 Add
+  downloads its command-line program for this computer and runs it sandboxed
+  (owner's request). Retail-encrypted
   packages are a different thing and are not handled.
 - **Guilty Gear -Strive-** (PPSA02257 1.030): a zip holding a game folder,
   CRC-checked while unpacking (66,972,345,782 bytes). It reached the tutorial

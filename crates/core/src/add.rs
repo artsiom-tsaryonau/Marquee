@@ -30,6 +30,8 @@ pub enum Route {
     ImportPackage,
     /// Install a PS3 package into RPCS3.
     InstallPs3,
+    /// Unpack a PS4 or PS5 package, or an archive holding one, into the library.
+    UnpackPkg,
     /// Add an Xbox 360 Arcade package.
     Xbox360Arcade,
     /// Already inside a library folder: a scan lists it.
@@ -75,7 +77,7 @@ pub struct AddReport {
 }
 
 impl Plan {
-    fn new(path: &Path, route: Route, note: impl Into<String>) -> Self {
+    pub(crate) fn new(path: &Path, route: Route, note: impl Into<String>) -> Self {
         Plan {
             path: path.to_path_buf(),
             route,
@@ -89,7 +91,7 @@ impl Plan {
         }
     }
 
-    fn system(mut self, system: impl Into<String>) -> Self {
+    pub(crate) fn system(mut self, system: impl Into<String>) -> Self {
         self.system = Some(system.into());
         self
     }
@@ -123,7 +125,7 @@ fn unfinished(path: &Path, size: u64) -> Option<&'static str> {
 }
 
 /// Regular files under `base`, with paths relative to it. Links are refused.
-fn walk(base: &Path) -> Result<Vec<Entry>> {
+pub(crate) fn walk(base: &Path) -> Result<Vec<Entry>> {
     let mut out = Vec::new();
     let mut pending = vec![PathBuf::new()];
     while let Some(dir) = pending.pop() {
@@ -282,21 +284,8 @@ impl Core {
         let mut head = [0u8; 8];
         let read = fs::File::open(path)?.read(&mut head)?;
         let head = &head[..read];
-        if head.starts_with(b"\x7fFIH") {
-            return Ok(Plan::new(
-                path,
-                Route::Refused,
-                "A PS5 package. Marquee cannot unpack these; add the unpacked game folder.",
-            )
-            .system("ps5"));
-        }
-        if head.starts_with(b"\x7fCNT") {
-            return Ok(Plan::new(
-                path,
-                Route::Refused,
-                "A PS4 package. Marquee cannot unpack these yet; add the unpacked game folder.",
-            )
-            .system("ps4"));
+        if let Some(console) = crate::console_pkg::Console::of(head) {
+            return self.plan_package(path, console);
         }
         if head.starts_with(b"\x7fPKG") {
             let header = crate::ps3_packages::read_header(path).map_err(|_| {
@@ -448,7 +437,7 @@ impl Core {
             }
             [] => {
                 crate::intake::require_disc_limits(&entries)?;
-                let packages = entries.iter().any(|e| ext_of(&e.rel) == "pkg");
+                let packages = entries.iter().filter(|e| ext_of(&e.rel) == "pkg").count();
                 let entries = crate::intake::without_lookalikes(path, source, &entries)?;
                 let has_cue = entries.iter().any(|e| ext_of(&e.rel) == "cue");
                 let mut systems: Vec<String> = entries
@@ -474,9 +463,15 @@ impl Core {
                     {
                         plan.system = Some("neogeo".into())
                     }
-                    [] if packages => {
+                    [] if packages == 1 && matches!(source, Source::Archive(_)) => {
+                        plan.route = Route::UnpackPkg;
+                        plan.note = "Holds one package; it is identified once unpacked.".into();
+                    }
+                    [] if packages > 0 => {
                         plan.route = Route::Refused;
-                        plan.note = "It holds .pkg packages, which Marquee cannot add from inside an archive.".into();
+                        plan.note =
+                            "It holds several packages. Unpack it and add the game's own package."
+                                .into();
                     }
                     [] => {
                         plan.route = Route::Unknown;
@@ -550,6 +545,11 @@ impl Core {
                 let installed = self.install_ps3_packages(std::slice::from_ref(&path), &[])?;
                 let message = format!("Installed {} package(s) into RPCS3.", installed.len());
                 Ok(done(plan, true, message, false))
+            }
+            Route::UnpackPkg => {
+                let message = self.add_package(&path)?;
+                let removed = options.delete_source && fs::remove_file(&path).is_ok();
+                Ok(done(plan, true, message, removed))
             }
             Route::Xbox360Arcade => {
                 let out = self.intake_root("xbox360")?;
