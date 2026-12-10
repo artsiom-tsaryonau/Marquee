@@ -56,8 +56,14 @@ export interface LibraryRoot {
   last_scan_at: string | null;
 }
 
+export interface GameVersions {
+  selected: string;
+  options: { id: string; label: string }[];
+}
+
 export interface Edition {
   runner_override?: string | null;
+  versions?: GameVersions | null;
   id: string;
   system: string;
   title: string;
@@ -664,6 +670,7 @@ export interface LibraryApi {
   selectRunner(id: string): Promise<void>;
   selectSystemRunner(system: string, id: string): Promise<void>;
   setGameRunner(editionId: string, id: string | null): Promise<void>;
+  setGameVersion(editionId: string, version: string): Promise<void>;
   setDisplayMode(mode: 'window' | 'fullscreen'): Promise<void>;
   setTorrentSettings(settings: TorrentSettings): Promise<void>;
   transferStatus(): Promise<TransferStatus>;

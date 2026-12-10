@@ -177,6 +177,13 @@
       {#if offline && !g.wanted && !g.launchPending}
         <EmulatorMenu noun={g.platform === 'renpy' || g.platform === 'windows' ? 'Runner' : 'Emulator'} runners={runnerChoices} defaultId={app.runnerFor(g.platform, g.serial)?.id} value={g.runnerOverride} disabled={app.runnerSelectionBusy || !!app.launching || !!app.running || headlessActive} onchange={id => app.chooseGameRunner(g.id, id)} />
       {/if}
+      {#if offline && !g.wanted && !g.launchPending && g.versions}
+        <select class="version-select" data-nav aria-label="Game version" title="Saved for this game. Each version keeps its own saves."
+          value={g.versions.selected} disabled={app.runnerSelectionBusy || !!app.launching || !!app.running || headlessActive}
+          onchange={event => app.chooseGameVersion(g.id, event.currentTarget.value)}>
+          {#each g.versions.options as version (version.id)}<option value={version.id}>{version.label}</option>{/each}
+        </select>
+      {/if}
       {#if offline && !g.wanted && !g.launchPending}<HeadlessLaunch editionId={g.id} runnerId={g.runnerOverride ?? launchVia} disabled={app.runnerSelectionBusy || app.runnerSelectionUnconfirmed || !!app.running || !!app.launching} onactive={value => headlessActive = value} />{/if}
       {#if g.portStatus === 'update'}
         <button class="btn glass" data-nav onclick={() => port && app.installPort(port)}><Icon name="refresh" /> Update</button>
@@ -328,6 +335,7 @@
 {/if}
 
 <style>
+  .version-select { height: var(--button-height,46px); max-width: 100%; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .page.music-view { padding-bottom: 0; } .music-view .body { padding-bottom: 0; grid-template-columns: minmax(0, 1fr); }
   .media-installation { display: grid; gap: 16px; min-width: 0; }

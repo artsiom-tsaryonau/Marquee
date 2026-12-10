@@ -52,6 +52,7 @@ export function editionToGame(edition: Edition, snap: LibrarySnapshot): GameEntr
   return {
     id: edition.id,
     runnerOverride: edition.runner_override ?? undefined,
+    versions: edition.versions ?? undefined,
     title: edition.title,
     tagline: [edition.serial, edition.region, (edition.disc_count ?? 0) > 1 ? `${edition.disc_count} discs` : null]
       .filter(Boolean).join(' · '),

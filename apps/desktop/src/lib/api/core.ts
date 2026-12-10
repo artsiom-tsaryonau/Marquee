@@ -161,6 +161,7 @@ export function commands(call: Call): Omit<LibraryApi, 'kind' | 'pickRoot' | 'su
     inspectPs3: (path) => call('inspect_ps3', { path }),
     selectSystemRunner: (system, runnerId) => call<void>('select_system_runner', { system, runner_id: runnerId }),
     setGameRunner: (editionId, runnerId) => call<void>('set_game_runner', { edition_id: editionId, runner_id: runnerId }),
+    setGameVersion: (editionId, version) => call<void>('set_game_version', { edition_id: editionId, version }),
     selectRunner: (runnerId) => call<void>('select_runner', { runner_id: runnerId }),
     setDisplayMode: (mode) => call<void>('set_display_mode', { mode }),
     setTorrentSettings: (settings) => call<void>('set_torrent_settings', { settings }),

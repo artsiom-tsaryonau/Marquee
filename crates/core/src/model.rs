@@ -134,12 +134,28 @@ pub struct GameInfo {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GameVersion {
+    /// `update` or `base`.
+    pub id: String,
+    pub label: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GameVersions {
+    pub selected: String,
+    pub options: Vec<GameVersion>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Edition {
     pub id: String,
     pub system: String,
     pub title: String,
     #[serde(default)]
     pub runner_override: Option<String>,
+    /// For a PS4 game with an update: the versions it can start as.
+    #[serde(default)]
+    pub versions: Option<GameVersions>,
     pub scan_title: String,
     pub display_title: Option<String>,
     pub favorite: bool,

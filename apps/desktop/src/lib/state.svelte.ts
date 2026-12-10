@@ -766,6 +766,26 @@ class AppState {
     }
   }
 
+  async chooseGameVersion(editionId: string, version: string) {
+    if (this.runnerSelectionBusy || this.launching || this.running) return;
+    this.runnerSelectionBusy = true;
+    try {
+      await this.api.setGameVersion(editionId, version);
+    } catch (err) {
+      this.notify((err as Error).message ?? 'Could not select the version');
+    }
+    // As for the emulator: show what was actually saved before Play is enabled.
+    try {
+      this.applySnapshot(await this.api.snapshot());
+      this.runnerSelectionUnconfirmed = false;
+    } catch {
+      this.runnerSelectionUnconfirmed = true;
+      this.notify('Could not confirm the saved version. Select it again to retry.');
+    } finally {
+      this.runnerSelectionBusy = false;
+    }
+  }
+
   async chooseRunner(id: string) {
     try {
       await this.api.selectRunner(id);

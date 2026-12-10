@@ -136,7 +136,26 @@ pub fn launch(
                 }
             }
         }
-        let argv = runners::launch_argv(&runner, &image, extra_args, fullscreen)?;
+        let mut argv = runners::launch_argv(&runner, &image, extra_args, fullscreen)?;
+        // Both shadPS4 builds Marquee sets up share one data folder.
+        if system == "ps4" && runner.source == "marquee" && runner.id.contains("shadps4") {
+            if let (Some(data), Some(serial)) = (data_dir, media.serial.as_deref()) {
+                let ignore_update = crate::game_version::prepare(
+                    &db,
+                    edition_id,
+                    &media.path,
+                    serial,
+                    &data.join("shadps4/xdg-data/shadPS4"),
+                    &data.join("shadps4/versions"),
+                )?;
+                if ignore_update {
+                    argv.insert(
+                        runner.command.len(),
+                        crate::game_version::IGNORE_UPDATE_ARG.into(),
+                    );
+                }
+            }
+        }
         let session_id = Uuid::new_v4().to_string();
         let started = now_rfc3339();
         db.insert_session(&session_id, edition_id, &runner.id, &started, "running")?;

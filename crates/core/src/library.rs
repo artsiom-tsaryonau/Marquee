@@ -614,8 +614,15 @@ pub fn snapshot_editions(db: &Db) -> Result<Vec<Edition>> {
                 .media_id
                 .as_ref()
                 .and_then(|mid| media.iter().find(|m| &m.id == mid));
+            let versions = match attached {
+                Some(m) if row.system == "ps4" && m.available => {
+                    crate::game_version::available(db, &row.id, &m.path)?
+                }
+                _ => None,
+            };
             Ok(Edition {
                 runner_override: db.profile_runner(&row.id)?,
+                versions,
                 cover_path: covers.get(&row.id).map(PathBuf::from),
                 info: infos.get(&row.id).cloned(),
                 wanted: wanted.get(&row.id).cloned(),

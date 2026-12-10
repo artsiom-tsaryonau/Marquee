@@ -35,6 +35,7 @@ export type SetupState = 'runner_missing' | 'missing' | 'unverified' | 'launch_t
 export interface GameEntry {
   launchPending?: string;
   runnerOverride?: string;
+  versions?: import('./api/contracts').GameVersions;
   metadata?: import('./api/contracts').CatalogueRecord;
   metadataMediaId?: string;
   metadataMatch?: string;

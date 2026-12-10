@@ -60,6 +60,7 @@ const CHANGES_LIBRARY: &[&str] = &[
     "set_display_title",
     "set_favourite",
     "set_game_runner",
+    "set_game_version",
     "set_torrent_settings",
     "set_wanted_status",
     "storage_set_folder",
@@ -406,6 +407,9 @@ fn run(core: &Arc<Core>, cmd: &str, args: Value) -> Result<Value> {
             &text(&args, "edition_id")?,
             maybe(&args, "runner_id").as_deref(),
         )?),
+        "set_game_version" => {
+            out(core.set_game_version(&text(&args, "edition_id")?, &text(&args, "version")?)?)
+        }
         "select_runner" => out(core.select_runner(&text(&args, "runner_id")?)?),
         "open_runner_setup" => out(core.open_setup(&text(&args, "runner_id")?)?),
         "launch_game" => out(core.launch(&text(&args, "edition_id")?, &[], sink)?),

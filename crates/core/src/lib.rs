@@ -18,6 +18,7 @@ pub mod emulators;
 pub mod error;
 mod game_images;
 pub mod game_media;
+mod game_version;
 pub mod history;
 pub mod http;
 pub mod hub;
@@ -530,6 +531,26 @@ impl Core {
                 db.clear_profile(edition_id)?;
             }
             Ok(())
+        })?;
+        self.events.emit(CoreEvent::LibraryChanged);
+        Ok(())
+    }
+
+    /// `update` or `base`: which version of a PS4 game with an update starts.
+    pub fn set_game_version(&self, edition_id: &str, version: &str) -> Result<()> {
+        if ![game_version::BASE, game_version::UPDATE].contains(&version) {
+            return Err(AppError::new("BAD_REQUEST", "Unknown game version"));
+        }
+        self.with_db(|db| {
+            if db.running_session()?.is_some() {
+                return Err(AppError::new(
+                    "LAUNCH_BUSY",
+                    "Close the running game before changing its version",
+                ));
+            }
+            db.edition_by_id(edition_id)?
+                .ok_or_else(|| AppError::new("MEDIA_MISSING", "Game is not in the library"))?;
+            game_version::select(db, edition_id, version)
         })?;
         self.events.emit(CoreEvent::LibraryChanged);
         Ok(())

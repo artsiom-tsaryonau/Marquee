@@ -583,6 +583,11 @@ enum RunnersCmd {
         edition_id: String,
         runner_id: Option<String>,
     },
+    /// Start a PS4 game with an update as `update` or `base` (the original)
+    Version {
+        edition_id: String,
+        version: String,
+    },
     Setup {
         runner_id: String,
     },
@@ -1374,6 +1379,13 @@ fn run() -> marquee_core::error::Result<()> {
         }) => {
             core.set_game_runner(&edition_id, runner_id.as_deref())?;
             println!("saved emulator choice for {edition_id}");
+        }
+        Command::Runners(RunnersCmd::Version {
+            edition_id,
+            version,
+        }) => {
+            core.set_game_version(&edition_id, &version)?;
+            println!("saved version choice for {edition_id}");
         }
         Command::Runners(RunnersCmd::Setup { runner_id }) => {
             core.open_setup(&runner_id)?;

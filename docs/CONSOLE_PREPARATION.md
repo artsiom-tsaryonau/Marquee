@@ -911,9 +911,15 @@ which hangs a save search (the fork's notes).
   asserts they are over 10 KB). With it, in a throwaway profile: first-time setup,
   the first car, the main menu with Campaign, an Arcade single race at Northern
   Isle driven. The showroom car does not draw. Pop-ups of the emulator itself
-  need a mouse click. The update is still kept outside the library; to play it,
-  link it as `imported-roms/ps4/CUSA02168-UPDATE` (1.69 converts the save, so keep
-  a copy of the 1.00 one).
+  need a mouse click. Installed 2026-12-10 as
+  `imported-roms/ps4/CUSA02168-UPDATE`.
+
+  **Choosing a version.** A PS4 game with an update folder has a version menu on
+  its page (`marquee runners version <edition> update|base`); the original starts
+  with shadPS4's `--ignore-game-patch`. Each version keeps its own saves
+  (`shadps4/versions/<title>/` in Marquee's data folder holds the one not in
+  use). The update's first start copies the original's saves; the original never
+  gets the update's.
 
 The RARs, the base PKG, and the staging copies of the base and the unpacked
 update were deleted. All of them were re-downloadable or duplicates.
