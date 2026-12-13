@@ -34,9 +34,8 @@ No library entry pointed at a missing file (154 entries).
 | What | Where |
 | --- | --- |
 | Console games | `~/Games/Marquee/library/<platform>/<Title [ID]>/game/` |
-| Neo Geo | `~/Games/Marquee/library/imported-roms/neogeo/`, through the `roms` link |
-| Xbox 360 discs installed by Marquee | `~/Games/Marquee/library/managed-installations/` |
-| PS3 PSN games | `~/.local/share/marquee/rpcs3/` (`dev_hdd0/game`) |
+| PSN and Vita installs | the game folder; RPCS3 (`dev_hdd0/game`) and Vita3K (`ux0/app`) hold a link to it |
+| Neo Geo BIOS | `~/Games/Marquee/system/neogeo/bios/`, hard linked beside each set |
 | Windows games | `~/.local/share/marquee/windows/` |
 | Ren'Py games | `~/MEGA downloads/` |
 | Game packages (a second copy of installed games) | `~/Games/Marquee/packages/<system>/` |
@@ -84,24 +83,26 @@ needs to be looked up by hand.
   own tree holds a link to them. Untested; try one game of each first.
 - Ren'Py games stay where they are (`~/MEGA downloads/`). Windows games keep
   their Proton prefixes.
-- No compatibility links are left at the end: library paths, roots and
-  preparation receipts are rewritten.
+- The only links left are the ones an emulator needs for its installs. A scan
+  does not add a game twice when it can reach it both ways.
 
-Status, 2026-12-13: console games are in `library/<platform>/<Title [ID]>/game/`
-(snes first, then the rest; journals in `~/Games/Marquee/.storage/`). Launched
-from the new paths: SNES, multi-disc PS1, PS4, a PS3 disc folder, PS5 and Wii U.
-Not moved: Neo Geo (its BIOS must sit beside each set, so the `roms` link and
-`library/imported-roms/neogeo/` remain), PSN and Vita installs, and the five
-Xbox 360 games the manager installed. `add` still puts new files straight into
-`library/<platform>/`.
+Status, 2026-12-13: every console game is in
+`library/<platform>/<Title [ID]>/game/` (journals and database backups in
+`~/Games/Marquee/.storage/`). Launched from the new layout: every platform that
+has games. Still to do: the rest of `system/`, then `saves/` and `inbox/`, the
+leftovers in `library/imported-roms/`, and the empty `gb` and `pce` library
+folders under `~/Projects/Marquee/roms/`. `add` still puts new files straight
+into `library/<platform>/`.
 
 Order:
 
 1. Preview: `scripts/library-layout.py` lists every move and moves nothing
    (done 2026-12-13: 88 games, 184 files and folders, 8 installs to link).
 2. The move itself: same filesystem, rewriting `library.db`, with a database
-   backup, a journal and rollback. Tested on a copy of the library first.
-3. Move one small platform and launch a game from it; try the PSN and Vita link.
+   backup, a journal and rollback (done; apply and rollback rehearsed on a copy
+   of the library).
+3. Move one small platform and launch a game from it; try the PSN and Vita link
+   (done).
 4. Move the rest, then `system/`, `saves/` and `inbox/`; drop the `roms` link and
    `library/imported-roms/`.
 5. Write `marquee.json` and `config/` into each folder; make `export` use them,

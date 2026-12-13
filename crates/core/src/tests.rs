@@ -99,6 +99,26 @@ fn relocated_root_keeps_games_and_rejects_duplicate_physical_registration() {
 }
 
 #[test]
+fn a_game_an_emulator_links_to_is_not_added_twice() {
+    let dir = tempfile::tempdir().unwrap();
+    let emulator = dir.path().join("emulator");
+    let library = dir.path().join("library");
+    write_iso(
+        &emulator.join("installed").join("Shadow.iso"),
+        "BOOT2 = cdrom0:\\SLUS_209.63;1",
+    );
+    let core = Core::open(Some(dir.path().join("data")), true).unwrap();
+    let root = core.add_root("ps2", emulator.clone(), None).unwrap();
+    core.scan(Some(&root.id), None).unwrap();
+    fs::create_dir_all(&library).unwrap();
+    fs::rename(emulator.join("installed"), library.join("Shadow")).unwrap();
+    std::os::unix::fs::symlink(library.join("Shadow"), emulator.join("installed")).unwrap();
+    let moved = core.add_root("ps2", library, None).unwrap();
+    assert_eq!(core.scan(Some(&moved.id), None).unwrap().added, 0);
+    assert_eq!(core.snapshot().unwrap().editions.len(), 1);
+}
+
+#[test]
 fn scan_nested_uppercase_iso_and_counts_skipped_formats() {
     let dir = tempfile::tempdir().unwrap();
     let games = dir.path().join("library");

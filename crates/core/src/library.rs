@@ -232,6 +232,12 @@ fn ingest_disc(
     let mtime = meta.mtime();
     let size = meta.len() as i64;
     let existing = db.media_by_path(path)?;
+    // An installed PS3 or Vita game lives in the library and its emulator holds
+    // a link to it, so one file has two paths. It is still one game.
+    if existing.is_none() && known_by_another_path(db, path)? {
+        report.updated += 1;
+        return Ok(());
+    }
     let unchanged = existing
         .as_ref()
         .map(|row| row.size_bytes == size && row.mtime == mtime)
@@ -382,6 +388,16 @@ fn ingest_disc(
         report.added += 1;
     }
     Ok(())
+}
+
+fn known_by_another_path(db: &Db, path: &Path) -> Result<bool> {
+    let Ok(real) = fs::canonicalize(path) else {
+        return Ok(false);
+    };
+    Ok(db
+        .list_media()?
+        .iter()
+        .any(|media| fs::canonicalize(&media.path).is_ok_and(|other| other == real)))
 }
 
 /// A PS4 update or mod folder: `<game>-UPDATE`, `<game>-patch` or `<game>-mods`

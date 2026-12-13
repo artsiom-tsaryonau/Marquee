@@ -7,9 +7,9 @@
 
 Each game goes to <root>/library/<system>/<Title [ID]>/game/ by rename, and the
 library's paths are rewritten. `apply` takes Marquee's own lock, backs up
-library.db and writes a journal in <root>/.storage/. Not moved yet: PSN and Vita
-installs (they stay in their emulator), games the manager installed, and
-Neo Geo (its BIOS has to sit beside each ROM set).
+library.db and writes a journal in <root>/.storage/. A PSN or Vita install moves
+too, and its emulator keeps a link to it. Neo Geo's BIOS moves to
+<root>/system/neogeo/bios and is hard linked beside each set.
 """
 import argparse
 import collections
@@ -51,20 +51,25 @@ def sources(system, path):
         names = re.findall(r'^\s*FILE\s+"([^"]+)"', path.read_text(errors="replace"), re.M)
         sbi = path.with_suffix(".sbi")
         return [path] + [path.parent / n for n in names] + ([sbi] if sbi.exists() else []), False
-    return [path], False
+    # A disc key is read from beside the image.
+    keys = [path.with_suffix(end) for end in (".dkey", ".key")]
+    return [path] + [k for k in keys if k.is_file()], False
 
 
 def read_games(db, systems):
+    """Games by folder: one per edition, and one for the discs of a set."""
     rows = db.execute(
         "select e.system, coalesce(e.display_title, e.scan_title), m.serial, "
-        "m.id, m.path from media m join editions e on e.id = m.edition_id "
+        "m.id, m.path, e.id from media m join editions e on e.id = m.edition_id "
         "order by e.system, 2"
     )
     games = collections.OrderedDict()
-    for system, title, serial, media, path in rows:
+    for system, title, serial, media, path, edition in rows:
         if system in KEPT_ELSEWHERE or (systems and system not in systems):
             continue
-        game = games.setdefault((system, clean(title)), {"ids": [], "media": []})
+        # Two releases of one title (disc and demo) stay apart.
+        one = clean(title) if re.search(r"\(Disc \d+\)", title) else edition
+        game = games.setdefault((system, one), {"title": clean(title), "ids": [], "media": []})
         ident = (serial or "").replace("_", "-").replace(".", "")
         if ident and ident not in game["ids"]:
             game["ids"].append(ident)
@@ -72,11 +77,27 @@ def read_games(db, systems):
     return games
 
 
-def build_plan(db, root, systems):
-    """Moves (source -> destination), new media paths, and what is left alone."""
-    moves, paths, left, problems = {}, {}, [], []
+def busy_jobs(data):
+    """Manager preparations that have not reached the library yet."""
+    jobs = data / "manager" / "jobs.db"
+    if not jobs.exists():
+        return 0
+    db = sqlite3.connect(f"file:{jobs}?mode=ro", uri=True)
+    try:
+        return db.execute("select count(*) from jobs where "
+                          "json_extract(payload, '$.state') != 'registered'").fetchone()[0]
+    finally:
+        db.close()
+
+
+def build_plan(db, root, systems, data):
+    """Moves (source -> destination), new media paths, links to make, and what is
+    left alone. A link is (path, target, "soft" or "hard")."""
+    moves, paths, links, left, problems = {}, {}, [], [], []
     targets = set()
-    for (system, title), game in read_games(db, systems).items():
+    busy = busy_jobs(data)
+    for (system, _), game in read_games(db, systems).items():
+        title = game["title"]
         name = f"{title} [{game['ids'][0]}]" if game["ids"] else title
         target = root / "library" / system / name
         if target in targets:
@@ -89,15 +110,15 @@ def build_plan(db, root, systems):
                 continue
             if real.is_relative_to(target):
                 continue
-            if {"managed-installations", "installations"} & set(real.parts):
-                left.append(f"{system}/{name}: installed by the manager")
-                continue
-            if system == "neogeo":
-                left.append(f"{system}/{name}: needs neogeo.zip beside it")
+            if busy and {"managed-installations", "installations"} & set(real.parts):
+                left.append(f"{system}/{name}: a manager job is still unfinished")
                 continue
             found, link = sources(system, real)
             if link:
-                left.append(f"{system}/{name}: installed in its emulator")
+                # The files move; the emulator, and so the library, keep the path.
+                if found[0].exists() and not found[0].is_symlink():
+                    moves[found[0]] = target / "game"
+                    links.append((found[0], target / "game", "soft"))
                 continue
             folder = found[0] if found[0].is_dir() else None
             for source in found:
@@ -110,10 +131,20 @@ def build_plan(db, root, systems):
                     moves[source] = target / "game" / source.name
             new = moves.get(folder) / real.relative_to(folder) if folder else target / "game" / real.name
             paths[media] = (recorded, str(new))
+            if system == "neogeo":
+                # FBNeo wants the BIOS beside the set: one file, hard linked.
+                bios = root / "system" / "neogeo" / "bios" / "neogeo.zip"
+                beside = real.parent / "neogeo.zip"
+                if beside.is_file() and not bios.exists():
+                    moves[beside] = bios
+                if beside.is_file() or bios.exists():
+                    links.append((target / "game" / "neogeo.zip", bios, "hard"))
+                else:
+                    problems.append(f"missing: neogeo.zip for {name}")
     destinations = collections.Counter(moves.values())
     problems += [f"two files want {d}" for d, n in destinations.items() if n > 1]
     problems += [f"already there: {d}" for d in destinations if d.exists()]
-    return moves, paths, left, problems
+    return moves, paths, links, left, problems
 
 
 def lock(data):
@@ -132,6 +163,22 @@ def rename(source, destination):
     os.rename(source, destination)
 
 
+def make_link(path, target, kind):
+    path, target = Path(path), Path(target)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if kind == "hard":
+        os.link(target, path)
+    else:
+        path.symlink_to(target)
+
+
+def drop_links(links):
+    for path, _, kind in links:
+        path = Path(path)
+        if path.is_symlink() or kind == "hard" and path.is_file():
+            path.unlink()
+
+
 def undo_moves(done):
     for source, destination in reversed(done):
         source, destination = Path(source), Path(destination)
@@ -145,7 +192,7 @@ def undo_moves(done):
 def apply(data, root, systems):
     held = lock(data)
     db = sqlite3.connect(data / "library.db")
-    moves, paths, left, problems = build_plan(db, root, systems)
+    moves, paths, links, left, problems = build_plan(db, root, systems, data)
     if problems:
         sys.exit("\n".join(["Nothing moved:"] + problems))
     if not moves:
@@ -158,7 +205,11 @@ def apply(data, root, systems):
 
     store = root / ".storage"
     store.mkdir(parents=True, exist_ok=True)
-    stamp = time.strftime("%Y%m%d-%H%M%S")
+    stamp, count = time.strftime("%Y%m%d-%H%M%S"), 1
+    while (store / f"layout-{stamp}.json").exists():
+        # A second run in the same second must not overwrite the first one's undo.
+        count += 1
+        stamp = f"{stamp.rsplit('.', 1)[0]}.{count}"
     backup = sqlite3.connect(store / f"library-{stamp}.db")
     db.backup(backup)
     backup.close()
@@ -180,6 +231,7 @@ def apply(data, root, systems):
         "media": paths,
         "roots_removed": [[as_text(v) for v in row] for row in old_roots],
         "roots_added": [],
+        "links": [[str(p), str(t), k] for p, t, k in links],
     }
     journal.write_text(json.dumps(record, indent=2))
 
@@ -188,6 +240,8 @@ def apply(data, root, systems):
         for source, destination in moves.items():
             rename(source, destination)
             done.append((source, destination))
+        for link in links:
+            make_link(*link)
         with db:
             for media, (_, new) in paths.items():
                 db.execute("update media set path = ? where id = ?", (os.fsencode(new), media))
@@ -204,6 +258,7 @@ def apply(data, root, systems):
                 record["roots_added"].append(ident)
         journal.write_text(json.dumps(record, indent=2))
     except BaseException:
+        drop_links(links)
         undo_moves(done)
         raise
     finally:
@@ -220,6 +275,7 @@ def rollback(journal):
     record = json.loads(Path(journal).read_text())
     data = Path(record["data"])
     held = lock(data)
+    drop_links(record.get("links", []))
     undo_moves(record["moves"])
     db = sqlite3.connect(data / "library.db")
     with db:
@@ -254,7 +310,7 @@ def main(argv=None):
         apply(args.data, args.root, args.system)
         return
     db = sqlite3.connect(f"file:{args.data / 'library.db'}?mode=ro", uri=True)
-    moves, paths, left, problems = build_plan(db, args.root, args.system)
+    moves, paths, _, left, problems = build_plan(db, args.root, args.system, args.data)
     for source, destination in moves.items():
         print(f"{source}\n    -> {destination}".replace(str(home), "~"))
     print(f"\n{len(moves)} moves, {len(paths)} library entries rewritten")
