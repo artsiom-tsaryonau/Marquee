@@ -333,6 +333,16 @@ fn file_name(path: &Path) -> Result<String> {
         .ok_or_else(|| invalid("a file name is not valid UTF-8"))
 }
 
+/// The name a folder game is packaged under. In the one-folder-per-game layout
+/// the folder the emulator opens is `<Title [ID]>/game`, so the title folder
+/// above it is the name (docs/STORAGE_LAYOUT.md).
+fn game_folder_name(game: &Path) -> Result<String> {
+    match game.parent() {
+        Some(parent) if game.file_name().is_some_and(|n| n == "game") => file_name(parent),
+        _ => file_name(game),
+    }
+}
+
 fn plain_source(path: &Path) -> Result<()> {
     if !fs::symlink_metadata(path)?.is_file() {
         return Err(invalid(format!(
@@ -405,7 +415,7 @@ fn plan_export(db: &Db, paths: &Paths, edition_id: &str) -> Result<Plan> {
             return Err(invalid("expected a PS5 game folder"));
         }
         collect(&parent, "game", &mut sources)?;
-        Some(file_name(&parent)?)
+        Some(game_folder_name(&parent)?)
     } else if system == "ps4" {
         if !entry.eq_ignore_ascii_case("eboot.bin") {
             return Err(invalid("expected a prepared PS4 game folder"));
@@ -423,7 +433,7 @@ fn plan_export(db: &Db, paths: &Paths, edition_id: &str) -> Result<Plan> {
         if !title_id.is_empty() && addons.is_dir() {
             collect(&addons, "addcont", &mut sources)?;
         }
-        Some(name)
+        Some(game_folder_name(&parent)?)
     } else if system == "ps3"
         && entry.eq_ignore_ascii_case("EBOOT.BIN")
         && is_ps3_disc_eboot(&media.path)
@@ -441,7 +451,7 @@ fn plan_export(db: &Db, paths: &Paths, edition_id: &str) -> Result<Plan> {
             &|path| matches!(path, "game/PS3_UPDATE" | "game/PS3_GAME/LICDIR"),
             &mut sources,
         )?;
-        Some(file_name(disc)?)
+        Some(game_folder_name(disc)?)
     } else if system == "ps3" && entry.eq_ignore_ascii_case("EBOOT.BIN") {
         let game = parent
             .parent()
@@ -467,7 +477,7 @@ fn plan_export(db: &Db, paths: &Paths, edition_id: &str) -> Result<Plan> {
             .ok_or_else(|| invalid("expected a Wii U game folder with code/"))?;
         entry = format!("code/{entry}");
         collect(game, "game", &mut sources)?;
-        Some(file_name(game)?)
+        Some(game_folder_name(game)?)
     } else if system == "renpy" {
         collect_without(&parent, "game", &in_folder_save, &mut sources)?;
         Some(file_name(&parent)?)
@@ -1462,6 +1472,16 @@ mod tests {
         assert_eq!(cue_files(&cue).unwrap(), ["a (Track 1).bin"]);
         fs::write(&cue, "FILE \"../secret\" BINARY\n").unwrap();
         assert!(cue_files(&cue).is_err());
+    }
+
+    #[test]
+    fn a_game_folder_takes_the_name_of_its_title_folder() {
+        for (path, name) in [
+            ("/library/ps4/Stray [CUSA24899]/game", "Stray [CUSA24899]"),
+            ("/library/ps4/Stray [CUSA24899]", "Stray [CUSA24899]"),
+        ] {
+            assert_eq!(game_folder_name(Path::new(path)).unwrap(), name);
+        }
     }
 
     #[test]

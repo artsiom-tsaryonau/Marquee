@@ -8,7 +8,8 @@
 Each game goes to <root>/library/<system>/<Title [ID]>/game/ by rename, and the
 library's paths are rewritten. `apply` takes Marquee's own lock, backs up
 library.db and writes a journal in <root>/.storage/. Not moved yet: PSN and Vita
-installs (they stay in their emulator) and games the manager installed.
+installs (they stay in their emulator), games the manager installed, and
+Neo Geo (its BIOS has to sit beside each ROM set).
 """
 import argparse
 import collections
@@ -90,6 +91,9 @@ def build_plan(db, root, systems):
                 continue
             if {"managed-installations", "installations"} & set(real.parts):
                 left.append(f"{system}/{name}: installed by the manager")
+                continue
+            if system == "neogeo":
+                left.append(f"{system}/{name}: needs neogeo.zip beside it")
                 continue
             found, link = sources(system, real)
             if link:

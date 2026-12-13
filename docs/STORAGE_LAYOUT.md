@@ -33,10 +33,9 @@ No library entry pointed at a missing file (154 entries).
 
 | What | Where |
 | --- | --- |
-| Console games (ROMs, discs, PS4 folders) | `~/Games/Marquee/library/imported-roms/<system>/`. The library records them through the `roms` link in the checkout, so that link stays |
-| PS5 games | `~/Games/Marquee/library/ps5/` |
+| Console games | `~/Games/Marquee/library/<platform>/<Title [ID]>/game/` |
+| Neo Geo | `~/Games/Marquee/library/imported-roms/neogeo/`, through the `roms` link |
 | Xbox 360 discs installed by Marquee | `~/Games/Marquee/library/managed-installations/` |
-| PS3 ISOs added early on | `~/.local/share/marquee/roms/ps3/` |
 | PS3 PSN games | `~/.local/share/marquee/rpcs3/` (`dev_hdd0/game`) |
 | Windows games | `~/.local/share/marquee/windows/` |
 | Ren'Py games | `~/MEGA downloads/` |
@@ -87,6 +86,14 @@ needs to be looked up by hand.
   their Proton prefixes.
 - No compatibility links are left at the end: library paths, roots and
   preparation receipts are rewritten.
+
+Status, 2026-12-13: console games are in `library/<platform>/<Title [ID]>/game/`
+(snes first, then the rest; journals in `~/Games/Marquee/.storage/`). Launched
+from the new paths: SNES, multi-disc PS1, PS4, a PS3 disc folder, PS5 and Wii U.
+Not moved: Neo Geo (its BIOS must sit beside each set, so the `roms` link and
+`library/imported-roms/neogeo/` remain), PSN and Vita installs, and the five
+Xbox 360 games the manager installed. `add` still puts new files straight into
+`library/<platform>/`.
 
 Order:
 

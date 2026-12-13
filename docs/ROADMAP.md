@@ -259,7 +259,7 @@ for a while, not completed, and play checks do not judge sound by themselves.
   cancel; title settings and key bindings inside the package.
 - **One folder per game (owner, 2026-12-13):** every console game under
   `library/<platform>/`, shaped like a package, with no leftover links.
-  Preview built (`scripts/library-layout.py`), nothing moved yet ([layout](STORAGE_LAYOUT.md#target-one-folder-per-game-owner-2026-12-13)).
+  Most console games moved 2026-12-13; Neo Geo, PSN, Vita and managed Xbox 360 left ([layout](STORAGE_LAYOUT.md#target-one-folder-per-game-owner-2026-12-13)).
 - **One way to add games:** `marquee add` and the app's Add games window
   (desktop and browser) identify and add files, game folders and download folders
   ([intake](INTAKE.md#adding-games-one-entry-2026-11-30)). Open, in order: the
