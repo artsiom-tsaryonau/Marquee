@@ -915,17 +915,17 @@
     {
       "system": "snes",
       "key": "Super Mario World 2 - Yoshi's Island   (Rev 1) (axekin.com)",
-      "status": "boots",
-      "checked": "2026-12-10",
-      "note": "Hidden boot check: the language select screen. No input sent; not played.",
+      "status": "gameplay",
+      "checked": "2026-12-13",
+      "note": "Started a new file, went through the intro into the first level and collected stars with keyboard input (D is Start, S and A are face buttons).",
       "title": "Super Mario World 2: Yoshi's Island"
     },
     {
       "system": "dreamcast",
       "key": "Vanishing Point  (axekin.com)",
-      "status": "menus",
+      "status": "gameplay",
       "checked": "2026-12-13",
-      "note": "A Dreamcast GD-ROM dump (Redump cue sheet). Title and main menu with keyboard input (Enter held about half a second). A race is not checked yet.",
+      "note": "A Dreamcast GD-ROM dump (Redump cue sheet). Drove the first stretch of a single race on Red Rock Canyon: V accelerates, arrows steer. Keyboard Enter and X need about half a second, after a click on the window.",
       "title": "Vanishing Point"
     },
     {

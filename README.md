@@ -48,14 +48,14 @@ Gran Turismo Sport 1.69 races on Marquee's patched shadPS4.
 | NES | Castlevania | Yes |
 | NES | Super Mario Bros. + Duck Hunt + World Class Track Meet | Yes |
 | NES | Taito Chase H.Q. | Yes |
-| SNES | Super Mario World 2: Yoshi's Island | Not tested: starts |
+| SNES | Super Mario World 2: Yoshi's Island | Yes |
 | Game Boy Color | The Legend of Zelda: Oracle of Seasons | Not tested: starts |
 | Genesis / Mega Drive | Sonic The Hedgehog 2 | Yes |
 | Genesis / Mega Drive | Streets of Rage 2 | Yes |
 | Saturn | Daytona USA - Championship Circuit Edition | Yes |
 | Saturn | Highway 2000 | Yes |
 | Saturn | UEFA Euro 96 - England | Yes |
-| Dreamcast | Vanishing Point | No: menus only |
+| Dreamcast | Vanishing Point | Yes |
 | Neo Geo | Metal Slug 5 | Yes |
 | Neo Geo | Samurai Shodown V | Yes |
 | Neo Geo | The King of Fighters '94 | Yes |
