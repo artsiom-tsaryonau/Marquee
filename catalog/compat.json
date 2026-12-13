@@ -15,7 +15,7 @@
       "title": "Journey",
       "status": "gameplay",
       "checked": "2026-12-13",
-      "note": "EU PSN package installed with its .rap. New Journey, camera tutorial, walking over the first hill to the title reveal and the graveyard; game sound recorded, not listened to. Cloth banners on ruins draw as flat white; Write Color Buffers and Read Color Buffers do not change it."
+      "note": "EU PSN package installed with its .rap. New Journey, camera tutorial, walking over the first hill to the title reveal and the graveyard; game sound recorded, not listened to. Cloth banners on ruins draw as flat white; Write Color Buffers, Read Color Buffers, depth buffers, Strict Rendering, accurate SPU XFloat and MSAA off do not change it on Vulkan. The OpenGL renderer draws them correctly, but on the hidden play-check display the picture froze twice (sound continued); not tried on a real screen."
     },
     {
       "system": "ps4",
