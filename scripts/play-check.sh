@@ -20,13 +20,16 @@
 #
 # A hidden check leaves no playtime or session history in the library.
 #
+# Afterwards runs under data/play-checks older than a week are deleted, unless the
+# docs or catalog cite them (scripts/play_check_prune.py).
+#
 # Needs gamescope (with gamescopectl), and for --record GStreamer pipewiresrc and
 # openh264enc. Uses target/release/marquee unless MARQUEE_BIN is set. Games get a
 # private silent audio server; scripts/play_check_audio_guard.py kills the game if a
 # stream still reaches an output.
 set -euo pipefail
 
-usage() { sed -n '2,21p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 [ $# -ge 1 ] || usage
 id=$1; shift
 seconds=60; shots=""; size=1280x720; record=0; out=""; drive=0; keep_saves=0; visible=0
@@ -210,4 +213,6 @@ finish_sound
 stop_game
 wait "$launcher" 2>/dev/null || true
 sleep 1
+# Old runs that nothing cites go after a week.
+"$root/scripts/play_check_prune.py" || true
 ls -1 "$out"
