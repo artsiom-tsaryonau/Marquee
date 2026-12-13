@@ -1,6 +1,6 @@
 # shadPS4 with Marquee's patches
 
-Marquee's one shadPS4 build (runner `shadps4-ngs2`, revision 14,
+Marquee's one shadPS4 build (runner `shadps4-ngs2`, revision 15,
 `catalog/emulators/shadps4-ngs2.json`): The Last Guardian and Gran Turismo Sport
 need its patches, and Bloodborne, The Last of Us, Red Dead Redemption and
 KOF XV moved to it on 2026-12-03 after each was played to gameplay on it, and
@@ -12,6 +12,23 @@ Build with `marquee setup ps4 <title-id>`, the game's page, or `./build.sh` on
 Fedora 44 x86_64. `build.sh` holds the upstream commit (`8317cf4` since
 2026-11-30) and a revision number; raise it, also in `catalog/setup.json`, when
 the commit or a patch changes, so an older build counts as missing.
+
+## Gran Turismo Sport races at full speed (`marquee-gt-cores.patch`, revision 15, 2026-12-13)
+
+Update 1.69 raced at about 40% of real time with the graphics card idle. It
+started 63 job threads (1.00 starts six), which kept about 25 host cores busy.
+The count comes from the game's own `libc.prx`: the bits of the current
+thread's affinity mask, less one, and shadPS4 answered 64 for a thread without
+an explicit mask. For this title the answer is now the console's seven cores.
+Measured on an RTX 5090 and a Ryzen 9950X3D at Northern Isle, race clock over
+real time: 0.41 with 63 threads, 0.99 with six.
+
+With fewer threads a new car's thumbnail starts before the car has loaded: the
+game draws the outline pass but not the colour one and stops on
+`thumbnail_functions.ad:473` (file too small; the error box cannot be
+dismissed). 11, 15, 31 and 47 threads all did this. The lookup of the missing
+thumbnail now waits 6 s, once per new car. Other titles are not changed: the
+64-core answer is wrong for them too, but they were not tested with seven.
 
 ## Gran Turismo Sport update 1.69 starts (`marquee-gt169.patch`, revision 13, 2026-12-10)
 

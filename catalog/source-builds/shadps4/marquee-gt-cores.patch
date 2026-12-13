@@ -1,0 +1,62 @@
+Gran Turismo Sport (CUSA02168) runs as many job threads as on the console, and
+still renders its car thumbnails. The changes apply only to that title.
+
+Job threads: its libc.prx answers std::thread::hardware_concurrency with the
+number of bits in the current thread's affinity mask, and the game starts one job
+thread fewer. shadPS4 returned all 64 bits for a thread without an explicit mask,
+so update 1.69 started 63 spinning job threads (about 25 busy host cores) and
+raced at about 40% of real time. A PS4 gives a game seven cores; 1.00 already ran
+six job threads. With six, 1.69 races at full speed.
+
+Thumbnails: with six threads the game reaches a new car's thumbnail before the
+car has loaded, draws only the outline pass, and stops on "thumbnail file size
+too small" (thumbnail_functions.ad:473); 11, 15, 31 and 47 threads did the same.
+The lookup of the missing thumbnail now waits 6 s.
+
+Written with AI help. GPL-2.0-or-later
+
+--- a/src/core/libraries/kernel/threads/pthread_attr.cpp
++++ b/src/core/libraries/kernel/threads/pthread_attr.cpp
+@@ -1,6 +1,7 @@
+ // SPDX-FileCopyrightText: Copyright 2025-2026 shadPS4 Emulator Project
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
++#include "common/elf_info.h"
+ #include "core/libraries/kernel/kernel.h"
+ #include "core/libraries/kernel/posix_error.h"
+ #include "core/libraries/kernel/threads/pthread.h"
+@@ -273,6 +274,15 @@
+     if (attr == nullptr) {
+         return POSIX_EINVAL;
+     }
++    // Gran Turismo Sport: its C library counts the bits of the current thread's mask and
++    // starts one job thread fewer. Without an explicit mask the answer here was all 64
++    // bits, so update 1.69 ran 63 spinning job threads instead of the console's 6.
++    if ((attr->cpuset == nullptr || attr->cpusetsize == 0) && cpusetsize >= sizeof(u64) &&
++        Common::ElfInfo::Instance().GameSerial() == "CUSA02168") {
++        memset(cpusetp, 0, cpusetsize);
++        cpusetp->bits = 0x7F;
++        return 0;
++    }
+     if (attr->cpuset != nullptr)
+         memcpy(cpusetp, attr->cpuset, std::min(cpusetsize, attr->cpusetsize));
+     else
+--- a/src/core/libraries/kernel/file_system.cpp
++++ b/src/core/libraries/kernel/file_system.cpp
+@@ -314,6 +314,16 @@
+             mnt->InvalidateCache(file->m_guest_name);
+         }
+     } else if (!exists) {
++        // Gran Turismo Sport: a missing car thumbnail is about to be rendered. With the
++        // console's job threads it starts before the car has finished loading, skips the
++        // colour pass and stops on its own check of the empty picture. Give it time.
++        const std::string_view wanted{raw_path};
++        if (wanted.find("/APP_DATA/car/") != wanted.npos &&
++            wanted.find("/thumbnail/") != wanted.npos && wanted.ends_with(".png") &&
++            Common::ElfInfo::Instance().GameSerial() == "CUSA02168") {
++            LOG_INFO(Kernel_Fs, "Holding Gran Turismo Sport's thumbnail for 6 s");
++            std::this_thread::sleep_for(std::chrono::seconds(6));
++        }
+         // If we're not creating a file, and it doesn't exist, return ENOENT
+         h->DeleteHandle(handle);
+         *__Error() = POSIX_ENOENT;

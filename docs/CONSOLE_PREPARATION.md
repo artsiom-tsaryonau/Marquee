@@ -870,6 +870,11 @@ Watch for upstream merging it in parts.
 
 ## Gran Turismo Sport (PS4, 2026-11-30)
 
+**Speed, 2026-12-13 (revision 15).** Update 1.69 races at full speed. It had
+started 63 job threads and raced at about 40% of real time, which replaces the
+slow-race note of 2026-12-10. Cause, the car thumbnail that needed a pause and
+the measurements: [recipe notes](../catalog/source-builds/shadps4/README.md).
+
 CUSA02168 (Europe). The owner's base and update RARs each hold one fake-signed
 PKG. Base 1.00: ShadPKG. Update 1.69: the patched LibOrbisPkg for its files,
 ShadPKG (which then crashes) for its `sce_sys`. Both ran in a sandbox without
