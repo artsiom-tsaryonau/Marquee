@@ -46,12 +46,11 @@ No library entry pointed at a missing file (154 entries).
 | Saves backups | `~/Games/Marquee/save-backups/` |
 | Emulators, builds, their saves and settings | `~/.local/share/marquee/` |
 
+Every library game has a package (89 files; the discs of a set share one). All
+passed `marquee package verify` on 2026-12-13.
+
 Loose ends:
 
-- The package `packages/ps1/Vanishing Point…` is stale: the game is Dreamcast
-  now. Delete it and run `export-all` to write it again.
-- Many entries have no package (most PS1 and PS2 games, all large PS5 games,
-  Gran Turismo Sport, Uncharted 4, inFAMOUS).
 - `data/streaming-pilot` and `data/manager-pilot` in the checkout are still
   referenced by the library database; do not delete them.
 
