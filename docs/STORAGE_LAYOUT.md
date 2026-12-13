@@ -19,7 +19,6 @@ The checkout holds no loose game downloads. Local-only (git-ignored) and links:
 
 | Path | Holds |
 | --- | --- |
-| `packages/` | Verified `.marquee` packages of the PS4 games installed from deleted downloads (The Last of Us, The Order, Red Dead Redemption). They keep the installed files, not the original `.pkg`s |
 | `roms`, `sample_images` | Links the library still uses; keep them |
 | `data/` | Earlier pilot data; a streaming setting points into `data/streaming-pilot`. `data/diag/` has a save backup and the cleanup log |
 
@@ -27,6 +26,33 @@ Under `~/Games/Marquee/sources/`: `not-yet-supported/{ps3,vita,neogeo}` (files
 Marquee cannot package or run yet, and the PS3 packages `ps3-install` reads),
 `extras/ps4` (The Last of Us add-on packages), `keys-and-firmware/` (private:
 disc keys, licences, console keys, BIOS and firmware inputs) and `imported/`.
+
+## Where everything is (audit, 2026-12-13)
+
+No library entry pointed at a missing file (154 entries).
+
+| What | Where |
+| --- | --- |
+| Console games (ROMs, discs, PS4 folders) | `~/Games/Marquee/library/imported-roms/<system>/`. The library records them through the `roms` link in the checkout, so that link stays |
+| PS5 games | `~/Games/Marquee/library/ps5/` |
+| Xbox 360 discs installed by Marquee | `~/Games/Marquee/library/managed-installations/` |
+| PS3 ISOs added early on | `~/.local/share/marquee/roms/ps3/` |
+| PS3 PSN games | `~/.local/share/marquee/rpcs3/` (`dev_hdd0/game`) |
+| Windows games | `~/.local/share/marquee/windows/` |
+| Ren'Py games | `~/MEGA downloads/` |
+| Game packages (a second copy of installed games) | `~/Games/Marquee/packages/<system>/` |
+| Kept inputs, firmware, keys | `~/Games/Marquee/sources/` |
+| Saves backups | `~/Games/Marquee/save-backups/` |
+| Emulators, builds, their saves and settings | `~/.local/share/marquee/` |
+
+Loose ends:
+
+- The package `packages/ps1/Vanishing Point…` is stale: the game is Dreamcast
+  now. Delete it and run `export-all` to write it again.
+- Many entries have no package (most PS1 and PS2 games, all large PS5 games,
+  Gran Turismo Sport, Uncharted 4, inFAMOUS).
+- `data/streaming-pilot` and `data/manager-pilot` in the checkout are still
+  referenced by the library database; do not delete them.
 
 ## Recommended eventual layout
 
