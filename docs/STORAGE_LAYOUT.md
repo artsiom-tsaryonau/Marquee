@@ -54,6 +54,39 @@ Loose ends:
 - `data/streaming-pilot` and `data/manager-pilot` in the checkout are still
   referenced by the library database; do not delete them.
 
+## Target: one folder per game (owner, 2026-12-13)
+
+```text
+~/Games/Marquee/library/<platform>/<Title [ID]>/
+  marquee.json   the package manifest
+  game/          the files the emulator opens (plus update and add-on folders)
+  config/        this title's settings and patches, written by Marquee
+```
+
+- The folder has the shape of a `.marquee` package, so export is a zip of it and
+  import is an unzip. Scans already recurse, so no scanner change is needed for
+  disc, ROM and PS4 folders; the PS5 and PS4 rules need checking under `game/`.
+- `config/` is an allowlisted copy of the per-title settings (`catalog/` stays
+  the source). Saves, BIOS, firmware, keys and licences are never put in it, so
+  a second PC needs its own.
+- Ren'Py games stay where they are (`~/MEGA downloads/`). Windows games keep
+  their Proton prefixes.
+- PSN and Vita installs must stay inside the emulator's own tree. Their folder
+  holds the manifest and a link to the install.
+- No compatibility links are left at the end: library paths, roots and
+  preparation receipts are rewritten.
+
+Order:
+
+1. A `marquee library reorganize` command: a dry run that lists every move, then
+   moves on the same filesystem, rewriting `library.db`, with a database backup,
+   a journal and rollback. Tested on a copy of the library first.
+2. Move one small platform and launch a game from it.
+3. Move the rest, then drop the `roms` link and `library/imported-roms/`.
+4. Write `marquee.json` and `config/` into each folder; make `export` use them.
+
+Run it only while nothing else is using the library.
+
 ## Recommended eventual layout
 
 ```text
