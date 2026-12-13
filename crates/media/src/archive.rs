@@ -424,7 +424,10 @@ pub fn game_roots(paths: &[&Path]) -> Vec<GameRoot> {
             program: program.to_path_buf(),
         });
     }
-    found.sort_by(|a, b| a.root.cmp(&b.root));
+    // One folder is one game. A PS4 game can ship a param.json of its own
+    // beside the param.sfo that names it, so that one counts.
+    found.sort_by_key(|game| (game.root.clone(), lower(&game.marker).ends_with(".json")));
+    found.dedup_by(|next, first| next.root == first.root);
     let mut outer: Vec<GameRoot> = Vec::new();
     for game in found {
         if !outer
@@ -720,4 +723,21 @@ pub fn console_rar_inventory(path: &Path) -> Result<ConsoleInventory> {
         archive.skip()?;
     }
     Ok(inventory)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_with_both_descriptions_is_one_game() {
+        let paths = [
+            Path::new("g/eboot.bin"),
+            Path::new("g/sce_sys/param.json"),
+            Path::new("g/sce_sys/param.sfo"),
+        ];
+        let games = game_roots(&paths);
+        assert_eq!(games.len(), 1);
+        assert_eq!(games[0].marker, Path::new("g/sce_sys/param.sfo"));
+    }
 }
