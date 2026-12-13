@@ -56,34 +56,49 @@ Loose ends:
 
 ## Target: one folder per game (owner, 2026-12-13)
 
+One tree with the same shape for every platform, so nothing has to be searched
+for:
+
 ```text
-~/Games/Marquee/library/<platform>/<Title [ID]>/
-  marquee.json   the package manifest
-  game/          the files the emulator opens (plus update and add-on folders)
-  config/        this title's settings and patches, written by Marquee
+~/Games/Marquee/
+  inbox/                      drop new downloads here
+  library/<platform>/<Title [ID]>/
+    marquee.json              the package manifest
+    game/                     the files the emulator opens (plus update and add-ons)
+    config/                   this title's settings and patches, written by Marquee
+  system/<platform>/{bios,firmware,keys,licenses}/   the originals
+  saves/<platform>/<Title [ID]>/                     links to the live saves
+  packages/<platform>/        exported .marquee files
 ```
 
-- The folder has the shape of a `.marquee` package, so export is a zip of it and
-  import is an unzip. Scans already recurse, so no scanner change is needed for
-  disc, ROM and PS4 folders; the PS5 and PS4 rules need checking under `game/`.
+Emulators, builds and caches stay in `~/.local/share/marquee/`; nothing there
+needs to be looked up by hand.
+
+- A game folder has the shape of a `.marquee` package, so export is a zip of it
+  and import is an unzip. Scans already recurse; the PS4 and PS5 rules need
+  checking under `game/`.
 - `config/` is an allowlisted copy of the per-title settings (`catalog/` stays
   the source). Saves, BIOS, firmware, keys and licences are never put in it, so
   a second PC needs its own.
+- Marquee copies from `system/` into each emulator.
+- PSN and Vita installs: the files live in the game folder and the emulator's
+  own tree holds a link to them. Untested; try one game of each first.
 - Ren'Py games stay where they are (`~/MEGA downloads/`). Windows games keep
   their Proton prefixes.
-- PSN and Vita installs must stay inside the emulator's own tree. Their folder
-  holds the manifest and a link to the install.
 - No compatibility links are left at the end: library paths, roots and
   preparation receipts are rewritten.
 
 Order:
 
-1. A `marquee library reorganize` command: a dry run that lists every move, then
-   moves on the same filesystem, rewriting `library.db`, with a database backup,
-   a journal and rollback. Tested on a copy of the library first.
-2. Move one small platform and launch a game from it.
-3. Move the rest, then drop the `roms` link and `library/imported-roms/`.
-4. Write `marquee.json` and `config/` into each folder; make `export` use them.
+1. Preview: `scripts/library-layout.py` lists every move and moves nothing
+   (done 2026-12-13: 88 games, 184 files and folders, 8 installs to link).
+2. The move itself: same filesystem, rewriting `library.db`, with a database
+   backup, a journal and rollback. Tested on a copy of the library first.
+3. Move one small platform and launch a game from it; try the PSN and Vita link.
+4. Move the rest, then `system/`, `saves/` and `inbox/`; drop the `roms` link and
+   `library/imported-roms/`.
+5. Write `marquee.json` and `config/` into each folder; make `export` use them,
+   and point `add` at the same layout.
 
 Run it only while nothing else is using the library.
 
