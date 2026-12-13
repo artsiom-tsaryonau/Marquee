@@ -1032,6 +1032,118 @@
       "checked": "2026-12-13",
       "note": "kytyps5-fixed revision 7: title screen, save slots and the start of a new game's opening scene, then the game's own assert \"There are too many objects/batches in this scene\" stops it (3 of 3, also with --occlusion-queries and without the thread-dispatch patch). Before revision 6 it closed 14 s after launch on a texture mip view.",
       "title": "ASTRO BOT"
+    },
+    {
+      "system": "ps1",
+      "key": "SCES_023.80",
+      "status": "gameplay",
+      "checked": "2026-12-12",
+      "title": "Gran Turismo 2 (Europe, Arcade Mode)",
+      "note": "Launched through Marquee Play in the private gamescope check. Selected Single Player, Easy, a car and Tahiti Road; controlled acceleration (K/Cross, screenshot at 82 km/h) and steering (Left). Short race segment only; no completed race or save/load acceptance. Audio captured and measured, not listened to. Evidence: data/play-checks/gt2-eu-arcade-r2-20261212."
+    },
+    {
+      "system": "ps1",
+      "key": "SLUS_009.69",
+      "status": "gameplay",
+      "checked": "2026-12-12",
+      "title": "Demolition Racer (USA)",
+      "note": "New US disc, separate from the earlier European gameplay check. Launched through Marquee Play in the private gamescope check, entered a name and selected Demolition; drove and steered in a single race. Throttle is right stick up (T), Cross is K. Short race segment only; no completed race or save/load acceptance. Audio captured and measured, not listened to. Evidence: data/play-checks/demolition-usa-20261212."
+    },
+    {
+      "system": "ps1",
+      "key": "SCUS_944.55",
+      "status": "gameplay",
+      "checked": "2026-12-12",
+      "title": "Gran Turismo 2 (USA, Arcade Mode Rev 1)",
+      "note": "Selected single-player Arcade, difficulty, class, car and course; started a race, accelerated to 84 mph and sent steering input. Short race segment only; no completed race or save/load acceptance. Checked through Marquee Play with managed DuckStation. Evidence: data/play-checks/gt2-arcus-drive-20261212. Audio captured and measured, not listened to. Original saves restored after the check."
+    },
+    {
+      "system": "ps1",
+      "key": "SCUS_944.88",
+      "status": "gameplay",
+      "checked": "2026-12-12",
+      "title": "Gran Turismo 2 (USA, Simulation Mode Rev 2)",
+      "note": "Entered Simulation map, selected License and B-1 Start/Acceleration/Braking, confirmed automatic transmission and drove the Toyota Vitz F 99 to 39 mph using throttle input. Short license-test segment; license pass, career and shared saves not checked. Checked through Marquee Play with managed DuckStation. Evidence: data/play-checks/gt2-simus-drive-20261212. Audio captured and measured, not listened to. Original saves restored after the check."
+    },
+    {
+      "system": "ps1",
+      "key": "SCES_123.80",
+      "status": "gameplay",
+      "checked": "2026-12-12",
+      "title": "Gran Turismo 2 (Europe, Gran Turismo Mode)",
+      "note": "Entered Simulation map and B-1 Start/Acceleration/Braking license test, confirmed automatic transmission, accelerated the Toyota Vitz F 99 to 54 km/h and sent brake input. Short controlled license-test segment; license pass, career and shared saves not checked. Checked through Marquee Play with managed DuckStation. Evidence: data/play-checks/gt2-simeu-drive-20261212. Audio captured and measured, not listened to. Original saves restored after the check."
+    },
+    {
+      "system": "ps1",
+      "key": "PAPX_900.54",
+      "status": "gameplay",
+      "checked": "2026-12-13",
+      "title": "Gran Turismo 2 (Japan, Demo)",
+      "note": "Selected a player single race and Ford Mustang GT, accelerated to 139 km/h, steered and opened the in-race Continue/Exit pause menu (confirming controlled play, not the attract replay). Short race segment only; no completed race. Checked through Marquee Play with managed DuckStation. Evidence: data/play-checks/gt2-demo-final-20261213. Audio captured and measured, not listened to. Original saves restored after the check."
+    },
+    {
+      "system": "ps1",
+      "key": "SLES_005.24",
+      "title": "Castlevania: Symphony of the Night",
+      "status": "gameplay",
+      "checked": "2026-12-12",
+      "note": "New game reached Richter opening; unpaused, walked left up the staircase, sent jump and attack input. Short controlled segment, no completed level. Checked through Marquee Play with managed DuckStation. Evidence: data/play-checks/sotn-20261212. Audio captured and measured, not listened to. Original saves restored after the check."
+    },
+    {
+      "system": "ps1",
+      "key": "SCES_015.64",
+      "title": "Ape Escape",
+      "status": "gameplay",
+      "checked": "2026-12-13",
+      "note": "Matching SBI subchannel file is now present, resolving the earlier startup refusal. Recheck reached the opening area; controlled Spike with left-stick keyboard mapping, moved to a gadget tutorial and sent right-stick gadget input. Short opening segment only. Checked through Marquee Play with managed DuckStation. Evidence: data/play-checks/ape-fixed-20261213. Audio captured and measured, not listened to. Original saves restored after the check."
+    },
+    {
+      "system": "ps1",
+      "key": "SCUS_942.44",
+      "title": "Crash Bandicoot: Warped",
+      "status": "gameplay",
+      "checked": "2026-12-12",
+      "note": "Started a new game and reached the warp room; verified character movement, jump and spin input. No completed level or campaign check. Checked through Marquee Play with managed DuckStation. Evidence: data/play-checks/crash3-20261212. Audio captured and measured, not listened to. Original saves restored after the check."
+    },
+    {
+      "system": "ps1",
+      "key": "SLES_027.54",
+      "title": "Vagrant Story",
+      "status": "gameplay",
+      "checked": "2026-12-13",
+      "note": "Matching SBI subchannel file is now present, resolving the earlier startup refusal. Recheck advanced the opening, reached the first room with HP/MP HUD, moved Ashley across the room and entered battle mode. Short controlled segment; combat completion and later story not checked. Checked through Marquee Play with managed DuckStation. Evidence: data/play-checks/vagrant-fixed-20261213. Audio captured and measured, not listened to. Original saves restored after the check."
+    },
+    {
+      "system": "ps1",
+      "key": "SLES_024.42",
+      "title": "Suikoden II",
+      "status": "gameplay",
+      "checked": "2026-12-12",
+      "note": "Created a new character, advanced the opening conversation with Jowy, then controlled movement out of the starting bed area toward the tent exit. Short opening segment only. Checked through Marquee Play with managed DuckStation. Evidence: data/play-checks/suikoden2-20261212. Audio captured and measured, not listened to. Original saves restored after the check."
+    },
+    {
+      "system": "ps1",
+      "key": "SCES_008.67",
+      "title": "Final Fantasy VII (Disc 1)",
+      "status": "gameplay",
+      "checked": "2026-12-12",
+      "note": "Started a new game, rendered the opening movie and train-station scene, advanced dialogue using Circle (L), and moved Cloud along the station platform. Short opening segment; later story/disc transitions and combat were not checked. Checked through Marquee Play with managed DuckStation. Evidence: data/play-checks/ff7-20261212. Audio captured and measured, not listened to. Original saves restored after the check."
+    },
+    {
+      "system": "ps1",
+      "key": "SLES_009.72",
+      "title": "Resident Evil 2 (Disc 1)",
+      "status": "gameplay",
+      "checked": "2026-12-12",
+      "note": "Repaired CUE/playlist launch reached new-game menus, opening movies and Leon on the starting street. Controlled movement and sent action inputs with zombies present. Short opening scene only; scenario completion and disc-change progression remain unchecked. Checked through Marquee Play with managed DuckStation. Evidence: data/play-checks/re2-20261212. Audio captured and measured, not listened to. Original saves restored after the check."
+    },
+    {
+      "system": "ps1",
+      "key": "SLES_029.08",
+      "title": "Tony Hawk's Pro Skater 2",
+      "status": "gameplay",
+      "checked": "2026-12-12",
+      "note": "New career with Tony Hawk, loaded the Hangar and verified skating, turning and action inputs during the timed run. Short session only; no career completion or save/load acceptance. Checked through Marquee Play with managed DuckStation. Evidence: data/play-checks/thps2-20261212. Audio captured and measured, not listened to. Original saves restored after the check."
     }
   ]
 }

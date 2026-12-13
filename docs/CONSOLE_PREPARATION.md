@@ -12,13 +12,29 @@ records current tool behavior. Do not equate catalogue entries with game adapter
 
 ## Current repository evidence
 
-The `ps3` descriptor now supports the verified disc-ISO path. The remaining
-`switch`, `ps5` and `xbox` systems have no accepted library import/Play adapter.
-Xbox 360 now has a verified ISO adapter with Vanquish menu/input evidence; PS4
-has an experimental adapter whose Shadow of the Colossus pilot is not playable: shadPS4 reaches menus only (compatibility list #502, v0.21.0). `metadata.rs` can retain provider
-platform identifiers without providing import or launch support.
+Updated 2026-12-13. Play results live in
+[`catalog/compat.json`](../catalog/compat.json). That registry is the record
+for this machine. An upstream compatibility list can still say a title does
+not start after a Marquee patch has it in gameplay. Gran Turismo Sport update
+1.69 is the clear case: shadPS4's Linux report says it does not start, and it
+races on `shadps4-ngs2` (revision 13, installed 2026-12-10). See
+[Gran Turismo Sport](#gran-turismo-sport-ps4-2026-11-30).
 
-| Platform / proposed ID | Existing tool entry | Missing before library Play |
+Library Play with at least one gameplay check now exists for PS3 (RPCS3 and
+`rpcs3-fixed`), PS4 (`shadps4-ngs2`), PS5 (KytyPS5; Demon's Souls on its own
+fork), Xbox, Xbox 360, Switch, Wii U, and the earlier cartridge and disc
+systems. ASTRO BOT reaches its opening scene, then stops at a scene-object
+assertion. Dreamcast Collection reaches menus only.
+Streaming acceptance is a separate gate and is still limited to BlastEm and
+Xenia.
+
+The table below is the backlog as it stood in October 2026. Later sections of
+this file record the pilots. `metadata.rs` can retain provider platform
+identifiers without providing import or launch support.
+
+### October 2026 gap list
+
+| Platform / proposed ID | Tool entry then | Missing before library Play, as of October 2026 |
 | --- | --- | --- |
 | Nintendo Switch / `switch` | No managed emulator entry found | Select and validate a runner; content inventory, prerequisites, installation/launch adapter and live evidence |
 | PlayStation 3 / `ps3` | RPCS3 managed install/open, read-only discovery, reviewed manager-owned firmware setup | Verified ISO registration and direct launch implemented; live acceptance, broader package preparation and edition relationships remain |
@@ -875,6 +891,13 @@ started 63 job threads and raced at about 40% of real time, which replaces the
 slow-race note of 2026-12-10. Cause, the car thumbnail that needed a pause and
 the measurements: [recipe notes](../catalog/source-builds/shadps4/README.md).
 
+**Installation (2026-12-10).** Base 1.00 and update 1.69 both reach an Arcade race
+on `shadps4-ngs2`. 1.69 is installed at `imported-roms/ps4/CUSA02168-UPDATE`
+and is chosen from the game's page. shadPS4's Linux report still says the game
+does not start. The race-speed fix is recorded above. Still open: a green
+wash in the outdoor colour preview, Campaign, a controller, and sound the
+owner has heard.
+
 CUSA02168 (Europe). The owner's base and update RARs each hold one fake-signed
 PKG. Base 1.00: ShadPKG. Update 1.69: the patched LibOrbisPkg for its files,
 ShadPKG (which then crashes) for its `sce_sys`. Both ran in a sandbox without
@@ -961,8 +984,9 @@ display and silent audio, on an RTX 5090.
 - **Races are in right colours since revision 6 (2026-12-05)**; the faults
   that kept the fix back were two texture cache bugs (see below and the
   [recipe notes](../catalog/source-builds/shadps4/README.md#red-races-fixed-and-why-the-card-faulted-revision-6-2026-12-05)).
-- **Open:** the 3D car is missing on the car, colour and difficulty screens;
-  sound unheard; a controller; finishing a race.
+- **Open:** the green wash in the outdoor colour preview; Campaign; sound
+  the owner has heard; a controller; a finished race. Revision 14 renders the showroom, dealership
+  and car previews. The earlier "3D car is missing" note applied before that.
 
 ### The red tint (RenderDoc, 2026-11-30)
 

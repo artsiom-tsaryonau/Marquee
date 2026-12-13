@@ -40,6 +40,8 @@ games are untested. See the [roadmap](docs/ROADMAP.md) and [documentation index]
 It does not mean the game was finished, that sound was listened to or that
 it runs without stutter. Results are from one Fedora PC with an NVIDIA RTX
 5090; per-game notes are in [the registry](catalog/compat.json).
+An upstream compatibility report can still say a game does not start.
+Gran Turismo Sport 1.69 races on Marquee's patched shadPS4.
 
 | Platform | Game | Playable |
 | --- | --- | --- |
@@ -65,12 +67,26 @@ it runs without stutter. Results are from one Fedora PC with an NVIDIA RTX
 | Nintendo DS | Pokemon - Edicion Platino | Yes |
 | Nintendo 3DS | Driver - Renegade | Yes |
 | Nintendo 3DS | Pokemon Moon | Yes |
+| PlayStation | Ape Escape | Yes |
+| PlayStation | Castlevania: Symphony of the Night | Yes |
+| PlayStation | Crash Bandicoot: Warped | Yes |
 | PlayStation | Demolition Racer | Yes |
+| PlayStation | Demolition Racer (USA) | Yes |
+| PlayStation | Final Fantasy VII (Disc 1) | Yes |
 | PlayStation | Gran Turismo | Yes |
+| PlayStation | Gran Turismo 2 (Europe, Arcade Mode) | Yes |
+| PlayStation | Gran Turismo 2 (Europe, Gran Turismo Mode) | Yes |
+| PlayStation | Gran Turismo 2 (Japan, Demo) | Yes |
+| PlayStation | Gran Turismo 2 (USA, Arcade Mode Rev 1) | Yes |
+| PlayStation | Gran Turismo 2 (USA, Simulation Mode Rev 2) | Yes |
 | PlayStation | Metal Gear Solid | Yes |
 | PlayStation | Metal Gear Solid (Disc 2) | Not tested: starts |
+| PlayStation | Resident Evil 2 (Disc 1) | Yes |
 | PlayStation | Silent Hill | Yes |
+| PlayStation | Suikoden II | Yes |
 | PlayStation | Tekken 3 | Yes |
+| PlayStation | Tony Hawk's Pro Skater 2 | Yes |
+| PlayStation | Vagrant Story | Yes |
 | PlayStation | XS Moto | Yes |
 | PlayStation 2 | Gran Turismo 4 | Yes |
 | PlayStation 2 | Grand Theft Auto - Vice City | Yes |
@@ -179,7 +195,7 @@ separate levels of support. The current emulator names and roles are:
 | Systems | Emulator | Current role |
 | --- | --- | --- |
 | PlayStation / PlayStation 2 | **DuckStation / PCSX2** | Library launch adapters |
-| PlayStation 3 | **RPCS3** | Verified disc-ISO launch and managed firmware setup; God of War III menu/audio/input accepted |
+| PlayStation 3 | **RPCS3** | Library Play of disc ISOs and installed packages. Gameplay checks include God of War III and inFAMOUS 2 on the patched `rpcs3-fixed` build |
 | Xbox 360 | **Xenia Canary** | Verified ISO launch; initial native headless adapter |
 | Genesis / Mega Drive | **BlastEm** | Library launch and initial native headless adapter |
 | NES, SNES, GB, GBC, PC Engine | **Mesen** | Library launch adapters; NES/SNES local acceptance recorded |
@@ -191,7 +207,7 @@ separate levels of support. The current emulator names and roles are:
 | Original Xbox | **xemu** | Library launch with the owner's BIOS, MCPX ROM and hard disk; XISO images (redump trimmed); Forza Motorsport starts |
 | PSP / PS Vita | **PPSSPP / Vita3K** | PSP library launch (ISO/CSO/CHD/PBP); Persona 3 Portable runs. Vita3K installed with firmware 3.74, games need their licence key |
 | GameCube / Switch | **Dolphin / Eden** | Library launch; Metroid Prime (CISO) and Nightshade / Breath of the Wild run; Switch keys and firmware placed by Marquee |
-| PS4 / PS5 | **shadPS4 / KytyPS5** | PS4 library launch of extracted games named from `param.sfo`, per-game fixes as config overrides; compatibility is per title. KytyPS5 runs decrypted PS5 game folders, sandboxed (experimental; Demon's Souls uses its own fork) |
+| PS4 / PS5 | **shadPS4 / KytyPS5** | PS4 library launch on `shadps4-ngs2`. Patches run titles the upstream list still says do not start; Gran Turismo Sport 1.69 races. KytyPS5 runs decrypted PS5 folders. Demon's Souls uses its own fork. ASTRO BOT reaches its opening scene, then stops at a scene-object assertion |
 
 Managed native-engine recipes include **Shipwright / Ship of Harkinian**,
 **2Ship2Harkinian**, **Zelda 64: Recompiled**, **sm64coopdx**, **Fallout 2 Community

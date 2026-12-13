@@ -1,6 +1,6 @@
 # Managed emulators and BIOS
 
-Updated 2026-10-24. Marquee installs emulators and holds BIOS images inside its own data folder, so everything can be removed on demand. **Policy (2026-10-21):** Marquee installs, configures and runs emulators itself, from verified archives or reviewed pinned source recipes named in the catalogue. It does not use Flatpak or other package managers, and it no longer discovers host copies of emulators. Setup that an emulator would normally ask the user for is written by Marquee before launch.
+Updated 2026-12-13. Marquee installs emulators and holds BIOS images inside its own data folder, so everything can be removed on demand. Play results live in [`catalog/compat.json`](../catalog/compat.json). A row there can show gameplay while the emulator project's own report still says the game does not start. Gran Turismo Sport 1.69 is the clear case: it races on the patched `shadps4-ngs2` build. **Policy (2026-10-21):** Marquee installs, configures and runs emulators itself, from verified archives or reviewed pinned source recipes named in the catalogue. It does not use Flatpak or other package managers, and it no longer discovers host copies of emulators. Setup that an emulator would normally ask the user for is written by Marquee before launch.
 
 ## GB/GBC engine selection
 
@@ -87,23 +87,23 @@ streamed/controller acceptance.
 
 | Emulator | Platform | Current Marquee capability |
 | --- | --- | --- |
-| PCSX2 | PS2 | Managed lifecycle, region-aware BIOS setup and disc launch |
+| PCSX2 | PS2 | Managed lifecycle, region-aware BIOS setup and disc launch. Gran Turismo 4, Tekken 5 and Soulcalibur II reached gameplay |
 | Mesen | NES / SNES / GB / GBC / PCE | Generic cartridge adapters; local NES/SNES video/audio/keyboard and SNES state restore accepted for two titles; GB/GBC/PCE and streaming pending |
-| RMG | Nintendo 64 | Generic cartridge adapter; input acceptance pending |
-| BlastEm | Genesis / Mega Drive | Pinned source build and direct cartridge launch; no BIOS |
-| DuckStation | PS1 | Managed lifecycle plus library-disc launch adapter |
-| PPSSPP | PSP | Managed lifecycle and standalone opening |
-| RPCS3 | PS3 | Managed lifecycle/standalone opening, [PS3 discovery, reviewed firmware setup and verified ISO registration](PS3.md); direct ISO Library Play implemented; live game acceptance pending |
-| Flycast | Dreamcast | Managed lifecycle and generic disc adapter; live game acceptance separate |
-| Ymir | Sega Saturn | Pinned v0.4.1 and generic disc adapter; owner IPL imported by hash; UEFA Euro 96 boots, takes input, persists console settings and exits cleanly |
-| Azahar | Nintendo 3DS | Managed lifecycle and standalone opening |
-| Cemu | Wii U | Managed lifecycle and standalone opening |
-| xemu | Original Xbox | Managed lifecycle and standalone opening |
-| mGBA | GB / GBC / GBA | Opt-in pinned source build; GB/GBC library launch and explicit Mesen/mGBA selection implemented; live GB/GBC acceptance pending. GBA remains standalone. |
-| melonDS | Nintendo DS | Pinned source build, `.nds` folder scanning and library Play; saves/states isolated |
-| FinalBurn Neo | Neo Geo | Pinned SDL2 source build, intact ZIP scanning, BIOS/legacy-set diagnostics and library adapter; complete matching sets required |
-| shadPS4 | PS4 | Managed lifecycle, Big Picture open, and Library Play via `-g` on a prepared eboot/folder (experimental). No PS4 system descriptor yet |
-| KytyPS5 | PS5 | Library Play of decrypted game folders on the pinned official build, sandboxed; Demon's Souls uses its own fork ([console preparation](CONSOLE_PREPARATION.md#ps5-games-kytyps5-2026-11-29)). Most games untested |
+| RMG | Nintendo 64 | Library Play. Ocarina of Time reached gameplay |
+| BlastEm | Genesis / Mega Drive | Pinned source build and direct cartridge launch; no BIOS. Sonic 2 and Streets of Rage 2 reached gameplay |
+| DuckStation | PS1 | Managed lifecycle plus library-disc launch. Demolition Racer, Gran Turismo, Metal Gear Solid, Silent Hill and Tekken 3 reached gameplay |
+| PPSSPP | PSP | Library Play. Persona 3 Portable reached gameplay |
+| RPCS3 | PS3 | Library Play of disc ISOs and installed packages ([PS3](PS3.md)). Gameplay includes God of War III, Demon's Souls, Killzone, MotorStorm and Soulcalibur V. inFAMOUS 2 plays on `rpcs3-fixed` |
+| Flycast | Dreamcast | Library Play. Vanishing Point starts; a gameplay check is still open |
+| Ymir | Sega Saturn | Library Play. Daytona USA, Highway 2000 and UEFA Euro 96 reached gameplay |
+| Azahar | Nintendo 3DS | Library Play. Pokémon Moon and Driver Renegade reached gameplay |
+| Cemu | Wii U | Library Play. Super Smash Bros. for Wii U reached gameplay |
+| xemu | Original Xbox | Library Play. Forza Motorsport and Splinter Cell reached gameplay |
+| mGBA | GB / GBC / GBA | Opt-in pinned source build; GB/GBC library launch and explicit Mesen/mGBA selection implemented; live GB/GBC acceptance pending. GBA remains standalone |
+| melonDS | Nintendo DS | Library Play. Pokémon Platinum reached gameplay |
+| FinalBurn Neo | Neo Geo | Library Play. Metal Slug 5, Samurai Shodown V and The King of Fighters '94 reached gameplay. Complete matching sets and the Neo Geo BIOS are required |
+| shadPS4 | PS4 | Library Play on `shadps4-ngs2`. Several titles reach gameplay, including Gran Turismo Sport 1.69. shadPS4's own Linux report says that update does not start |
+| KytyPS5 | PS5 | Library Play of decrypted folders. Demon's Souls (own fork), TMNT, Guilty Gear and PRAGMATA reached gameplay. ASTRO BOT reaches its opening scene, then stops at a scene-object assertion. Most of the catalogue is still untested |
 
 PCSX2 is a normal catalogue entry (`catalog/emulators/pcsx2.json`, runner `runner.pcsx2.marquee`): the same verified-download-and-unpack path as every other emulator. The old dedicated installer (`tools.rs`) is gone. An install made by it is adopted as-is on the next refresh (recorded as version `adopted`), and its old `runner.pcsx2.unpacked` row is disabled, so nothing is downloaded twice (checked on this host). The install command `install_pcsx2` remains for the install dialog and delegates to the catalogue. A catalogue entry is implementation of acquisition/opening, not proof of a successful current upstream install, complete configuration isolation, firmware readiness or a playable game. Binary installation requires a matching upstream artifact with a published checksum; source recipes instead verify their pinned commit and record image/recipe receipts. Missing or changed packaging produces an error. Additional platforms still need system descriptors, media import, launch flags, prerequisite checks, save behavior and live acceptance before their games appear as playable library entries. Standalone emulator lifetime is not recorded as game playtime.
 
@@ -138,7 +138,7 @@ Verified against the upstream release on 2026-10-21.
 | First run | Before each library launch Marquee sets `[Main] SetupWizardIncomplete = false` in `duckstation/settings.ini` (creating the file if absent) and touches no other key; DuckStation fills its own defaults. Checked on this host: the flag went `true` → `false` and DuckStation started. |
 | Launch flags | `-batch -fullscreen -nogui <image>` (already used by the launcher code). |
 
-## What the catalogue contains
+## Binary-install check (2026-10-21)
 
 | Emulator | Systems | Library games launch through it | Verified |
 | --- | --- | --- | --- |
@@ -152,7 +152,7 @@ Verified against the upstream release on 2026-10-21.
 
 "Verified" means: the release was downloaded, matched its published checksum, unpacked, and started with its own `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_CACHE_HOME`; nothing appeared in `~/.config`, `~/.local/share` or `~/.cache`. It does **not** mean a game was played. This table records the earlier binary-install check. The current integration table above supersedes its adapter coverage; catalogue entries with a configured runner kind can register library runners.
 
-mGBA's published binary remains excluded by the checksum policy; it now has a separate [managed source-build pilot](#source-builds-mgba-pilot). **melonDS** now has a pinned source recipe (and support for its verified ZIP-wrapped AppImage). **Dolphin** needs a different acquisition recipe. **shadPS4** and **KytyPS5** install from verified GitHub release assets (Linux SDL ZIP with an inner AppImage, and a Linux x86_64 tarball respectively); shadPS4 opens the SDL build in Big Picture mode (`-b`), with configured extra arguments preserved. Library Play uses the SDL CLI `-g <eboot-or-folder>` and `-f true|false`, with config/saves/shader cache under `<data>/shadps4/xdg-*`. Package extraction and a `ps4` system descriptor remain separate (PS4-2/PS4-3). KytyPS5 opens `kyty_launcher` and still has no library game adapter. Building a program does not add its systems to library import.
+mGBA's published binary remains excluded by the checksum policy; it now has a separate [managed source-build pilot](#source-builds-mgba-pilot). **melonDS** now has a pinned source recipe (and support for its verified ZIP-wrapped AppImage). **Dolphin** needs a different acquisition recipe. **shadPS4** and **KytyPS5** install from verified GitHub release assets (Linux SDL ZIP with an inner AppImage, and a Linux x86_64 tarball respectively); shadPS4 opens the SDL build in Big Picture mode (`-b`), with configured extra arguments preserved. Library Play uses the SDL CLI `-g <eboot-or-folder>` and `-f true|false`, with config/saves/shader cache under `<data>/shadps4/xdg-*`. Package extraction for PS4 is in use, and KytyPS5 has Library Play of decrypted folders. Building a program does not by itself add its systems to library import.
 
 See [game-only windows versus displayless execution](#game-only-windows-and-headless-emulation). PCSX2 library launches now include `-nogui`; DuckStation already did. Both still show the actual game window.
 

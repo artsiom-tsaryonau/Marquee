@@ -38,6 +38,8 @@ def render(games):
         "It does not mean the game was finished, that sound was listened to or that",
         "it runs without stutter. Results are from one Fedora PC with an NVIDIA RTX",
         "5090; per-game notes are in [the registry](catalog/compat.json).",
+        "An upstream compatibility report can still say a game does not start.",
+        "Gran Turismo Sport 1.69 races on Marquee's patched shadPS4.",
         "",
         "| Platform | Game | Playable |",
         "| --- | --- | --- |",

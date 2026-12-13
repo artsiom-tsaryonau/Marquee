@@ -33,12 +33,12 @@ pass. Keep normal Play available throughout the rollout.
 | Xenia / Xbox 360 | Pinned Linux build; nested Gamescope/XWayland; isolated content/cache/config/log paths | New Vanquish pilot below; separate acceptance required |
 | Mesen / NES, SNES, GB, GBC, PC Engine | Package the existing runtime and review its display/input backend | Local NES/SNES acceptance only; streamed validation pending |
 | DuckStation / PS1 and PCSX2 / PS2 | Reuse managed builds; private Qt display, required BIOS and persistent cards | Pending |
-| RPCS3 / PS3 | Managed build plus installed firmware/profile; private Qt display and title data | Local God of War III menu acceptance only; streaming pending |
+| RPCS3 / PS3 | Managed build plus installed firmware/profile; private Qt display and title data | Local gameplay includes God of War III's first fight and inFAMOUS 2 on `rpcs3-fixed`. Streaming is still pending |
 | Flycast, melonDS, RMG and FinalBurn Neo | Package each actual runtime, required BIOS and its input configuration | Pending |
 | Shipwright and other native ports/recomps | Runtime-specific SDL/display route and original/generated assets; no engine-only images claiming playable games | Pending |
-| xemu / Xbox | Configure and validate BIOS/MCPX/mutable HDD and disc adapter first | No library Play adapter yet |
-| shadPS4 / PS4 | Title-specific local compatibility first, then private-display packaging | Shadow of the Colossus reaches menus only in shadPS4 (compatibility list #502, v0.21.0); streaming cannot fix missing emulation |
-| PS5 research runtimes | Actual supported game/runtime contract first | No validated library launch or streaming adapter |
+| xemu / Xbox | BIOS, MCPX, hard disk and XISO launch are in place | Forza Motorsport reached local gameplay. Streaming is still pending |
+| shadPS4 / PS4 | Title-specific local play on `shadps4-ngs2`, then private-display packaging | Gran Turismo Sport 1.69 races locally. shadPS4's Linux report says it does not start. Streaming is still pending |
+| PS5 research runtimes | Decrypted-folder Library Play on KytyPS5 | Demon's Souls, PRAGMATA, Guilty Gear and TMNT reached local gameplay. ASTRO BOT reaches its opening scene, then stops at a scene-object assertion. Streaming is still pending |
 
 After the X11 bridge is accepted, migrate Mesen and the Qt runners. Then replace
 pilot-specific game slots with library-owned launch plans: select edition + saved
