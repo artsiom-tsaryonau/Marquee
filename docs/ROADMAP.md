@@ -94,6 +94,12 @@ for a while, not completed, and play checks do not judge sound by themselves.
   patched shadPS4 (revision 5,
   [keyboard and mouse motion](../catalog/source-builds/shadps4/README.md)).
   Open: sound heard, later chapters, other PS3 games on rpcs3-fixed.
+- **Journey (PS3): white cloth banners** (2026-12-13). Plays on the Vulkan
+  renderer, but the banners on ruins draw as flat white; the graphics and CPU
+  accuracy settings tried do not change it (list in the compatibility note).
+  OpenGL draws them correctly, but its picture froze twice on the hidden
+  play-check display while sound continued. Next: try OpenGL on a real screen;
+  if it freezes there too, fix the Vulkan path in rpcs3-fixed.
 - **TMNT: Shredder's Revenge (PS5)** reaches fighting in the first level on
   [kytyps5-fixed](../catalog/source-builds/kytyps5-fixed/README.md) (2026-12-03;
   the release now ignores its keys at the title). Saves work across a restart
