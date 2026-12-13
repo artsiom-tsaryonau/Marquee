@@ -1295,7 +1295,10 @@ fn genesis_archive_becomes_a_playable_cartridge_with_its_own_bios_free_runner() 
     let report = core.intake_archive(&archive_path, false).unwrap();
     assert_eq!(report.outcome, crate::intake::Outcome::Imported);
     assert_eq!(report.system.as_deref(), Some("genesis"));
-    assert_eq!(report.files, vec!["Cartridge (USA).md"]);
+    assert_eq!(
+        report.files,
+        vec!["Cartridge (USA)/game/Cartridge (USA).md"]
+    );
     assert!(archive_path.exists());
     let program = crate::emulators::program_dir(&core.paths, "blastem");
     fs::create_dir_all(&program).unwrap();

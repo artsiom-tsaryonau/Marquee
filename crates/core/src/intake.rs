@@ -275,6 +275,78 @@ fn other_disc_system(dir: &Path, wanted: &[(Entry, PathBuf)]) -> Option<&'static
     }
 }
 
+/// The folder name of a title: without site tags, disc numbers or characters
+/// a file system dislikes. Matches `scripts/library-layout.py`.
+pub(crate) fn folder_title(title: &str) -> String {
+    let mut name = String::with_capacity(title.len());
+    let mut rest = title;
+    while let Some(c) = rest.chars().next() {
+        let skipped = ["(axekin.com)", "(Digital)"]
+            .into_iter()
+            .find(|tag| rest.starts_with(tag))
+            .map(str::len)
+            .or_else(|| {
+                (c == '[')
+                    .then(|| rest.find(']').map(|end| end + 1))
+                    .flatten()
+            })
+            .or_else(|| {
+                let number = rest.strip_prefix("(Disc ")?;
+                let digits = number.find(|c: char| !c.is_ascii_digit())?;
+                (digits > 0 && number[digits..].starts_with(')')).then_some(7 + digits)
+            });
+        if let Some(length) = skipped {
+            rest = &rest[length..];
+            continue;
+        }
+        match c {
+            '™' | '®' => {}
+            '\\' | '/' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => name.push(' '),
+            c => name.push(c),
+        }
+        rest = &rest[c.len_utf8()..];
+    }
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    match name.trim_matches([' ', '.']) {
+        "" => "game".into(),
+        name => name.into(),
+    }
+}
+
+/// Give a new set the BIOS another set already has beside it, as a hard link.
+fn link_neogeo_bios(game: &Path) {
+    let beside = game.join("neogeo.zip");
+    let Some(root) = game.parent().and_then(Path::parent) else {
+        return;
+    };
+    let bios = fs::read_dir(root).ok().and_then(|dirs| {
+        dirs.filter_map(|d| d.ok())
+            .map(|d| d.path().join("game/neogeo.zip"))
+            .find(|bios| bios.is_file())
+    });
+    if let Some(bios) = bios.filter(|_| !beside.exists()) {
+        // Without it the set is listed as incomplete, which says what to do.
+        let _ = fs::hard_link(bios, beside);
+    }
+}
+
+/// The title folder under `root` for these files (paths inside `game/`): the
+/// one that already holds all of them, whatever it is called, else `name`.
+fn title_folder(root: &Path, name: &str, files: &[(PathBuf, u64)]) -> String {
+    let held = fs::read_dir(root).ok().and_then(|dirs| {
+        dirs.filter_map(|d| d.ok()).find(|d| {
+            let game = d.path().join("game");
+            files
+                .iter()
+                .all(|(rel, size)| fs::metadata(game.join(rel)).is_ok_and(|m| m.len() == *size))
+        })
+    });
+    match held.and_then(|d| d.file_name().into_string().ok()) {
+        Some(held) => held,
+        None => name.into(),
+    }
+}
+
 /// Move published files to another system's folder, keeping their layout.
 fn move_published(from: &Path, to: &Path, wanted: &[(Entry, PathBuf)]) -> Result<()> {
     if let Some((_, rel)) = wanted.iter().find(|(_, rel)| to.join(rel).exists()) {
@@ -340,7 +412,7 @@ impl Core {
             if !collection.is_dir() {
                 return Err(AppError::new("STORAGE_OFFLINE", "The configured collection folder is unavailable. Reconnect it or change Storage settings before importing."));
             }
-            let dir = collection.join("library/imported-roms").join(system);
+            let dir = collection.join("library").join(system);
             fs::create_dir_all(&dir)?;
             if catalog::by_id(system).is_ok() {
                 self.add_root(system, dir.clone(), None)?;
@@ -414,26 +486,22 @@ impl Core {
                 format!("{label} is already in the library."),
             ));
         }
-        let name: std::ffi::OsString = match game.root.file_name() {
-            Some(name) => name.to_os_string(),
-            None => match source {
-                Source::Archive(_) => archive.file_stem(),
-                Source::Disk(_) => archive.file_name(),
-            }
-            .map(|n| n.to_os_string())
-            .unwrap_or_else(|| info.title_id.clone().into()),
-        };
-        let wanted: Vec<(Entry, PathBuf)> = entries
+        let name = format!("{} [{}]", folder_title(&info.title), info.title_id);
+        let inside: Vec<(Entry, PathBuf)> = entries
             .iter()
             .filter_map(|e| {
                 let inside = e.rel.strip_prefix(&game.root).ok()?;
                 (!e.rel.components().any(|c| c.as_os_str() == "__MACOSX"))
-                    .then(|| (e.clone(), Path::new(&name).join(inside)))
+                    .then(|| (e.clone(), inside.to_path_buf()))
             })
+            .collect();
+        let wanted: Vec<(Entry, PathBuf)> = inside
+            .into_iter()
+            .map(|(e, rel)| (e, Path::new(&name).join("game").join(rel)))
             .collect();
         let outside = entries.len() - wanted.len();
         let root = self.intake_root(info.system)?;
-        let dest = root.join(&name);
+        let dest = root.join(&name).join("game");
         if dest.exists() {
             let same = wanted
                 .iter()
@@ -468,7 +536,8 @@ impl Core {
                 require_program(&staging.join(rel))?;
             }
             source.extract(archive, &rest, &staging)?;
-            fs::rename(staging.join(&name), &dest)?;
+            fs::create_dir_all(root.join(&name))?;
+            fs::rename(staging.join(&name).join("game"), &dest)?;
             Ok(())
         })();
         let _ = fs::remove_dir_all(&staging);
@@ -479,12 +548,7 @@ impl Core {
                 " {outside} file(s) outside the game folder were left out."
             ));
         }
-        let mut done = report(
-            Outcome::Imported,
-            Some(dest),
-            vec![name.to_string_lossy().into_owned()],
-            message,
-        );
+        let mut done = report(Outcome::Imported, Some(dest), vec![name.clone()], message);
         if delete_source && matches!(source, Source::Archive(_)) && outside == 0 {
             let verified = wanted
                 .iter()
@@ -573,6 +637,13 @@ impl Core {
                 .file_name()
                 .map(|n| n.to_os_string())
                 .unwrap_or_else(|| "set.zip".into());
+            let size = fs::metadata(archive)?.len();
+            let title = title_folder(
+                &dest_dir,
+                &folder_title(&stem),
+                &[(name.clone().into(), size)],
+            );
+            let dest_dir = dest_dir.join(title).join("game");
             let dest = dest_dir.join(&name);
             if dest.exists() {
                 return Ok(report(
@@ -583,7 +654,9 @@ impl Core {
                     "This set is already in the library.".into(),
                 ));
             }
+            fs::create_dir_all(&dest_dir)?;
             fs::copy(archive, &dest)?;
+            link_neogeo_bios(&dest_dir);
             let mut rep = report(
                 Outcome::KeptArchive,
                 Some("neogeo".into()),
@@ -635,31 +708,37 @@ impl Core {
             dir
         };
 
-        // One file goes straight in; several keep a folder named after the archive.
-        let folder = playable.len() > 1;
-        let common_top = {
-            let first = playable[0].rel.components().next();
-            first.filter(|f| {
-                playable.len() > 1
-                    && playable.iter().all(|e| {
-                        e.rel.components().count() > 1 && e.rel.components().next() == Some(*f)
-                    })
-            })
-        };
-        let wanted: Vec<(Entry, PathBuf)> = playable
+        // Every game gets `<title>/game/`; a folder the archive already had at
+        // the top is that title's folder.
+        let common_top = playable[0].rel.components().next().filter(|f| {
+            playable.len() > 1
+                && playable.iter().all(|e| {
+                    e.rel.components().count() > 1 && e.rel.components().next() == Some(*f)
+                })
+        });
+        let inside: Vec<(PathBuf, u64)> = playable
             .iter()
             .map(|e| {
-                let rel: PathBuf = match (folder, common_top) {
-                    (false, _) => e
+                let rel = match common_top {
+                    Some(top) => e.rel.strip_prefix(top).unwrap_or(&e.rel).to_path_buf(),
+                    None if playable.len() == 1 => e
                         .rel
                         .file_name()
                         .map(PathBuf::from)
                         .unwrap_or_else(|| e.rel.clone()),
-                    (true, Some(_)) => e.rel.clone(),
-                    (true, None) => Path::new(&stem).join(&e.rel),
+                    None => e.rel.clone(),
                 };
-                (e.clone(), rel)
+                (rel, e.size)
             })
+            .collect();
+        let name = common_top
+            .map(|top| top.as_os_str().to_string_lossy().into_owned())
+            .unwrap_or_else(|| stem.clone());
+        let title = title_folder(&dest_dir, &folder_title(&name), &inside);
+        let wanted: Vec<(Entry, PathBuf)> = playable
+            .iter()
+            .zip(inside)
+            .map(|(e, (rel, _))| (e.clone(), Path::new(&title).join("game").join(rel)))
             .collect();
 
         // .cue/.iso are only a guess until the disc is read, so an earlier import
@@ -971,8 +1050,8 @@ mod tests {
         let r = c.intake_archive(&zip, true).unwrap();
         assert_eq!(r.outcome, Outcome::Imported);
         assert_eq!(r.system.as_deref(), Some("ds"));
-        assert_eq!(r.files, vec!["Game (Spain).nds"]);
-        let dest = r.dest.unwrap().join("Game (Spain).nds");
+        assert_eq!(r.files, vec!["Game (Spain)/game/Game (Spain).nds"]);
+        let dest = r.dest.unwrap().join(&r.files[0]);
         assert_eq!(fs::read(dest).unwrap(), b"nds-bytes");
         assert!(r.source_removed && !zip.exists());
         // Second time: nothing to do.
@@ -996,12 +1075,41 @@ mod tests {
         let r = c.intake_archive(&zip, false).unwrap();
         assert_eq!(r.system.as_deref(), Some("ps1"));
         let dest = r.dest.unwrap();
-        assert!(dest.join("Disc (USA)/Disc (USA).cue").is_file());
+        assert!(dest.join("Disc (USA)/game/Disc (USA).cue").is_file());
         assert!(fs::read_dir(&dest).unwrap().flatten().all(|e| !e
             .file_name()
             .to_string_lossy()
             .starts_with(".marquee-intake")));
         assert!(zip.exists());
+    }
+
+    #[test]
+    fn a_title_folder_is_named_like_the_layout_script_names_it() {
+        for (title, name) in [
+            (
+                "Final Fantasy VII (axekin.com) (Disc 2)",
+                "Final Fantasy VII",
+            ),
+            ("MOTORSTORM®: PACIFIC RIFT", "MOTORSTORM PACIFIC RIFT"),
+            ("Game [SLUS-00594] (Spain).", "Game (Spain)"),
+            ("...", "game"),
+        ] {
+            assert_eq!(folder_title(title), name);
+        }
+    }
+
+    #[test]
+    fn a_disc_already_in_a_titled_folder_is_not_added_again() {
+        let tmp = tempfile::tempdir().unwrap();
+        let c = core(&tmp.path().join("data"));
+        let zip = tmp.path().join("Game.zip");
+        make_zip(&zip, &[("Game.nds", b"nds-bytes")]);
+        let first = c.intake_archive(&zip, false).unwrap();
+        let root = first.dest.unwrap();
+        fs::rename(root.join("Game"), root.join("Game [ABCD]")).unwrap();
+        let again = c.intake_archive(&zip, false).unwrap();
+        assert_eq!(again.outcome, Outcome::AlreadyPresent);
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
     }
 
     #[test]
@@ -1030,7 +1138,7 @@ mod tests {
             ],
         );
         let report = c.intake_archive(&archive, false).unwrap();
-        let imported = report.dest.unwrap().join("Disc/Disc.cue");
+        let imported = report.dest.unwrap().join("Disc/game/Disc.cue");
         assert_eq!(crate::cue::manifest(&imported).unwrap().tracks.len(), 2);
         assert_eq!(fs::read(&imported).unwrap().len(), cue.len());
         // Simulate a copy extracted by the old importer: same path and size.
@@ -1063,7 +1171,7 @@ mod tests {
         );
         let report = c.intake_archive(&archive, false).unwrap();
         assert_eq!(report.outcome, Outcome::Imported);
-        let imported = report.dest.unwrap().join("Moto/Moto (site).cue");
+        let imported = report.dest.unwrap().join("Moto/game/Moto (site).cue");
         let sheet = crate::cue::manifest(&imported).unwrap();
         assert_eq!(sheet.tracks[0].file, "Moto   (Track 1) (site).bin");
         assert_eq!(sheet.tracks[1].file, "Moto   (Track 2) (site).bin");
@@ -1100,7 +1208,7 @@ mod tests {
         assert_eq!(report.system.as_deref(), Some("xbox"));
         let dest = report.dest.unwrap();
         assert!(dest.ends_with("xbox"));
-        assert!(dest.join("Halo.iso").is_file());
+        assert!(dest.join("Halo/game/Halo.iso").is_file());
     }
 
     #[test]
@@ -1125,7 +1233,7 @@ mod tests {
         assert_eq!(report.system.as_deref(), Some("saturn"));
         let dest = report.dest.unwrap();
         assert!(dest.ends_with("saturn"));
-        assert!(dest.join("Nights/Nights.cue").is_file());
+        assert!(dest.join("Nights/game/Nights.cue").is_file());
         let ps1 = c.existing_root("ps1").unwrap();
         assert!(ps1.is_none_or(|dir| !dir.join("Nights").exists()));
         let roots = c.snapshot().unwrap().roots;
@@ -1138,7 +1246,7 @@ mod tests {
         fs::rename(dest.join("Nights"), ps1.join("Nights")).unwrap();
         let moved = c.intake_archive(&archive, false).unwrap();
         assert_eq!(moved.system.as_deref(), Some("saturn"));
-        assert!(dest.join("Nights/Nights.cue").is_file());
+        assert!(dest.join("Nights/game/Nights.cue").is_file());
         assert!(!ps1.join("Nights").exists());
 
         let ps1_archive = tmp.path().join("Other.zip");
@@ -1170,13 +1278,13 @@ mod tests {
         assert_eq!(report.system.as_deref(), Some("dreamcast"));
         let dest = report.dest.unwrap();
         assert!(dest.ends_with("dreamcast"));
-        assert!(dest.join("VP/VP.cue").is_file());
+        assert!(dest.join("VP/game/VP.cue").is_file());
         // A copy stranded in the PlayStation folder is moved on the next import.
         let ps1 = c.intake_root("ps1").unwrap();
         fs::rename(dest.join("VP"), ps1.join("VP")).unwrap();
         let moved = c.intake_archive(&archive, false).unwrap();
         assert_eq!(moved.system.as_deref(), Some("dreamcast"));
-        assert!(dest.join("VP/VP.cue").is_file());
+        assert!(dest.join("VP/game/VP.cue").is_file());
         assert!(!ps1.join("VP").exists());
     }
 
@@ -1240,7 +1348,7 @@ mod tests {
             assert_eq!(report.outcome, Outcome::Imported);
             assert_eq!(report.system.as_deref(), Some("ds"));
             assert_eq!(
-                fs::read(report.dest.unwrap().join("Game.nds")).unwrap(),
+                fs::read(report.dest.unwrap().join("download/game/Game.nds")).unwrap(),
                 b"synthetic cartridge bytes\n"
             );
             assert_eq!(fs::read(&source).unwrap(), before);

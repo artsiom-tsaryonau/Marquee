@@ -222,7 +222,7 @@ impl Core {
         ];
         if let Some(root) = &collection_root {
             locations.push(location("sources", "sources", "Retained original inputs", Path::new(root).join("sources"), "Original archives, firmware inputs and provenance. Do not infer that every input is installed."));
-            locations.push(location("collection-library", "library", "Collection ROM folders", Path::new(root).join("library/imported-roms"), "Default for immediate archive intake when a platform has no existing folder. Existing roots take precedence."));
+            locations.push(location("collection-library", "library", "Collection ROM folders", Path::new(root).join("library"), "Default for immediate archive intake when a platform has no existing folder. Existing roots take precedence."));
         }
         if let Some(inbox) = &bios_inbox {
             locations.push(location(
@@ -498,7 +498,7 @@ mod tests {
         assert_eq!(core.intake_root("nes").unwrap(), original);
         assert_eq!(
             core.intake_root("snes").unwrap(),
-            collection.join("library/imported-roms/snes")
+            collection.join("library/snes")
         );
         assert!(core
             .snapshot()
@@ -554,7 +554,7 @@ mod tests {
         core.storage_set_folder("collection", collection.to_str())
             .unwrap();
         let selected = core.intake_root("nes").unwrap();
-        assert_eq!(selected, collection.join("library/imported-roms/nes"));
+        assert_eq!(selected, collection.join("library/nes"));
         assert_ne!(selected, managed);
     }
 }

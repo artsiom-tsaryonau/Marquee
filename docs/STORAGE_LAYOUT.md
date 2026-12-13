@@ -96,8 +96,10 @@ and `saves/<platform>/` links to the emulators' save folders (several titles
 share one memory card, so the links are per platform, not per title). Undo
 journals and database backups are in `~/Games/Marquee/.storage/`. Still to do:
 the leftovers in `library/imported-roms/` and the empty `gb` and `pce` library
-folders under `~/Projects/Marquee/roms/`. `add` still puts new files straight
-into `library/<platform>/`, and nothing watches `inbox/`.
+folders under `~/Projects/Marquee/roms/`. `add` puts archives, folders and
+loose files in `library/<platform>/<Title [ID]>/game/` (the ID only when the game
+names one); `.pkg` conversion, `.marquee` import and the Xbox 360 route still use
+their own folders. Nothing watches `inbox/`.
 
 Order:
 

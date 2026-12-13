@@ -28,7 +28,7 @@ fn failed_archive_returns_failure_but_later_imports_and_the_scan_complete() {
         .unwrap()
         .contains("INTAKE_FAILED: 1 of 2"));
     assert_eq!(
-        fs::read(data.join("roms/ds/Game.nds")).unwrap(),
+        fs::read(data.join("roms/ds/z-good/game/Game.nds")).unwrap(),
         b"synthetic cartridge bytes\n"
     );
     assert!(bad.exists() && good.exists());

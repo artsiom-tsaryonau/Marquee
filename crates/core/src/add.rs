@@ -614,7 +614,7 @@ mod tests {
         assert!(report.changed, "{}", report.message);
         let root = c.intake_root("ps5").unwrap();
         assert_eq!(
-            fs::read(root.join("Folder Game/data/notes.txt")).unwrap(),
+            fs::read(root.join("Folder Game [PPSA00001]/game/data/notes.txt")).unwrap(),
             b"game data, not junk"
         );
         assert!(!root.join("read me.txt").exists());
@@ -663,7 +663,9 @@ mod tests {
         assert!(report.changed && !report.source_removed);
         assert!(game.join("eboot.bin").is_file());
         let root = c.intake_root("ps5").unwrap();
-        assert!(root.join("My Game/eboot.bin").is_file());
+        assert!(root
+            .join("Folder Game [PPSA00001]/game/eboot.bin")
+            .is_file());
     }
 
     #[test]
@@ -678,7 +680,11 @@ mod tests {
         zip_of(&zip, &[("Small.iso", &iso)]);
         let report = c.add_path(&zip, &AddOptions::default()).unwrap();
         assert!(report.message.contains("SCES_517.19"), "{}", report.message);
-        assert!(c.intake_root("ps2").unwrap().join("Small.iso").is_file());
+        assert!(c
+            .intake_root("ps2")
+            .unwrap()
+            .join("small/game/Small.iso")
+            .is_file());
         // A second time it is found where it went.
         let again = c.intake_archive(&zip, false).unwrap();
         assert_eq!(again.outcome, Outcome::AlreadyPresent);
@@ -726,7 +732,7 @@ mod tests {
         let report = c.add_path(&zip, &AddOptions::default()).unwrap();
         assert_eq!(report.plan.system.as_deref(), Some("genesis"));
         let root = c.intake_root("genesis").unwrap();
-        assert!(root.join("Game.md").is_file());
+        assert!(root.join("cart/game/Game.md").is_file());
         assert!(!root.join("README.md").exists());
         let loose = tmp.path().join("Loose.md");
         fs::write(&loose, rom).unwrap();
