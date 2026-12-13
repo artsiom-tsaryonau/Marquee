@@ -19,7 +19,7 @@ The checkout holds no loose game downloads. Local-only (git-ignored) and links:
 
 | Path | Holds |
 | --- | --- |
-| `roms`, `sample_images` | Links the library still uses; keep them |
+| `sample_images` | A link the library's records may still use; keep it |
 | `data/` | Earlier pilot data; a streaming setting points into `data/streaming-pilot`. `data/diag/` has a save backup and the cleanup log |
 
 Under `~/Games/Marquee/sources/`: `not-yet-supported/{ps3,vita,neogeo}` (files
@@ -94,9 +94,10 @@ Status, 2026-12-13: every console game is in
 that has games. BIOS, firmware, keys and licences are in `system/<platform>/`,
 and `saves/<platform>/` links to the emulators' save folders (several titles
 share one memory card, so the links are per platform, not per title). Undo
-journals and database backups are in `~/Games/Marquee/.storage/`. Still to do:
-the leftovers in `library/imported-roms/` and the empty `gb` and `pce` library
-folders under `~/Projects/Marquee/roms/`. `add` puts archives, folders and
+journals and database backups are in `~/Games/Marquee/.storage/`. The `roms`
+link and `library/imported-roms/` are gone (their notes are in
+`sources/imported-roms-notes/`), so the migration record further down is history
+for them. `add` puts archives, folders and
 loose files in `library/<platform>/<Title [ID]>/game/` (the ID only when the game
 names one); `.pkg` conversion, `.marquee` import and the Xbox 360 route still use
 their own folders. Nothing watches `inbox/`.
@@ -111,7 +112,7 @@ Order:
 3. Move one small platform and launch a game from it; try the PSN and Vita link
    (done).
 4. Move the rest, then `system/`, `saves/` and `inbox/`; drop the `roms` link and
-   `library/imported-roms/`.
+   `library/imported-roms/` (done).
 5. Write `marquee.json` and `config/` into each folder; make `export` use them,
    and point `add` at the same layout.
 
