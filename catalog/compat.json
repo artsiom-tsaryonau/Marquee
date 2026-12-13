@@ -3,6 +3,14 @@
   "games": [
     {
       "system": "ps3",
+      "key": "NPUA80698",
+      "title": "Uncharted 2: Among Thieves",
+      "status": "gameplay",
+      "checked": "2026-12-13",
+      "note": "US PSN Game of the Year package installed with its .rap. Needs Write Color Buffers (seeded): without it the game stays on the loading mark, or the menu is black. Title menu, New Game, save, opening of chapter 1 with movement input. Sound recorded, not listened to. Multiplayer not tried."
+    },
+    {
+      "system": "ps3",
       "key": "NPEA00288",
       "title": "Journey",
       "status": "gameplay",
@@ -161,7 +169,7 @@
       "key": "BCES00129",
       "status": "gameplay",
       "checked": "2026-11-28",
-      "note": "Driving. Needs its disc key; Write Color Buffers. Update 1.03 installed; add-ons need licences.",
+      "note": "Driving. Needs its disc key; Write Color Buffers. Update 1.03 installed; add-ons need licences. 2026-12-13: Adrenaline Pack installed with its .rap; the game boots to the Festival. The pack's tracks were not raced.",
       "runner": "rpcs3",
       "upstream": "RPCS3: Playable.",
       "title": "MOTORSTORM®: PACIFIC RIFT"

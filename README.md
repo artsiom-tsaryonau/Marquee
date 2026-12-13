@@ -105,6 +105,7 @@ Gran Turismo Sport 1.69 races on Marquee's patched shadPS4.
 | PlayStation 3 | MOTORSTORM®: PACIFIC RIFT | Yes |
 | PlayStation 3 | MotorStorm™ | Yes |
 | PlayStation 3 | SOULCALIBUR V | Yes |
+| PlayStation 3 | Uncharted 2: Among Thieves | Yes |
 | PlayStation 4 | Bloodborne | Yes |
 | PlayStation 4 | Ghost of Tsushima | Not tested: starts |
 | PlayStation 4 | Gran Turismo Sport | Yes |
