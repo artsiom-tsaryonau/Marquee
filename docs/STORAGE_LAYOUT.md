@@ -39,7 +39,10 @@ No library entry pointed at a missing file (154 entries).
 | Windows games | `~/.local/share/marquee/windows/` |
 | Ren'Py games | `~/MEGA downloads/` |
 | Game packages (a second copy of installed games) | `~/Games/Marquee/packages/<system>/` |
-| Kept inputs, firmware, keys | `~/Games/Marquee/sources/` |
+| BIOS, firmware, keys, licences (originals) | `~/Games/Marquee/system/<platform>/` |
+| Links to live saves | `~/Games/Marquee/saves/<platform>/` |
+| Drop folder for new downloads | `~/Games/Marquee/inbox/` |
+| Kept archives and other inputs | `~/Games/Marquee/sources/` |
 | Saves backups | `~/Games/Marquee/save-backups/` |
 | Emulators, builds, their saves and settings | `~/.local/share/marquee/` |
 
@@ -87,12 +90,14 @@ needs to be looked up by hand.
   does not add a game twice when it can reach it both ways.
 
 Status, 2026-12-13: every console game is in
-`library/<platform>/<Title [ID]>/game/` (journals and database backups in
-`~/Games/Marquee/.storage/`). Launched from the new layout: every platform that
-has games. Still to do: the rest of `system/`, then `saves/` and `inbox/`, the
-leftovers in `library/imported-roms/`, and the empty `gb` and `pce` library
+`library/<platform>/<Title [ID]>/game/`, launched from there on every platform
+that has games. BIOS, firmware, keys and licences are in `system/<platform>/`,
+and `saves/<platform>/` links to the emulators' save folders (several titles
+share one memory card, so the links are per platform, not per title). Undo
+journals and database backups are in `~/Games/Marquee/.storage/`. Still to do:
+the leftovers in `library/imported-roms/` and the empty `gb` and `pce` library
 folders under `~/Projects/Marquee/roms/`. `add` still puts new files straight
-into `library/<platform>/`.
+into `library/<platform>/`, and nothing watches `inbox/`.
 
 Order:
 
