@@ -126,10 +126,15 @@ pub fn parse_sfo(b: &[u8]) -> Result<Metadata> {
                 ) {
                     let text = std::str::from_utf8(&value[..value.len() - 1])
                         .map_err(|_| invalid("Invalid PARAM.SFO text encoding"))?;
+                    let text = if key == "TITLE" {
+                        one_line(text)
+                    } else {
+                        text.to_string()
+                    };
                     if text.len() > 1024 || text.chars().any(char::is_control) {
                         return Err(invalid("Invalid PARAM.SFO identity text"));
                     }
-                    fields.insert(key, text.to_string());
+                    fields.insert(key, text);
                 }
             }
             0x0404 if len == 4 => {}
@@ -167,6 +172,16 @@ pub fn parse_sfo(b: &[u8]) -> Result<Metadata> {
             .filter(|v| !v.is_empty())
             .cloned(),
     })
+}
+
+/// Long titles are stored wrapped over two lines.
+fn one_line(title: &str) -> String {
+    title
+        .split(['\r', '\n'])
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn plain_file(root: &Path, path: &Path) -> bool {
@@ -546,6 +561,15 @@ impl crate::Core {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_title_wrapped_over_two_lines_reads_as_one() {
+        assert_eq!(
+            super::one_line("Among Thieves\r\n 1.10"),
+            "Among Thieves 1.10"
+        );
+        assert_eq!(super::one_line("Journey"), "Journey");
+    }
+
     use super::*;
     use sha2::{Digest, Sha256};
     use std::io::Write;
