@@ -217,9 +217,13 @@ for a while, not completed, and play checks do not judge sound by themselves.
     [README](https://github.com/JulioCacko/The-Order-1886_pc) describes the
     game's own code on the PC's processor, the PS4 system interfaces rewritten
     for this title and a video core derived from shadPS4 (source published,
-    GPL-2.0-or-later). So first try The Order on the patched shadPS4 build,
-    which has not been done; if it fails, find out why, and move fixes over only
-    if that is small. Otherwise keep it as a separate port.
+    GPL-2.0-or-later). Tried on the patched shadPS4 (2026-12-13): it stops
+    about 31 s in. Compute shader `0x804aeead` takes a texture descriptor's
+    offset from a branch (`Phi`), which the SRT walker
+    (`flatten_extended_userdata_pass.cpp`) cannot follow, so the descriptors read
+    are garbage: first an impossible tile mode (rejecting it gets past that),
+    then a failed image allocation. Next: compare the port's handling of that
+    pass; move it over only if small, else keep the port.
 - **ASTRO BOT (PS5)** (added 2026-12-10) closes 14 s after launch on KytyPS5:
   "unsupported texture mip view changes physical layout" (`descriptors.cpp:596`).
 - **TEKKEN 8 (PS5)** cannot run: both downloads have zeroed program files.
