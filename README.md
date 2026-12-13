@@ -97,6 +97,7 @@ Gran Turismo Sport 1.69 races on Marquee's patched shadPS4.
 | PlayStation 3 | Demon's Souls | Yes |
 | PlayStation 3 | God of War® III | Yes |
 | PlayStation 3 | inFAMOUS 2 | Yes |
+| PlayStation 3 | Journey | Yes |
 | PlayStation 3 | KILLZONE | Yes |
 | PlayStation 3 | Killzone 2 | Yes |
 | PlayStation 3 | Killzone 3 | Yes |
