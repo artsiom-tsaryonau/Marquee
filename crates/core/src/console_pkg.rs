@@ -245,13 +245,15 @@ impl Core {
         }
         check_program_in_place(&game_dir, &source, &entries, game)?;
         let label = format!("{} [{}]", info.title, info.title_id);
-        let dest = root.join(folder_name(&label));
+        let folder = root.join(crate::intake::title_label(&info.title, &info.title_id));
+        let dest = folder.join("game");
         if dest.exists() {
             return Err(invalid(format!(
                 "{} exists already. Nothing was changed.",
                 dest.display()
             )));
         }
+        fs::create_dir_all(&folder)?;
         fs::rename(&game_dir, &dest)?;
         Ok(format!("Added {label}: {} files.", entries.len()))
     }
@@ -384,20 +386,6 @@ fn find_game(base: &Path) -> Option<PathBuf> {
     None
 }
 
-fn folder_name(label: &str) -> String {
-    let name: String = label
-        .chars()
-        .map(|c| {
-            if "/\\:*?\"<>|".contains(c) || c.is_control() {
-                ' '
-            } else {
-                c
-            }
-        })
-        .collect();
-    name.split_whitespace().collect::<Vec<_>>().join(" ")
-}
-
 /// Unpack only the files under `keep/` of a `.tar.gz`.
 fn unpack_tar_gz(archive: &Path, to: &Path, keep: &str) -> Result<()> {
     let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(fs::File::open(archive)?));
@@ -468,7 +456,9 @@ mod tests {
             .unwrap();
         assert!(message.contains("PPSA00002"), "{message}");
         let root = c.intake_root("ps5").unwrap();
-        assert!(root.join("Packed Game [PPSA00002]/eboot.bin").is_file());
+        assert!(root
+            .join("Packed Game [PPSA00002]/game/eboot.bin")
+            .is_file());
         assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
         assert!(package.exists());
     }

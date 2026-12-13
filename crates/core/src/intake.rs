@@ -330,6 +330,14 @@ fn link_neogeo_bios(game: &Path) {
     }
 }
 
+/// `Title [ID]`, or only the title when the game names no ID.
+pub(crate) fn title_label(title: &str, title_id: &str) -> String {
+    match title_id {
+        "" => folder_title(title),
+        id => format!("{} [{id}]", folder_title(title)),
+    }
+}
+
 /// The title folder under `root` for these files (paths inside `game/`): the
 /// one that already holds all of them, whatever it is called, else `name`.
 fn title_folder(root: &Path, name: &str, files: &[(PathBuf, u64)]) -> String {
@@ -486,7 +494,7 @@ impl Core {
                 format!("{label} is already in the library."),
             ));
         }
-        let name = format!("{} [{}]", folder_title(&info.title), info.title_id);
+        let name = title_label(&info.title, &info.title_id);
         let inside: Vec<(Entry, PathBuf)> = entries
             .iter()
             .filter_map(|e| {

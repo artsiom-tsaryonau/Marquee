@@ -215,7 +215,35 @@ impl Core {
                 files_written,
             });
         }
+        self.adopt_ps3_installs(&hdd.join("game"), &done)?;
         Ok(done)
+    }
+}
+
+impl Core {
+    /// Move newly installed games (not update data) into the library.
+    fn adopt_ps3_installs(&self, games: &Path, done: &[Installed]) -> Result<()> {
+        let found: Vec<_> = done
+            .iter()
+            .filter(|i| fs::symlink_metadata(&i.destination).is_ok_and(|m| m.is_dir()))
+            .filter_map(|i| {
+                let raw = fs::read(i.destination.join("PARAM.SFO")).ok()?;
+                let sfo = crate::ps3::parse_sfo(&raw).ok()?;
+                (sfo.category == "HG").then_some((i.destination.clone(), sfo))
+            })
+            .collect();
+        if found.is_empty() {
+            return Ok(());
+        }
+        // Listed at the emulator's path first: that is where RPCS3 boots it.
+        let games = fs::canonicalize(games)?;
+        let label = crate::catalog::by_id("ps3")?.display_name;
+        let root = self.add_root("ps3", games, Some(label))?;
+        self.scan(Some(&root.id), None)?;
+        for (installed, sfo) in found {
+            self.adopt_install("ps3", &installed, &sfo.title, &sfo.title_id)?;
+        }
+        Ok(())
     }
 }
 

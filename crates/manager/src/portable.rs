@@ -115,6 +115,8 @@ pub fn check(manifest: &Manifest) -> Result<()> {
         let ps3_update = manifest.platform == "ps3" && !manifest.title_id.is_empty();
         let allowed = match part {
             "game" => true,
+            // Per-title settings; the importer writes only the names it knows.
+            "config" => true,
             "update" => ps4 || ps3_update,
             "addcont" => ps4,
             "extra" => manifest.platform == "switch" && !rest.contains('/'),

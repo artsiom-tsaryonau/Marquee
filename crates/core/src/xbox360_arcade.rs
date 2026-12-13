@@ -41,7 +41,13 @@ fn file_name(identity: &Disc) -> String {
 
 /// Copy `size` bytes at `offset` of `source` to a new file, never replacing one.
 fn place(source: &Path, offset: u64, size: u64, out: &Path, identity: &Disc) -> Result<ArcadeGame> {
-    let target = out.join(file_name(identity));
+    let target = out
+        .join(crate::intake::title_label(
+            identity.name.as_deref().unwrap_or("Arcade game"),
+            &identity.title_id,
+        ))
+        .join("game")
+        .join(file_name(identity));
     let game = |added| ArcadeGame {
         name: identity.name.clone().unwrap_or_default(),
         title_id: identity.title_id.clone(),
@@ -51,6 +57,7 @@ fn place(source: &Path, offset: u64, size: u64, out: &Path, identity: &Disc) -> 
     if target.symlink_metadata().is_ok() {
         return Ok(game(false));
     }
+    fs::create_dir_all(target.parent().expect("inside the title folder"))?;
     let mut input = File::open(source)?;
     input.seek(SeekFrom::Start(offset))?;
     let mut part = tempfile::Builder::new()
@@ -120,6 +127,10 @@ mod tests {
         let editions = core.snapshot().unwrap().editions;
         assert_eq!(editions.len(), 1);
         assert_eq!(editions[0].title, "Taxi: Game");
+        assert!(out
+            .join("Taxi Game [58410A34]/game")
+            .join(first[0].file.file_name().unwrap())
+            .is_file());
         assert_eq!(fs::read_dir(&out).unwrap().count(), 1);
     }
 }

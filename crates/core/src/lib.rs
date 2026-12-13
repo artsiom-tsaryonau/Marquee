@@ -16,6 +16,7 @@ pub mod discs;
 pub mod downloads;
 pub mod emulators;
 pub mod error;
+pub mod game_folder;
 mod game_images;
 pub mod game_media;
 mod game_version;
@@ -251,6 +252,13 @@ impl Core {
             }
         }
         let report = self.with_db(|db| library::scan_root(db, root_id))?;
+        drop(_storage_gate);
+        if report.added > 0 {
+            // Describe the new game folders; a failure must not fail the scan.
+            if let Err(error) = self.describe_games(false) {
+                eprintln!("game description: {error}");
+            }
+        }
         if let Some(sink) = sink {
             sink.emit(CoreEvent::ScanFinished {
                 report: report.clone(),

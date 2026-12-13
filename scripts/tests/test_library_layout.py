@@ -116,6 +116,24 @@ class LayoutTest(unittest.TestCase):
         self.assertIn("library/snes/Yoshi/game/Yoshi.sfc", files)
         self.assertIn("library/snes/Yoshi [DEMO]/game/Demo.sfc", files)
 
+    def test_a_title_folder_that_holds_the_game_gets_a_game_folder(self):
+        title = self.root / "library/ps5/Big [ID1]"
+        title.mkdir(parents=True)
+        (title / "eboot.bin").write_text("e")
+        db = sqlite3.connect(self.data / "library.db")
+        db.execute("insert into editions values ('9','ps5','Big',null)")
+        db.execute("insert into media values ('9','9',?,'ID1')", (bytes(title / "eboot.bin"),))
+        db.commit()
+        db.close()
+        before = self.state()
+        with contextlib.redirect_stdout(io.StringIO()):
+            journal = layout.apply(self.data, self.root, ["ps5"])
+        self.assertEqual([p.name for p in title.iterdir()], ["game"])
+        self.assertTrue((title / "game/eboot.bin").is_file())
+        with contextlib.redirect_stdout(io.StringIO()):
+            layout.rollback(journal)
+        self.assertEqual(self.state(), before)
+
     def test_runs_in_one_second_keep_their_own_journals(self):
         with contextlib.redirect_stdout(io.StringIO()):
             first = layout.apply(self.data, self.root, ["snes"])

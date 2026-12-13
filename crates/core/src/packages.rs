@@ -283,7 +283,7 @@ fn in_folder_save(path: &str) -> bool {
 }
 
 /// The 16-digit Switch ID written in brackets in a file name.
-fn switch_id(name: &str) -> Option<u64> {
+pub(crate) fn switch_id(name: &str) -> Option<u64> {
     name.split('[').skip(1).find_map(|part| {
         let id = part.split(']').next()?;
         (id.len() == 16)
@@ -457,7 +457,12 @@ fn plan_export(db: &Db, paths: &Paths, edition_id: &str) -> Result<Plan> {
             .parent()
             .ok_or_else(|| invalid("expected an installed PS3 game folder"))?;
         entry = PS3_INSTALLED_ENTRY.into();
-        title_id = file_name(game)?;
+        // Scanned through the library instead of the emulator's link, the
+        // folder is `game`; the ID is then in PARAM.SFO.
+        title_id = match crate::library::ps3_folder_param(&media.path) {
+            Some(meta) => meta.title_id,
+            None => file_name(game)?,
+        };
         collect(game, "game", &mut sources)?;
         Some(title_id.clone())
     } else if system == "vita" {
@@ -569,6 +574,13 @@ fn plan_export(db: &Db, paths: &Paths, edition_id: &str) -> Result<Plan> {
             for path in extras {
                 sources.push((format!("extra/{}", file_name(&path)?), path));
             }
+        }
+    }
+    for (name, path) in
+        crate::game_folder::title_settings(paths, &system, &title_id, &entry, Some(&media.path))
+    {
+        if path.is_file() {
+            sources.push((format!("config/{name}"), path));
         }
     }
     let needs = crate::setup::builds_for(&system, &title_id)?
@@ -827,14 +839,29 @@ fn emulator_home(paths: &Paths, manifest: &Manifest) -> Option<PathBuf> {
 
 /// Where each part of a package goes. The first move is always the game.
 fn layout(paths: &Paths, manifest: &Manifest, root: &Path) -> Vec<Move> {
+    // Emulator installs keep their ID folder, Windows and Ren'Py games their own.
+    let installed = emulator_home(paths, manifest).is_some();
+    let own = installed || matches!(manifest.platform.as_str(), "windows" | "renpy");
+    let title = root.join(crate::intake::title_label(
+        &manifest.title,
+        &manifest.title_id,
+    ));
     let game = match &manifest.folder {
         Some(folder) => Move {
             from: "game".into(),
-            to: root.join(folder),
+            to: if own {
+                root.join(folder)
+            } else {
+                title.join("game")
+            },
         },
         None => Move {
             from: format!("game/{}", manifest.entry),
-            to: root.join(&manifest.entry),
+            to: if own {
+                root.join(&manifest.entry)
+            } else {
+                title.join("game").join(&manifest.entry)
+            },
         },
     };
     let mut moves = vec![game];
@@ -842,8 +869,9 @@ fn layout(paths: &Paths, manifest: &Manifest, root: &Path) -> Vec<Move> {
         let to = if manifest.platform == "ps3" {
             ps3_hdd(paths).join(&manifest.title_id)
         } else {
-            let folder = manifest.folder.as_deref().unwrap_or_default();
-            root.join(format!("{folder}-UPDATE"))
+            let mut name = moves[0].to.file_name().unwrap_or_default().to_os_string();
+            name.push("-UPDATE");
+            moves[0].to.with_file_name(name)
         };
         moves.push(Move {
             from: "update".into(),
@@ -896,7 +924,11 @@ fn extract(zip: &mut ZipArchive<File>, manifest: &Manifest, moves: &[Move]) -> R
         let (_, dir) = staging.iter().find(|(p, _)| p == &parent).expect("added");
         staged.push(dir.path().join(index.to_string()));
     }
-    for file in &manifest.files {
+    for file in manifest
+        .files
+        .iter()
+        .filter(|f| !f.path.starts_with("config/"))
+    {
         let target = moves
             .iter()
             .zip(&staged)
@@ -949,6 +981,44 @@ fn extract(zip: &mut ZipArchive<File>, manifest: &Manifest, moves: &[Move]) -> R
     Ok(())
 }
 
+/// Give the emulator this title's packaged settings, where it has none yet.
+/// Only the names [`crate::game_folder::title_settings`] lists are written.
+fn restore_settings(
+    zip: &mut ZipArchive<File>,
+    manifest: &Manifest,
+    paths: &Paths,
+    game: &Path,
+) -> Result<()> {
+    let program = match manifest.folder {
+        Some(_) => game.join(&manifest.entry),
+        None => game.to_path_buf(),
+    };
+    for (name, live) in crate::game_folder::title_settings(
+        paths,
+        &manifest.platform,
+        &manifest.title_id,
+        &manifest.entry,
+        Some(&program),
+    ) {
+        let packaged = format!("config/{name}");
+        let Some(file) = manifest.files.iter().find(|f| f.path == packaged) else {
+            continue;
+        };
+        if live.symlink_metadata().is_ok() {
+            continue;
+        }
+        fs::create_dir_all(live.parent().expect("below the emulator folder"))?;
+        let mut data = Vec::new();
+        let mut entry = zip.by_name(&packaged).map_err(zip_error)?;
+        let (written, sha256) = copy_hashed(&mut entry, &mut data, 1024 * 1024)?;
+        if written != file.size || !sha256.eq_ignore_ascii_case(&file.sha256) {
+            return Err(invalid(format!("{packaged} does not match the manifest")));
+        }
+        fs::write(live, data)?;
+    }
+    Ok(())
+}
+
 fn import_into(
     db: &Db,
     paths: &Paths,
@@ -995,6 +1065,7 @@ fn import_into(
     }
     if !dry_run {
         extract(&mut zip, &manifest, &moves)?;
+        restore_settings(&mut zip, &manifest, paths, &moves[0].to)?;
     }
     Ok(ImportReport {
         title: manifest.title.clone(),
@@ -1009,6 +1080,12 @@ fn import_into(
 }
 
 impl Core {
+    /// The package manifest of a library game, with no files listed.
+    pub(crate) fn describe_edition(&self, edition_id: &str) -> Result<Manifest> {
+        self.with_db(|db| plan_export(db, &self.paths, edition_id))
+            .map(|plan| plan.manifest)
+    }
+
     /// Write `edition_id`'s game to a new `.marquee` file in `out_dir`.
     pub fn export_package(&self, edition_id: &str, out_dir: &Path) -> Result<Exported> {
         // Plan under the database lock; hash and copy without it.
@@ -1123,9 +1200,18 @@ impl Core {
                     .any(|r| r.path == hdd)
                 {
                     let label = crate::catalog::by_id(&system)?.display_name;
-                    self.add_root(&system, hdd, Some(label))?;
+                    self.add_root(&system, hdd.clone(), Some(label))?;
                 }
                 self.scan(None, None)?;
+                // Scanned at the emulator's path first, then moved behind a link.
+                if let Some(folder) = &manifest.folder {
+                    self.adopt_install(
+                        &system,
+                        &hdd.join(folder),
+                        &manifest.title,
+                        &manifest.title_id,
+                    )?;
+                }
             }
             return Ok(report);
         }
@@ -1242,6 +1328,12 @@ mod tests {
         )
         .unwrap();
         collect(&addons, "addcont", &mut sources).unwrap();
+        let settings = source
+            .paths
+            .data_dir
+            .join("shadps4/xdg-data/shadPS4/custom_configs/CUSA00000.json");
+        put(&settings, b"{}");
+        sources.push(("config/custom_configs/CUSA00000.json".into(), settings));
         let manifest = Manifest {
             needs: Vec::new(),
             schema: portable::SCHEMA,
@@ -1276,13 +1368,18 @@ mod tests {
         assert!(preview.warnings[0].contains("not installed"));
 
         let report = import_into(&b.db, &b.paths, &package, &root, false).unwrap();
-        assert!(report.imported && report.files == 4);
+        assert!(report.imported && report.files == 5);
         let read = |p: PathBuf| fs::read_to_string(p).unwrap();
-        assert_eq!(read(root.join("Game [CUSA00000]/data/level")), "level data");
-        assert_eq!(
-            read(root.join("Game [CUSA00000]-UPDATE/eboot.bin")),
-            "new program"
-        );
+        let title = root.join("Game The Test [CUSA00000]");
+        assert_eq!(read(title.join("game/data/level")), "level data");
+        assert_eq!(read(title.join("game-UPDATE/eboot.bin")), "new program");
+        // The title's settings reach the emulator, not the library.
+        let settings = b
+            .paths
+            .data_dir
+            .join("shadps4/xdg-data/shadPS4/custom_configs/CUSA00000.json");
+        assert_eq!(read(settings), "{}");
+        assert!(!title.join("config").exists());
         assert_eq!(
             read(addcont_dir(&b.paths, "CUSA00000").join("DLC000001/sce_sys/param.sfo")),
             "addon"
@@ -1503,7 +1600,7 @@ mod tests {
             ],
         );
         // Not RPCS3's own folder, which is only for installed games.
-        assert_eq!(moves[0].to, b.dir.path().join("roms/Game [BCUS00000]"));
+        assert_eq!(moves[0].to, b.dir.path().join("roms/Test [BCUS00000]/game"));
         assert!(is_ps3_disc_eboot(&moves[0].to.join(PS3_DISC_ENTRY)));
         assert!(!is_ps3_disc_eboot(Path::new(
             "/hdd/NPUB00000/USRDIR/EBOOT.BIN"

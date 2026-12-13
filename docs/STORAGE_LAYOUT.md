@@ -96,10 +96,17 @@ share one memory card, so the links are per platform, not per title). Undo
 journals and database backups are in `~/Games/Marquee/.storage/`. The `roms`
 link and `library/imported-roms/` are gone (their notes are in
 `sources/imported-roms-notes/`), so the migration record further down is history
-for them. `add` puts archives, folders and
-loose files in `library/<platform>/<Title [ID]>/game/` (the ID only when the game
-names one); `.pkg` conversion, `.marquee` import and the Xbox 360 route still use
-their own folders. Nothing watches `inbox/`.
+for them.
+
+Every way of adding a game uses the layout: archives, folders and loose files,
+`.pkg` unpacking, Arcade packages and `.marquee` import. PSN installs and Vita
+imports move into the library and leave the emulator a link. Each game folder
+holds `marquee.json` (the package manifest without hashes) and, where the title
+has its own RPCS3, shadPS4, Eden or Azahar settings, a copy in `config/`. A scan
+describes new games; `marquee package describe` refreshes all. A package carries
+`config/`, and import writes those settings only where the emulator has none.
+Not covered: discs the manager installs (the layout script moves them
+afterwards), and Windows and Ren'Py games. Nothing watches `inbox/`.
 
 Order:
 
@@ -113,7 +120,7 @@ Order:
 4. Move the rest, then `system/`, `saves/` and `inbox/`; drop the `roms` link and
    `library/imported-roms/` (done).
 5. Write `marquee.json` and `config/` into each folder; make `export` use them,
-   and point `add` at the same layout.
+   and point `add` at the same layout (done).
 
 Run it only while nothing else is using the library.
 

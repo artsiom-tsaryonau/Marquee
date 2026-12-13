@@ -108,8 +108,9 @@ def build_plan(db, root, systems, data):
             if not real.exists():
                 problems.append(f"missing: {recorded}")
                 continue
-            if real.is_relative_to(target):
-                continue
+            inside = real.relative_to(target).parts if real.is_relative_to(target) else ()
+            if inside and inside[0].startswith("game") and len(inside) > 1:
+                continue  # already in game/
             if busy and {"managed-installations", "installations"} & set(real.parts):
                 left.append(f"{system}/{name}: a manager job is still unfinished")
                 continue
@@ -122,14 +123,18 @@ def build_plan(db, root, systems, data):
                 continue
             folder = found[0] if found[0].is_dir() else None
             for source in found:
-                if not source.exists():
+                if source == target:
+                    # The title folder holds the game itself: step aside, move in.
+                    aside = target.with_name(target.name + ".moving")
+                    moves[source], moves[aside] = aside, target / "game"
+                elif not source.exists():
                     problems.append(f"missing: {source}")
                 elif folder:
                     # game, game-UPDATE, game-patch: the names shadPS4 pairs up.
                     moves[source] = target / ("game" + source.name[len(folder.name):])
                 else:
                     moves[source] = target / "game" / source.name
-            new = moves.get(folder) / real.relative_to(folder) if folder else target / "game" / real.name
+            new = target / "game" / (real.relative_to(folder) if folder else real.name)
             paths[media] = (recorded, str(new))
             if system == "neogeo":
                 # FBNeo wants the BIOS beside the set: one file, hard linked.
@@ -143,7 +148,8 @@ def build_plan(db, root, systems, data):
                     problems.append(f"missing: neogeo.zip for {name}")
     destinations = collections.Counter(moves.values())
     problems += [f"two files want {d}" for d, n in destinations.items() if n > 1]
-    problems += [f"already there: {d}" for d in destinations if d.exists()]
+    problems += [f"already there: {d}" for s, d in moves.items()
+                 if d.exists() and d != s and d not in moves]
     return moves, paths, links, left, problems
 
 
@@ -199,6 +205,8 @@ def apply(data, root, systems):
         print("Nothing to move")
         return None
     for source, destination in moves.items():
+        if not source.exists():
+            continue  # made by an earlier move in this run
         anchor = next(p for p in destination.parents if p.exists())
         if source.stat().st_dev != anchor.stat().st_dev:
             sys.exit(f"Nothing moved: {source} is on another filesystem")

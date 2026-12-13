@@ -218,6 +218,8 @@ enum PackageCmd {
         #[arg(long)]
         system: Vec<String>,
     },
+    /// Write marquee.json and config/ into every game folder again
+    Describe,
     /// Read every file in each package back and check its SHA-256
     Verify {
         #[arg(required = true)]
@@ -1090,6 +1092,10 @@ fn run() -> marquee_core::error::Result<()> {
                 );
             })?;
             println!("{}", serde_json::to_string_pretty(&outcomes)?);
+        }
+        Command::Package(PackageCmd::Describe) => {
+            let described = core.describe_games(true)?;
+            println!("Described {} game folders", described.len());
         }
         Command::Package(PackageCmd::Verify { packages }) => {
             let mut failed = 0;
