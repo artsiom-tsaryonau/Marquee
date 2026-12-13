@@ -923,9 +923,9 @@
     {
       "system": "dreamcast",
       "key": "Vanishing Point  (axekin.com)",
-      "status": "boots",
-      "checked": "2026-12-10",
-      "note": "A Dreamcast GD-ROM dump (Redump cue sheet) that had been filed as a PlayStation game, where the BIOS asked for a disc; moved to the Dreamcast folder 2026-12-10, and Dreamcast now accepts .cue. Hidden boot check in Flycast: intro video and the title screen with sound. In the hidden check the picture is 448 x 336 in the middle of the frame. No input sent; not played.",
+      "status": "menus",
+      "checked": "2026-12-13",
+      "note": "A Dreamcast GD-ROM dump (Redump cue sheet). Title and main menu with keyboard input (Enter held about half a second). A race is not checked yet.",
       "title": "Vanishing Point"
     },
     {

@@ -55,7 +55,7 @@ Gran Turismo Sport 1.69 races on Marquee's patched shadPS4.
 | Saturn | Daytona USA - Championship Circuit Edition | Yes |
 | Saturn | Highway 2000 | Yes |
 | Saturn | UEFA Euro 96 - England | Yes |
-| Dreamcast | Vanishing Point | Not tested: starts |
+| Dreamcast | Vanishing Point | No: menus only |
 | Neo Geo | Metal Slug 5 | Yes |
 | Neo Geo | Samurai Shodown V | Yes |
 | Neo Geo | The King of Fighters '94 | Yes |
