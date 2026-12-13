@@ -1046,7 +1046,7 @@
       "key": "PPSA21564",
       "status": "menus",
       "checked": "2026-12-13",
-      "note": "kytyps5-fixed revision 7: title screen, save slots and the start of a new game's opening scene, then the game's own assert \"There are too many objects/batches in this scene\" stops it (3 of 3, also with --occlusion-queries and without the thread-dispatch patch). Before revision 6 it closed 14 s after launch on a texture mip view.",
+      "note": "kytyps5-fixed revision 7 stops in the opening scene on the game's assert \"There are too many objects/batches in this scene\" (3 of 3). A test build of official d3e3251 with Marquee's patches except meta-clear-runs (not installed) no longer asserts: one of three runs played the whole opening to the desert planet's first prompt; two crashed during the opening on a null write in a game drawing thread.",
       "title": "ASTRO BOT"
     },
     {

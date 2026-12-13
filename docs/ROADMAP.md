@@ -107,8 +107,12 @@ for a while, not completed, and play checks do not judge sound by themselves.
   (kytyps5-fixed revision 5). Open: sound heard.
 - **ASTRO BOT (PS5)** (2026-12-13, kytyps5-fixed revision 7 with upstream PRs
   #2172 and #2141): title, save slots and the start of a new game, then the
-  game's assert "There are too many objects/batches in this scene". Cause
-  unknown; retry when official moves.
+  game's assert "There are too many objects/batches in this scene".
+  Official d3e3251 (30 commits on) with the patches except `meta-clear-runs`
+  gets past the assert: 1 of 3 hidden runs reached the desert planet's first
+  prompt, 2 crashed on a null write (guest pc `0x9004a020e`, a Draw thread).
+  Next: that crash; then re-check PRAGMATA (its clear fix needs a port), Guilty
+  Gear and TMNT before moving the pinned commit.
 - **Guilty Gear -Strive- (PS5)** reached the tutorial fight on `kytyps5` in a
   hidden check. Open: a Versus or Arcade match, saves, stutter, sound heard.
 - **PRAGMATA (PS5)** plays from Play on official KytyPS5 with Marquee's fix
