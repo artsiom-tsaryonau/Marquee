@@ -875,25 +875,25 @@
     {
       "system": "nes",
       "key": "Castlevania (Europe)",
-      "status": "boots",
-      "checked": "2026-12-10",
-      "note": "Hidden boot check: title, then the attract demo with music. No input sent; not played.",
+      "status": "gameplay",
+      "checked": "2026-12-13",
+      "note": "Played stage 01: walked right. Start is W, jump is S (Mesen's default keys).",
       "title": "Castlevania"
     },
     {
       "system": "nes",
       "key": "Super Mario Bros. + Duck Hunt + World Class Track Meet (USA) (Rev 1)",
-      "status": "boots",
-      "checked": "2026-12-10",
-      "note": "Hidden boot check: the game-select menu (no music there). No input sent; not played.",
+      "status": "gameplay",
+      "checked": "2026-12-13",
+      "note": "Super Mario Bros. World 1-1: ran right past the first blocks. Start is W, A is S. Duck Hunt and Track Meet not played.",
       "title": "Super Mario Bros. + Duck Hunt + World Class Track Meet"
     },
     {
       "system": "nes",
       "key": "Taito Chase H.Q. (Japan)",
-      "status": "boots",
-      "checked": "2026-12-10",
-      "note": "Hidden boot check: title screen with music. No input sent; not played.",
+      "status": "gameplay",
+      "checked": "2026-12-13",
+      "note": "First stage: accelerated to 135 km/h and steered. Start is W, accelerate S.",
       "title": "Taito Chase H.Q."
     },
     {

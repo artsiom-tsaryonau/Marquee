@@ -45,9 +45,9 @@ Gran Turismo Sport 1.69 races on Marquee's patched shadPS4.
 
 | Platform | Game | Playable |
 | --- | --- | --- |
-| NES | Castlevania | Not tested: starts |
-| NES | Super Mario Bros. + Duck Hunt + World Class Track Meet | Not tested: starts |
-| NES | Taito Chase H.Q. | Not tested: starts |
+| NES | Castlevania | Yes |
+| NES | Super Mario Bros. + Duck Hunt + World Class Track Meet | Yes |
+| NES | Taito Chase H.Q. | Yes |
 | SNES | Super Mario World 2: Yoshi's Island | Not tested: starts |
 | Game Boy Color | The Legend of Zelda: Oracle of Seasons | Not tested: starts |
 | Genesis / Mega Drive | Sonic The Hedgehog 2 | Yes |
