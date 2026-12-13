@@ -560,7 +560,7 @@ impl crate::Core {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     #[test]
     fn a_title_wrapped_over_two_lines_reads_as_one() {
         assert_eq!(
@@ -574,7 +574,7 @@ mod tests {
     use sha2::{Digest, Sha256};
     use std::io::Write;
 
-    fn sfo(fields: &[(&str, &str)]) -> Vec<u8> {
+    pub(crate) fn sfo(fields: &[(&str, &str)]) -> Vec<u8> {
         let mut keys = vec![];
         let mut data = vec![];
         let mut table = vec![];

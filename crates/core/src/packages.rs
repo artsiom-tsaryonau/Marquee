@@ -457,11 +457,13 @@ fn plan_export(db: &Db, paths: &Paths, edition_id: &str) -> Result<Plan> {
             .parent()
             .ok_or_else(|| invalid("expected an installed PS3 game folder"))?;
         entry = PS3_INSTALLED_ENTRY.into();
-        // Scanned through the library instead of the emulator's link, the
-        // folder is `game`; the ID is then in PARAM.SFO.
+        // RPCS3 installs by folder name, which can differ from the title ID in
+        // PARAM.SFO. Scanned through the library instead of the emulator's
+        // link, the folder is `game` and only PARAM.SFO can name it.
+        let name = file_name(game)?;
         title_id = match crate::library::ps3_folder_param(&media.path) {
-            Some(meta) => meta.title_id,
-            None => file_name(game)?,
+            Some(meta) if name == "game" => meta.title_id,
+            _ => name,
         };
         collect(game, "game", &mut sources)?;
         Some(title_id.clone())

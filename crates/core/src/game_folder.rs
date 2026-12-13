@@ -29,9 +29,16 @@ pub(crate) fn title_settings(
     program: Option<&Path>,
 ) -> Vec<(String, PathBuf)> {
     let found = match platform {
+        // RPCS3 names a game's settings by the ID in PARAM.SFO, which is not
+        // always the folder it is installed in.
         "ps3" if !title_id.is_empty() => Some((
             "rpcs3/xdg-config/rpcs3",
-            format!("custom_configs/config_{}.yml", title_id.replace('-', "")),
+            format!(
+                "custom_configs/config_{}.yml",
+                program
+                    .and_then(crate::library::ps3_folder_param)
+                    .map_or_else(|| title_id.replace('-', ""), |m| m.title_id),
+            ),
         )),
         "ps4" if !title_id.is_empty() => Some((
             "shadps4/xdg-data/shadPS4",
@@ -167,6 +174,29 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ps3_settings_follow_the_title_id_not_the_install_folder() {
+        let temp = tempfile::tempdir().unwrap();
+        let paths = Paths::resolve(Some(temp.path().join("data"))).unwrap();
+        let usrdir = temp.path().join("NPEB00002/USRDIR");
+        fs::create_dir_all(&usrdir).unwrap();
+        fs::write(usrdir.join("EBOOT.BIN"), b"program").unwrap();
+        let sfo = crate::ps3::tests::sfo(&[
+            ("CATEGORY", "HG"),
+            ("TITLE", "Game"),
+            ("TITLE_ID", "BLES00001"),
+        ]);
+        fs::write(temp.path().join("NPEB00002/PARAM.SFO"), sfo).unwrap();
+        let settings = title_settings(
+            &paths,
+            "ps3",
+            "NPEB00002",
+            "USRDIR/EBOOT.BIN",
+            Some(&usrdir.join("EBOOT.BIN")),
+        );
+        assert_eq!(settings[0].0, "custom_configs/config_BLES00001.yml");
+    }
 
     #[test]
     fn an_install_moves_into_the_library_and_the_emulator_keeps_a_link() {
