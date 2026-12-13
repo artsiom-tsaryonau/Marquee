@@ -21,6 +21,8 @@ setup rebuilds older builds.
 | `avplayer-close-race.patch` | TMNT: Shredder's Revenge sometimes closes the emulator when its intro video is skipped: the game closes the video player while its own audio thread still asks whether the player is active, and the emulator read the freed player (a fault in `pthread_mutex_lock` from `AvPlayerIsActive`, thread `av_audio_output_thread`). Handles now stay valid while a call uses them; a closed handle reads as null |
 | `depth-dcc-bits.patch` | Demon's Souls exits in character creation: "unsupported sampled depth image" |
 | `meta-clear-runs.patch` | PRAGMATA hangs while loading (`Xid 109`) |
+| `mip-view-past-max.patch` | ASTRO BOT exits 14 s after launch: "unsupported texture mip view changes physical layout" (upstream PR #2172, revision 6) |
+| `read-protected-pages.patch` | A file read into a GPU-watched page returns short (upstream PR #2141, revision 7). Upstream reports ASTRO BOT asserts from it; no change seen here |
 | `thread-dispatch-on-gpu.patch` | PRAGMATA's frame rate: about 1,100 times a second the emulator read an indirect dispatch's thread counts back to the CPU, draining the GPU each time |
 | `user-service-init.patch` | TMNT: Shredder's Revenge ignores every key at "Press any button" |
 
@@ -31,6 +33,12 @@ setup rebuilds older builds.
 - TMNT: menus to character select at 60 fps. Fighting in the first level was
   checked on revision 2; revision 4 changes only thread-dimension indirect
   dispatches.
+
+**Checked 2026-12-13 (revision 7), hidden runs:** ASTRO BOT reaches its title,
+save slots and the start of the opening scene, then stops on its own assert
+"There are too many objects/batches in this scene" (not fixed). PRAGMATA
+reached its first settings screen, Guilty Gear its menus and TMNT the how-to-play
+screens, with no faults; frame rates were not measured.
 
 The build matches the release's settings (Release, clang, ThinLTO); the release
 also builds its Qt launcher, which Marquee does not use.

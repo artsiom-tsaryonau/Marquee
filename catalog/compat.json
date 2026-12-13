@@ -1028,9 +1028,9 @@
     {
       "system": "ps5",
       "key": "PPSA21564",
-      "status": "broken",
-      "checked": "2026-12-10",
-      "note": "Closes 14 s after launch on KytyPS5: \"unsupported texture mip view changes physical layout\" (descriptors.cpp:596).",
+      "status": "menus",
+      "checked": "2026-12-13",
+      "note": "kytyps5-fixed revision 7: title screen, save slots and the start of a new game's opening scene, then the game's own assert \"There are too many objects/batches in this scene\" stops it (3 of 3, also with --occlusion-queries and without the thread-dispatch patch). Before revision 6 it closed 14 s after launch on a texture mip view.",
       "title": "ASTRO BOT"
     }
   ]

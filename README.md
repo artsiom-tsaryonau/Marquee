@@ -99,7 +99,7 @@ it runs without stutter. Results are from one Fedora PC with an NVIDIA RTX
 | PlayStation 4 | The Last of Us Remastered | Yes |
 | PlayStation 4 | The Order: 1886 | Yes |
 | PlayStation 4 | Uncharted 4: A Thief's End | Yes |
-| PlayStation 5 | ASTRO BOT | No: does not run |
+| PlayStation 5 | ASTRO BOT | No: menus only |
 | PlayStation 5 | Demon's Souls | Yes |
 | PlayStation 5 | Guilty Gear -Strive- | Yes |
 | PlayStation 5 | PRAGMATA | Yes |

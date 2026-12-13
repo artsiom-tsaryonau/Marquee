@@ -99,6 +99,10 @@ for a while, not completed, and play checks do not judge sound by themselves.
   the release now ignores its keys at the title). Saves work across a restart
   (2026-12-10). Skipping the intro video no longer closes the emulator
   (kytyps5-fixed revision 5). Open: sound heard.
+- **ASTRO BOT (PS5)** (2026-12-13, kytyps5-fixed revision 7 with upstream PRs
+  #2172 and #2141): title, save slots and the start of a new game, then the
+  game's assert "There are too many objects/batches in this scene". Cause
+  unknown; retry when official moves.
 - **Guilty Gear -Strive- (PS5)** reached the tutorial fight on `kytyps5` in a
   hidden check. Open: a Versus or Arcade match, saves, stutter, sound heard.
 - **PRAGMATA (PS5)** plays from Play on official KytyPS5 with Marquee's fix

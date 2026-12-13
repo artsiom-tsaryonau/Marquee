@@ -1,0 +1,92 @@
+KytyPS5 pull request #2172 (81d29d43, open on 2026-12-13): a mip view past MAX_MIP stays in the declared chain when its layout holds it. ASTRO BOT exited on it. Drop once official has it.
+
+diff --git a/src/graphics/host_gpu/renderer/pipeline/descriptors.cpp b/src/graphics/host_gpu/renderer/pipeline/descriptors.cpp
+index 891168fc7e4..f21f765f982 100644
+--- a/src/graphics/host_gpu/renderer/pipeline/descriptors.cpp
++++ b/src/graphics/host_gpu/renderer/pipeline/descriptors.cpp
+@@ -418,19 +418,8 @@ static ImageViewInfo TextureViewInfo(const ShaderRecompiler::IR::ImageResource&
+ 	return view;
+ }
+ 
+-static bool ResolveTextureMipView(ImageInfo& info, uint32_t physical_levels, bool metadata,
+-                                  uint32_t view_levels, uint32_t& base_level) {
+-	if (!info.IsTiled()) {
+-		return false;
+-	}
+-	ImageInfo physical = info;
+-	// A view entirely past MAX_MIP addresses its own chain starting at its base mip (PPSA02110
+-	// compresses mip 1 through a T# that declares one level).
+-	if (base_level >= physical_levels) {
+-		const auto mip  = info.MipExtent(base_level);
+-		physical.extent = {mip.width, mip.height, info.IsVolume() ? mip.depth : 1u};
+-		physical_levels = view_levels;
+-	}
++static bool MatchTextureMipView(ImageInfo& info, ImageInfo physical, uint32_t physical_levels,
++                                bool metadata, uint32_t view_levels, uint32_t& base_level) {
+ 	physical.resources.levels = physical_levels;
+ 	physical.UpdateSize();
+ 	info.UpdateSize();
+@@ -480,6 +469,26 @@ static bool ResolveTextureMipView(ImageInfo& info, uint32_t physical_levels, boo
+ 	return false;
+ }
+ 
++static bool ResolveTextureMipView(ImageInfo& info, uint32_t physical_levels, bool metadata,
++                                  uint32_t view_levels, uint32_t& base_level) {
++	if (!info.IsTiled()) {
++		return false;
++	}
++	const ImageInfo declared = info;
++	if (MatchTextureMipView(info, declared, physical_levels, metadata, view_levels, base_level)) {
++		return true;
++	}
++	if (base_level < physical_levels) {
++		return false;
++	}
++	// A view entirely past MAX_MIP addresses its own chain starting at its base mip (PPSA02110
++	// compresses mip 1 through a T# that declares one level).
++	ImageInfo  physical = declared;
++	const auto mip      = declared.MipExtent(base_level);
++	physical.extent     = {mip.width, mip.height, declared.IsVolume() ? mip.depth : 1u};
++	return MatchTextureMipView(info, physical, view_levels, metadata, view_levels, base_level);
++}
++
+ TextureBinding RenderExecutor::ResolveTexture(const ShaderRecompiler::IR::ImageResource&   resource,
+                                               const ShaderRecompiler::IR::DescriptorValue& value) {
+ 	if (resource.atomic64 && !m_context.GetGraphics().shader_image_int64_atomics_enabled) {
+diff --git a/tests/ShaderRecompilerComputeTests.cpp b/tests/ShaderRecompilerComputeTests.cpp
+index 91a310fc529..6ba89936604 100644
+--- a/tests/ShaderRecompilerComputeTests.cpp
++++ b/tests/ShaderRecompilerComputeTests.cpp
+@@ -15970,7 +15970,7 @@ class VulkanHarness {
+   void CheckRenderExecutorStencilBindingDiscovery() {
+     constexpr const char *name = "RenderExecutorStencilBindingDiscovery";
+     constexpr uintptr_t base = 0x0000000203600000ull;
+-    constexpr uint64_t allocation_size = 0x1000000;
++    constexpr uint64_t allocation_size = 0x2000000;
+     constexpr uint64_t allocation_alignment = 0x10000;
+     constexpr uint64_t depth_address = base + 0x40000;
+     constexpr uint64_t stencil_address = base + 0x70000;
+@@ -16814,6 +16814,23 @@ class VulkanHarness {
+                 "a view past MAX_MIP of a complete chain changed its stored "
+                 "layout");
+       }
++      {
++        constexpr uint64_t address = base + 0x800000;
++        ShaderRecompiler::IR::DescriptorValue descriptor{};
++        descriptor.dwords = {static_cast<uint32_t>(address >> 8u),
++                             0xc4700000u, 0x010dc1dfu, 0x91b66facu, 0, 0x00700050u, 0, 0};
++        descriptor.dword_count = 8;
++        const auto store = RenderExecutorTestAccess::ResolveTexture(
++            executor, fixed_storage_resource, descriptor);
++        Require(name, "tail mip view past MAX_MIP",
++                store.desc.info.extent.width == 1920 &&
++                    store.desc.info.extent.height == 1080 &&
++                    store.desc.info.resources.levels == 7 &&
++                    address + store.desc.info.data.size <= base + allocation_size &&
++                    store.desc.view_info.base_level == 6 &&
++                    texture_cache.FindTexture(store.image_id, store.desc) != nullptr,
++                "ASTRO BOT's mip 6 of a six-level 1920x1080 chain left the chain");
++      }
+       auto plain_mipped_storage_binding =
+           RenderExecutorTestAccess::ResolveTexture(executor, storage_resource,
+                                                    mipped_storage_descriptor);
