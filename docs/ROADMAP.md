@@ -222,8 +222,11 @@ for a while, not completed, and play checks do not judge sound by themselves.
     offset from a branch (`Phi`), which the SRT walker
     (`flatten_extended_userdata_pass.cpp`) cannot follow, so the descriptors read
     are garbage: first an impossible tile mode (rejecting it gets past that),
-    then a failed image allocation. Next: compare the port's handling of that
-    pass; move it over only if small, else keep the port.
+    then a failed image allocation. The port does not follow that branch either
+    (its `docs/order1886-runtime-status.md` lists it as unresolved); it copes
+    with descriptor checks, guards and FMask work spread over its graphics code
+    (about +17,700 lines in `video_core` against this source). That is not a
+    small move, so The Order stays on the port.
 - **ASTRO BOT (PS5)** (added 2026-12-10) closes 14 s after launch on KytyPS5:
   "unsupported texture mip view changes physical layout" (`descriptors.cpp:596`).
 - **TEKKEN 8 (PS5)** cannot run: both downloads have zeroed program files.
