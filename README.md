@@ -89,6 +89,7 @@ it runs without stutter. Results are from one Fedora PC with an NVIDIA RTX
 | PlayStation 3 | MotorStorm™ | Yes |
 | PlayStation 3 | SOULCALIBUR V | Yes |
 | PlayStation 4 | Bloodborne | Yes |
+| PlayStation 4 | Ghost of Tsushima | Not tested: starts |
 | PlayStation 4 | Gran Turismo Sport | Yes |
 | PlayStation 4 | inFAMOUS Second Son | Yes |
 | PlayStation 4 | Red Dead Redemption | Yes |

@@ -3,6 +3,16 @@
   "games": [
     {
       "system": "ps4",
+      "key": "CUSA13323",
+      "title": "Ghost of Tsushima",
+      "status": "boots",
+      "checked": "2026-12-13",
+      "runner": "shadps4-ngs2",
+      "note": "Director's Cut, 1.00. Black screen with a loading mark and a little sound; no menu. One run lasted 200 s, the next stopped after about 20 s on an unknown GPU fence command (pm4_cmds.h).",
+      "upstream": "shadPS4's Linux report for this serial: boots."
+    },
+    {
+      "system": "ps4",
       "key": "CUSA02168",
       "title": "Gran Turismo Sport",
       "status": "gameplay",
