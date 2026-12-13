@@ -1013,8 +1013,8 @@
       "system": "ps3",
       "key": "NPEB01363",
       "status": "gameplay",
-      "checked": "2026-12-10",
-      "note": "Owner's installed PSN copy: story episode 1 fight with sound. Lighting is badly blown out (characters glow white). Cross is X, Start is Enter.",
+      "checked": "2026-12-13",
+      "note": "Owner's installed PSN copy: story episode 1 fight with sound. Write Color Buffers, set by Marquee (without it characters glow white; fixed and rechecked in a story fight 2026-12-13). Cross is X, Start is Enter.",
       "title": "SOULCALIBUR V"
     },
     {

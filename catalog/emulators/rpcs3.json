@@ -69,6 +69,10 @@
     {
       "path": "rpcs3/custom_configs/config_BCES00006.yml",
       "contents": "Video:\n  Write Color Buffers: true\n"
+    },
+    {
+      "path": "rpcs3/custom_configs/config_NPEB01363.yml",
+      "contents": "Video:\n  Write Color Buffers: true\n"
     }
   ]
 }
