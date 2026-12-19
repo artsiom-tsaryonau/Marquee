@@ -216,6 +216,14 @@
     },
     {
       "system": "ps2",
+      "key": "SLES_541.86",
+      "status": "gameplay",
+      "checked": "2026-12-19",
+      "note": "Dante new game: moved and fought the first enemies. At first boot choose Yes to continue without a save. Cross is K, Triangle is I, Start is Enter.",
+      "title": "Devil May Cry 3: Dante's Awakening (Special Edition)"
+    },
+    {
+      "system": "ps2",
       "key": "SLUS_205.52",
       "status": "gameplay",
       "checked": "2026-11-28",

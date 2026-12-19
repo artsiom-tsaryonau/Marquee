@@ -88,6 +88,7 @@ Gran Turismo Sport 1.69 races on Marquee's patched shadPS4.
 | PlayStation | Tony Hawk's Pro Skater 2 | Yes |
 | PlayStation | Vagrant Story | Yes |
 | PlayStation | XS Moto | Yes |
+| PlayStation 2 | Devil May Cry 3: Dante's Awakening (Special Edition) | Yes |
 | PlayStation 2 | Gran Turismo 4 | Yes |
 | PlayStation 2 | Grand Theft Auto - Vice City | Yes |
 | PlayStation 2 | Need for Speed - Underground | Yes |
