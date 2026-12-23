@@ -121,12 +121,36 @@ fn film_key(token: &str, id: &str) -> String {
     format!("{:x}", Sha256::digest(format!("marquee-film:{token}:{id}")))
 }
 
+/// The desktop window has another origin than this server, and a video with subtitles
+/// must be allowed to load across it. The address already carries the film's own key.
+fn any_origin() -> Header {
+    header("Access-Control-Allow-Origin", "*")
+}
+
 /// Without `start` the file itself, with ranges. With it, a conversion from that
 /// second on: its length is not known, so the player seeks by asking again.
 fn serve_film(core: &Core, req: Request, id: &str, query: &str) {
+    if let Some(track) = query_value(query, "subtitles") {
+        let start = query_value(query, "start").unwrap_or("0").parse::<f64>();
+        let (Ok(track), Ok(start)) = (track.parse::<usize>(), start) else {
+            return respond_error(req, 400, AppError::new("BAD_REQUEST", "bad subtitles"));
+        };
+        let headers = vec![
+            header("Content-Type", "text/vtt; charset=utf-8"),
+            header("Cache-Control", "no-store"),
+            header("X-Content-Type-Options", "nosniff"),
+            any_origin(),
+        ];
+        return match core.film_subtitles(id, track, start) {
+            Ok(text) => {
+                let _ = req.respond(Response::new(StatusCode(200), headers, text, None, None));
+            }
+            Err(e) => respond_error(req, 404, e),
+        };
+    }
     let Some(start) = query_value(query, "start") else {
         return match core.film_open(id) {
-            Ok((file, mime)) => serve_file(req, file, mime),
+            Ok((file, mime)) => serve_file(req, file, mime, Some(any_origin())),
             Err(e) => respond_error(req, 404, e),
         };
     };
@@ -137,6 +161,7 @@ fn serve_film(core: &Core, req: Request, id: &str, query: &str) {
         header("Content-Type", "video/mp4"),
         header("Accept-Ranges", "none"),
         header("Cache-Control", "no-store"),
+        any_origin(),
         header("Referrer-Policy", "no-referrer"),
         header("X-Content-Type-Options", "nosniff"),
     ];
@@ -146,7 +171,8 @@ fn serve_film(core: &Core, req: Request, id: &str, query: &str) {
         let _ = req.respond(response);
         return;
     }
-    match core.film_convert(id, start, query_value(query, "enhance") == Some("1")) {
+    let sound = query_value(query, "audio").and_then(|a| a.parse().ok());
+    match core.film_convert(id, start, query_value(query, "enhance") == Some("1"), sound) {
         // When the player goes away the write fails and dropping the reader stops ffmpeg.
         Ok(film) => {
             let _ = req.respond(Response::new(StatusCode(200), headers, film, None, None));
@@ -186,10 +212,10 @@ fn serve_music(core: &Core, req: Request, id: &str) {
     let Ok((file, mime)) = core.music_open(id) else {
         return respond(req, 404, "text/plain", b"Track unavailable".to_vec(), true);
     };
-    serve_file(req, file, mime);
+    serve_file(req, file, mime, None);
 }
 
-fn serve_file(req: Request, mut file: fs::File, mime: &str) {
+fn serve_file(req: Request, mut file: fs::File, mime: &str, extra: Option<Header>) {
     let Ok(size) = file.metadata().map(|m| m.len()) else {
         return respond(req, 404, "text/plain", b"Track unavailable".to_vec(), true);
     };
@@ -215,6 +241,7 @@ fn serve_file(req: Request, mut file: fs::File, mime: &str) {
         header("Referrer-Policy", "no-referrer"),
         header("X-Content-Type-Options", "nosniff"),
     ];
+    headers.extend(extra);
     if partial {
         headers.push(header(
             "Content-Range",
@@ -448,7 +475,7 @@ fn handle(
             return respond(req, 403, "text/plain", b"forbidden".to_vec(), true);
         }
         return match core.media_open(id) {
-            Ok((file, mime)) => serve_file(req, file, &mime),
+            Ok((file, mime)) => serve_file(req, file, &mime, None),
             Err(_) => respond(req, 404, "text/plain", b"Media unavailable".to_vec(), true),
         };
     }

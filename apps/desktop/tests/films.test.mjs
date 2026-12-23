@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { episodeName, popularNow, shelves, nextUp, unfinished, quality, runtime } from '../src/lib/films';
+import { episodeName, popularNow, shelves, nextUp, unfinished, quality, runtime, trackName } from '../src/lib/films';
 
 const film = (extra) => ({ id: extra.id ?? 'x', title: 'T', year: null, season: null, episode: null, duration: 6000, width: 1920, height: 1080, hdr: false, position: 0, watched: false, available: true, direct: true, can_enhance: true, ...extra });
 
@@ -32,4 +32,12 @@ test('a popular title points at the copy in the library', () => {
   assert.deepEqual(list.map(t => t.shelf?.key), ['series:show', undefined]);
   assert.equal(episodeName(all[1].films[0], info['series:show']), 'Second');
   assert.equal(episodeName(all[1].films[0]), '');
+});
+
+test('tracks are named by language and title', () => {
+  const track = (language, title = '') => trackName({ id: 1, language, title }, 1);
+  assert.equal(track('eng'), 'English');
+  assert.equal(track('ger', 'Commentary'), 'German · Commentary');
+  assert.equal(track('und'), 'Track 2');
+  assert.equal(track('en.forced'), 'en.forced');
 });

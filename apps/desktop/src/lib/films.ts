@@ -1,4 +1,4 @@
-import type { Film, FilmInfo } from './api/contracts';
+import type { Film, FilmInfo, FilmTrack } from './api/contracts';
 
 export interface Shelf { key: string; title: string; year: number | null; films: Film[]; series: boolean }
 
@@ -40,6 +40,18 @@ export function popularNow(popular: FilmInfo[], info: Record<string, FilmInfo>, 
     return known ? [[known.imdb, shelf] as const] : [];
   }));
   return popular.map(title => ({ title, shelf: owned.get(title.imdb) }));
+}
+
+/** Files often use the older three-letter codes, which browsers do not name. */
+const OLD_CODES: Record<string, string> = { alb: 'sq', arm: 'hy', baq: 'eu', bur: 'my', chi: 'zh', cze: 'cs', dut: 'nl', fre: 'fr', geo: 'ka', ger: 'de', gre: 'el', ice: 'is', mac: 'mk', may: 'ms', per: 'fa', rum: 'ro', slo: 'sk', tib: 'bo', wel: 'cy' };
+
+/** "English · Commentary", or a number when the file names nothing. */
+export function trackName(track: FilmTrack, index: number) {
+  const code = track.language.toLowerCase();
+  let language = code === 'und' ? '' : track.language;
+  try { if (language) language = new Intl.DisplayNames(['en'], { type: 'language' }).of(OLD_CODES[code] ?? code) ?? language; }
+  catch { /* Not a language code, such as the "forced" of Film.forced.srt: show it as it is. */ }
+  return [language, track.title].filter(Boolean).join(' · ') || `Track ${index + 1}`;
 }
 
 export const episodeLabel = (film: Film) => film.episode === null ? '' : `S${film.season} E${film.episode}`;

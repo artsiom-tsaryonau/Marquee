@@ -390,6 +390,81 @@ pub struct Scan {
     pub unreadable: usize,
 }
 
+/// A choice of sound or subtitles. `id` is the stream's number in the file, or
+/// [`BESIDE`] onwards for a subtitle file next to it.
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Track {
+    pub id: usize,
+    pub language: String,
+    pub title: String,
+    #[serde(skip)]
+    codec: String,
+}
+
+#[derive(Serialize, Debug, Default, PartialEq)]
+pub struct Tracks {
+    pub audio: Vec<Track>,
+    pub subtitles: Vec<Track>,
+    /// Subtitles stored as pictures (Blu-ray, DVD), which the player cannot show yet.
+    pub picture_subtitles: usize,
+}
+
+const BESIDE: usize = 1000;
+const TEXT_SUBTITLES: &[&str] = &["subrip", "ass", "ssa", "webvtt", "mov_text", "text"];
+
+fn parse_tracks(json: &[u8]) -> Tracks {
+    let value: serde_json::Value = serde_json::from_slice(json).unwrap_or_default();
+    let mut tracks = Tracks::default();
+    for stream in value["streams"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or(&[])
+    {
+        let text = |v: &serde_json::Value| v.as_str().unwrap_or_default().to_string();
+        let Some(id) = stream["index"].as_u64() else {
+            continue;
+        };
+        let track = Track {
+            id: id as usize,
+            language: text(&stream["tags"]["language"]),
+            title: text(&stream["tags"]["title"]),
+            codec: text(&stream["codec_name"]),
+        };
+        match stream["codec_type"].as_str() {
+            Some("audio") => tracks.audio.push(track),
+            Some("subtitle") if TEXT_SUBTITLES.contains(&track.codec.as_str()) => {
+                tracks.subtitles.push(track)
+            }
+            Some("subtitle") => tracks.picture_subtitles += 1,
+            _ => {}
+        }
+    }
+    tracks
+}
+
+/// `Film.srt` and `Film.en.srt` for `Film.mkv`, with the part between as language.
+fn beside(film: &Path) -> Vec<(PathBuf, String)> {
+    let stem = film.file_stem().unwrap_or_default().to_string_lossy();
+    let mut found: Vec<(PathBuf, String)> = film
+        .parent()
+        .and_then(|folder| fs::read_dir(folder).ok())
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|t| t.is_file()))
+        .filter_map(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let rest = name.strip_prefix(stem.as_ref())?;
+            let (language, extension) = rest.rsplit_once('.')?;
+            let known = ["srt", "ass", "ssa", "vtt"].contains(&&*extension.to_ascii_lowercase());
+            (known && (language.is_empty() || language.starts_with('.')))
+                .then(|| (entry.path(), language.trim_matches('.').to_string()))
+        })
+        .collect();
+    found.sort();
+    found
+}
+
 struct Source {
     path: String,
     video: String,
@@ -397,6 +472,8 @@ struct Source {
     height: u32,
     hdr: bool,
     duration: f64,
+    /// The chosen audio stream; the file's first one without a choice.
+    sound: Option<usize>,
 }
 
 /// A running conversion. Dropping it, as when the player seeks or closes,
@@ -404,6 +481,31 @@ struct Source {
 pub struct Conversion {
     child: Child,
     output: std::io::Chain<std::io::Cursor<Vec<u8>>, ChildStdout>,
+}
+impl Conversion {
+    /// `None` when ffmpeg ends without writing anything.
+    fn start(command: &mut Command) -> Result<Option<Self>> {
+        let mut child = command
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|_| err("ffmpeg did not start"))?;
+        let mut output = child
+            .stdout
+            .take()
+            .ok_or_else(|| err("ffmpeg gave no output"))?;
+        // Wait for the first bytes: a format ffmpeg cannot read ends here, not as an
+        // empty film.
+        let mut first = vec![0; 4096];
+        let read = output.read(&mut first).unwrap_or(0);
+        first.truncate(read);
+        let conversion = Self {
+            child,
+            output: std::io::Cursor::new(first).chain(output),
+        };
+        Ok((read > 0).then_some(conversion))
+    }
 }
 impl Read for Conversion {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
@@ -439,9 +541,10 @@ fn arguments(
         };
         args.extend(["-init_hw_device", device, "-filter_hw_device", "vk"].map(Into::into));
     }
-    // A copied picture can only start at a key frame, seconds before the asked time,
-    // and the timeline would drift: copy from the beginning only.
-    let copy = source.video == "h264" && !gpu && start == 0.0;
+    // Copied streams can only start at a key frame, seconds before the asked time, and
+    // the timeline would drift: copy from the beginning only.
+    let beginning = start == 0.0;
+    let copy = source.video == "h264" && !gpu && beginning;
     if nvidia && !copy {
         // ffmpeg decodes on the processor by itself when the card cannot.
         args.extend(["-hwaccel", "cuda"].map(Into::into));
@@ -450,7 +553,13 @@ fn arguments(
     args.push(format!("{start:.3}").into());
     args.push("-i".into());
     args.push(input(Path::new(&source.path)));
-    args.extend(["-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn"].map(Into::into));
+    args.extend(["-map", "0:v:0", "-map"].map(Into::into));
+    args.push(
+        source
+            .sound
+            .map_or("0:a:0?".into(), |s| format!("0:{s}").into()),
+    );
+    args.extend(["-sn", "-dn"].map(Into::into));
     if gpu {
         let mut filter = String::from("hwupload,libplacebo=format=yuv420p:colorspace=bt709:color_primaries=bt709:color_trc=bt709");
         if let Some(shader) = shader {
@@ -491,7 +600,7 @@ fn arguments(
         };
         args.extend(encoder.iter().map(Into::into));
     }
-    let audio: &[&str] = if source.audio == "aac" {
+    let audio: &[&str] = if source.audio == "aac" && beginning {
         &["-c:a", "copy"]
     } else {
         &["-c:a", "aac", "-ac", "2", "-b:a", "256k"]
@@ -500,7 +609,9 @@ fn arguments(
     args.extend(
         [
             "-movflags",
-            "frag_keyframe+empty_moov+default_base_moof",
+            // `delay_moov` records where the first frame belongs; `empty_moov` starts
+            // the timeline a few frames late.
+            "frag_keyframe+delay_moov+default_base_moof",
             "-f",
             "mp4",
             "pipe:1",
@@ -700,6 +811,7 @@ impl Core {
                             height: r.get(3)?,
                             hdr: r.get(4)?,
                             duration: r.get(5)?,
+                            sound: None,
                         })
                     },
                 )
@@ -730,9 +842,96 @@ impl Core {
         }
     }
 
-    pub fn film_convert(&self, id: &str, start: f64, enhance: bool) -> Result<Conversion> {
+    /// The sound and subtitles to choose from, read from the file when it opens.
+    pub fn film_tracks(&self, id: &str) -> Result<Tracks> {
         self.film_ready(id)?;
-        let source = self.film_source(id)?;
+        let path = PathBuf::from(self.film_source(id)?.path);
+        let output = Command::new("timeout")
+            .arg("20")
+            .arg(tool(&self.paths.data_dir, "ffprobe")?)
+            .args(["-v", "error", "-protocol_whitelist", "file"])
+            .args([
+                "-show_entries",
+                "stream=index,codec_type,codec_name:stream_tags=language,title",
+            ])
+            .args(["-of", "json", "-i"])
+            .arg(input(&path))
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()?;
+        let mut tracks = parse_tracks(&output.stdout);
+        for (i, (_, language)) in beside(&path).into_iter().enumerate() {
+            tracks.subtitles.push(Track {
+                id: BESIDE + i,
+                language,
+                title: String::new(),
+                codec: String::new(),
+            });
+        }
+        Ok(tracks)
+    }
+
+    /// One subtitle track as WebVTT, timed from `start` like a conversion is.
+    pub fn film_subtitles(&self, id: &str, track: usize, start: f64) -> Result<Conversion> {
+        if !start.is_finite() || start < 0.0 {
+            return Err(err("Invalid start position"));
+        }
+        let known = self.film_tracks(id)?;
+        if !known.subtitles.iter().any(|t| t.id == track) {
+            return Err(err("This film has no such subtitles"));
+        }
+        let film = PathBuf::from(self.film_source(id)?.path);
+        let (path, stream) = match track.checked_sub(BESIDE) {
+            Some(i) => (
+                beside(&film)
+                    .into_iter()
+                    .nth(i)
+                    .map(|(path, _)| path)
+                    .ok_or_else(|| err("The subtitle file is missing"))?,
+                0,
+            ),
+            None => (film, track),
+        };
+        let start = format!("{start:.3}");
+        // The first seek is quick but lands early; the second drops what came before
+        // `start`, which needs the file's own times until they are moved at the end.
+        Conversion::start(
+            Command::new(tool(&self.paths.data_dir, "ffmpeg")?)
+                .args([
+                    "-v",
+                    "error",
+                    "-nostdin",
+                    "-protocol_whitelist",
+                    "file,pipe",
+                ])
+                .args(["-copyts", "-ss", &start, "-i"])
+                .arg(input(&path))
+                .args(["-map", &format!("0:{stream}"), "-ss", &start])
+                .args(["-output_ts_offset", &format!("-{start}")])
+                .args(["-f", "webvtt", "-flush_packets", "1", "pipe:1"]),
+        )?
+        .ok_or_else(|| err("These subtitles could not be read"))
+    }
+
+    /// `sound` is an audio track's `id` from [`Core::film_tracks`].
+    pub fn film_convert(
+        &self,
+        id: &str,
+        start: f64,
+        enhance: bool,
+        sound: Option<usize>,
+    ) -> Result<Conversion> {
+        self.film_ready(id)?;
+        let mut source = self.film_source(id)?;
+        if let Some(sound) = sound {
+            let tracks = self.film_tracks(id)?.audio;
+            let track = tracks
+                .into_iter()
+                .find(|t| t.id == sound)
+                .ok_or_else(|| err("This film has no such sound"))?;
+            source.audio = track.codec;
+            source.sound = Some(sound);
+        }
         if !start.is_finite() || start < 0.0 || (source.duration > 0.0 && start > source.duration) {
             return Err(err("Invalid start position"));
         }
@@ -747,33 +946,20 @@ impl Core {
             None
         };
         let nvidia = Path::new("/proc/driver/nvidia/version").exists();
-        let mut child = Command::new(tool(&self.paths.data_dir, "ffmpeg")?)
-            .args(arguments(&source, start, shader.as_deref(), nvidia))
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|_| err("ffmpeg did not start"))?;
-        let mut output = child
-            .stdout
-            .take()
-            .ok_or_else(|| err("ffmpeg gave no output"))?;
-        // Wait for the first bytes: a format ffmpeg cannot read ends here, not as an
-        // empty film.
-        let mut first = vec![0; 4096];
-        let read = output.read(&mut first).unwrap_or(0);
-        first.truncate(read);
-        let film = Conversion {
-            child,
-            output: std::io::Cursor::new(first).chain(output),
-        };
-        if read == 0 {
-            return Err(err(&format!(
+        Conversion::start(
+            Command::new(tool(&self.paths.data_dir, "ffmpeg")?).args(arguments(
+                &source,
+                start,
+                shader.as_deref(),
+                nvidia,
+            )),
+        )?
+        .ok_or_else(|| {
+            err(&format!(
                 "ffmpeg cannot convert this film ({} video, {} audio)",
                 source.video, source.audio
-            )));
-        }
-        Ok(film)
+            ))
+        })
     }
 }
 
@@ -837,6 +1023,24 @@ mod tests {
     }
 
     #[test]
+    fn tracks_keep_stream_numbers_and_count_picture_subtitles() {
+        let tracks = parse_tracks(
+            br#"{"streams":[{"index":0,"codec_type":"video","codec_name":"h264"},
+            {"index":1,"codec_type":"audio","codec_name":"ac3","tags":{"language":"eng"}},
+            {"index":2,"codec_type":"audio","codec_name":"aac","tags":{"language":"jpn","title":"Commentary"}},
+            {"index":3,"codec_type":"subtitle","codec_name":"hdmv_pgs_subtitle"},
+            {"index":4,"codec_type":"subtitle","codec_name":"subrip"}]}"#,
+        );
+        let ids = |t: &[Track]| t.iter().map(|t| t.id).collect::<Vec<_>>();
+        assert_eq!(ids(&tracks.audio), [1, 2]);
+        assert_eq!(tracks.audio[1].title, "Commentary");
+        assert_eq!(
+            (ids(&tracks.subtitles), tracks.picture_subtitles),
+            (vec![4], 1)
+        );
+    }
+
+    #[test]
     fn only_what_must_change_is_converted() {
         let source = |video: &str, audio: &str, hdr| Source {
             path: "/films/a:b.mkv".into(),
@@ -845,6 +1049,7 @@ mod tests {
             height: 1080,
             hdr,
             duration: 100.0,
+            sound: None,
         };
         let from = |s: &Source, start: f64, shader: Option<&Path>| {
             arguments(s, start, shader, true)
@@ -864,6 +1069,7 @@ mod tests {
         // A copy cannot start between key frames, so a seek converts.
         let seek = from(&source("h264", "aac", false), 5.0, None);
         assert!(seek.contains("-hwaccel cuda") && seek.contains("h264_nvenc"));
+        assert!(seek.contains("-c:a aac"));
         assert!(line(&source("hevc", "aac", false), None).contains("h264_nvenc"));
         assert!(line(&source("hevc", "aac", true), None).contains("color_trc=bt709"));
         let enhanced = line(&source("h264", "aac", false), Some(Path::new("/d/s.glsl")));
@@ -946,13 +1152,41 @@ mod tests {
         assert_eq!(state(), (0.0, true));
 
         assert!(core.film_open(&film.id).is_err());
-        assert!(core.film_convert(&film.id, 99.0, false).is_err());
+        assert!(core.film_convert(&film.id, 99.0, false, None).is_err());
         let mut head = [0u8; 12];
-        core.film_convert(&film.id, 1.0, false)
+        core.film_convert(&film.id, 1.0, false, None)
             .unwrap()
             .read_exact(&mut head)
             .unwrap();
         assert_eq!(&head[4..8], b"ftyp");
+
+        // Subtitles beside the film; another film's are not picked up.
+        let srt = "1\n00:00:00,000 --> 00:00:00,400\nHello there\n\n\
+                   2\n00:00:01,000 --> 00:00:03,000\nAnd again\n";
+        fs::write(films.path().join("Small Film (2001).en.srt"), srt).unwrap();
+        fs::write(films.path().join("Small Film (2001) II.srt"), srt).unwrap();
+        let tracks = core.film_tracks(&film.id).unwrap();
+        assert_eq!((tracks.audio.len(), tracks.subtitles.len()), (1, 1));
+        assert_eq!(tracks.subtitles[0].language, "en");
+        let mut text = String::new();
+        core.film_subtitles(&film.id, BESIDE, 0.0)
+            .unwrap()
+            .read_to_string(&mut text)
+            .unwrap();
+        assert!(text.starts_with("WEBVTT") && text.contains("Hello there"));
+        // From later on: earlier lines are gone and the rest keep their distance.
+        text.clear();
+        core.film_subtitles(&film.id, BESIDE, 0.75)
+            .unwrap()
+            .read_to_string(&mut text)
+            .unwrap();
+        assert!(!text.contains("Hello there"), "{text}");
+        assert!(
+            text.contains("00:00.250 --> 00:02.250\nAnd again"),
+            "{text}"
+        );
+        assert!(core.film_subtitles(&film.id, 7, 0.0).is_err());
+        assert!(core.film_convert(&film.id, 0.0, false, Some(9)).is_err());
 
         fs::remove_file(&file).unwrap();
         core.films_scan().unwrap();
