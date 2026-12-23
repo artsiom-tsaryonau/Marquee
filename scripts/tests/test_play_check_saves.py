@@ -1,6 +1,7 @@
 import importlib.util
 import json
 import os
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -20,6 +21,20 @@ def load(data: Path):
 
 
 class PlayCheckSaves(unittest.TestCase):
+    def test_restore_works_after_the_output_folder_was_deleted(self):
+        with tempfile.TemporaryDirectory() as raw:
+            data, out = Path(raw, "data"), Path(raw, "out")
+            card = data / "pcsx2/xdg-config/PCSX2/memcards"
+            card.mkdir(parents=True)
+            (card / "Mcd001.ps2").write_text("owner")
+            out.mkdir()
+            saves = load(data)
+            saves.snapshot(out)
+            (card / "Mcd001.ps2").write_text("play check")
+            shutil.rmtree(out)
+            saves.restore(out)
+            self.assertEqual((card / "Mcd001.ps2").read_text(), "owner")
+
     def test_restore_returns_originals_and_keeps_the_runs_saves(self):
         with tempfile.TemporaryDirectory() as raw:
             data, out = Path(raw, "data"), Path(raw, "out")

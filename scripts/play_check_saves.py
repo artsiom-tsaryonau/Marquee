@@ -3,7 +3,8 @@
 snapshot OUT  refuse if an emulator is already running, then copy every save
               location that exists into a work folder named in OUT/saves.json.
 restore OUT   move what the run left behind into WORK/after, put the originals
-              back, then drop the copies.
+              back, then drop the copies. The work folder holds the same record,
+              so losing OUT during a run cannot strand the originals.
 
 Work folders sit beside the data folder, on the same disk: reflinks make the
 copies nearly free and the restore can rename. /tmp is the wrong place (it is
@@ -123,11 +124,27 @@ def snapshot(out: Path):
     except BaseException:
         shutil.rmtree(work, ignore_errors=True)  # Nothing was touched yet.
         raise
-    record.write_text(json.dumps({"work": str(work), "items": kept}, indent=1))
+    text = json.dumps({"out": str(out.resolve()), "work": str(work), "items": kept}, indent=1)
+    (work / "saves.json").write_text(text)
+    record.write_text(text)
+
+
+def find_record(out: Path):
+    """The record in OUT, or the one in the work folder when OUT was deleted."""
+    if (out / "saves.json").exists():
+        return json.loads((out / "saves.json").read_text())
+    for work in WORK.glob("*/before"):
+        try:
+            record = json.loads((work.parent / "saves.json").read_text())
+        except (OSError, ValueError):
+            continue
+        if record["out"] == str(out.resolve()):
+            return record
+    sys.exit(f"No record of saved originals for {out}; see {WORK}")
 
 
 def restore(out: Path):
-    record = json.loads((out / "saves.json").read_text())
+    record = find_record(out)
     work, kept = Path(record["work"]), record["items"]
     busy = running_emulators()
     if busy:
