@@ -201,6 +201,28 @@ async fn accept(listener: TcpListener, tls: TlsAcceptor, socket: PathBuf) {
     }
 }
 
+/// Answer a device that asks the home network where Marquee is, so that nobody has to
+/// type an address on a TV. It says only that Marquee is here; pairing comes after.
+async fn answer_searches(port: u16, asked_on: u16) {
+    // Without this port, a taken one for example, the address can still be typed.
+    let Ok(socket) = tokio::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, asked_on)).await else {
+        return;
+    };
+    let answer = serde_json::json!({"app": "marquee", "port": port}).to_string();
+    let mut question = [0; 16];
+    loop {
+        match socket.recv_from(&mut question).await {
+            Ok((length, peer)) if question[..length] == *b"marquee?" => {
+                if marquee_torrent::is_local_ip(peer.ip()) {
+                    let _ = socket.send_to(answer.as_bytes(), peer).await;
+                }
+            }
+            Ok(_) => {}
+            Err(_) => tokio::time::sleep(Duration::from_millis(200)).await,
+        }
+    }
+}
+
 async fn pass_on(stream: TcpStream, tls: TlsAcceptor, socket: &Path) -> std::io::Result<()> {
     let _ = stream.set_nodelay(true);
     let handshake = tokio::time::timeout(Duration::from_secs(10), tls.accept(stream));
@@ -239,6 +261,7 @@ fn start_service(core: &Arc<Core>) -> Result<Service> {
     })?;
     let port = listener.local_addr()?.port();
     runtime.spawn(accept(listener, tls, socket));
+    runtime.spawn(answer_searches(port, if cfg!(test) { port } else { PORT }));
 
     // The library may close while a device is connected.
     let (server, library) = (Arc::clone(&http), Arc::downgrade(core));
@@ -261,11 +284,16 @@ fn start_service(core: &Arc<Core>) -> Result<Service> {
     })
 }
 
-/// Paths on this computer are nobody else's business.
+/// Paths on this computer are nobody else's business. A poster is asked for by name.
 fn without_paths(value: &mut serde_json::Value) {
     match value {
         serde_json::Value::Object(fields) => {
             fields.retain(|name, _| !matches!(name.as_str(), "folders" | "path" | "source"));
+            if let Some(serde_json::Value::String(poster)) = fields.get_mut("poster") {
+                if let Some(at) = poster.rfind('/') {
+                    poster.drain(..=at);
+                }
+            }
             fields.values_mut().for_each(without_paths);
         }
         serde_json::Value::Array(items) => items.iter_mut().for_each(without_paths),
@@ -699,6 +727,17 @@ mod tests {
     }
 
     #[test]
+    fn answers_carry_no_paths() {
+        let mut answer = json!({"folders": ["/home/a"], "info": {"x": {"poster": "/home/a/art/film-1.webp"}},
+            "films": [{"title": "A/B", "path": "/home/a/x.mkv"}], "empty": {"poster": null}});
+        without_paths(&mut answer);
+        assert_eq!(
+            answer,
+            json!({"info": {"x": {"poster": "film-1.webp"}}, "films": [{"title": "A/B"}], "empty": {"poster": null}})
+        );
+    }
+
+    #[test]
     fn a_code_pairs_once_and_ends_after_wrong_guesses() {
         let (_folder, core) = library();
         core.devices_turn(true).unwrap();
@@ -730,6 +769,27 @@ mod tests {
         let again = core.devices_turn(true).unwrap();
         assert_eq!((again.check, again.devices.len()), (on.check, 1));
         assert_eq!(ask(&core, "POST", "/api/films", &token, &json!({})).0, 200);
+    }
+
+    #[test]
+    fn a_search_on_the_network_finds_the_port() {
+        let (_folder, core) = library();
+        core.devices_turn(true).unwrap();
+        let port = core.devices_guard().service.as_ref().unwrap().port;
+        let socket = UdpSocket::bind("127.0.0.1:0").unwrap();
+        socket
+            .set_read_timeout(Some(Duration::from_millis(300)))
+            .unwrap();
+        let mut answer = [0; 64];
+        let length = (0..20)
+            .find_map(|_| {
+                socket.send_to(b"hello", ("127.0.0.1", port)).ok()?;
+                socket.send_to(b"marquee?", ("127.0.0.1", port)).ok()?;
+                socket.recv(&mut answer).ok()
+            })
+            .unwrap();
+        let answer: Value = serde_json::from_slice(&answer[..length]).unwrap();
+        assert_eq!(answer, json!({"app": "marquee", "port": port}));
     }
 
     #[test]

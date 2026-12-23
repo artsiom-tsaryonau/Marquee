@@ -47,7 +47,7 @@ Films move between the owner's devices over the [local transfers](TORRENTS.md) t
 games use. A first scan reads up to twelve files at once: 400 small test films took
 0.3 s instead of 2.6 s, and a repeated scan a few milliseconds.
 
-Not there yet: a corrected match by hand, and an app for other devices (ML9).
+Not there yet: a corrected match by hand. The app for TVs and phones is ML9.
 
 ### Soundtrack acquisition and UX audit — 2026-11-30
 
@@ -261,12 +261,12 @@ second catalogue or acquisition manager.
 | ML0 | Finish local music acceptance | Native app playback, seek, volume, pause on game launch, navigation and error behavior accepted on the actual desktop; keyboard and responsive layouts checked |
 | ML1 | Global Music library and queue | All saved albums browsable independently of games; search/filter, queue inspection/reorder and play-next; album/game links survive edits and rescans |
 | ML2 | Library folders, metadata and artwork | Reviewed folders and incremental rescans; bounded tag/art parsing, album/artist identity and explicit overrides; missing files preserved; artwork ownership/source retained |
-| ML3 | Remote hosting foundation | Done 2026-12-24 on the computer's side: [other devices](#other-devices-in-the-home-network). Next: a device finds the computer by itself; games in the list; acceptance with a real device (ML9) |
+| ML3 | Remote hosting foundation | Done 2026-12-24 on the computer's side: [other devices](#other-devices-in-the-home-network). Next: games in the list; acceptance with a real device (ML9) |
 | ML4 | Direct remote music client | Authenticated browse/search/artwork/queue and playback on a second device; seeking, offline/expired sessions and codec negotiation tested; credentials absent from logs and exported media URLs |
 | ML5 | Session and output controls | Show where music plays; separate queues by playback session; explicit transfer/control of an authorized session, with pause/reconnect behavior tested and no accidental host playback |
 | ML7 | Films and series | Done 2026-12-23: own folders, conversion, resume, Enhance, posters, descriptions, episode names, trailers, popular titles, audio tracks, subtitles (text, pictures, written by AI), sharing between your own devices. Next: correcting a wrong match; translated subtitles; sharing episodes and subtitle files |
 | ML8 | One page per story | A game's page shows its trailer, soundtrack and the films or series based on it, and the film's page links back |
-| ML9 | One TV app for games, films and music (owner, 2026-12-23) | Needs ML3. Android TV first (also Google TV, Fire TV, phones): Marquee's own screens with the device's video player; decided 2026-12-23: a fork of moonlight-android in its own GPL-3.0 repository, with Marquee's home screen (games, films, music, pictures) and Android's Media3 player for everything that is not a game; tested in the Android emulator. Speaking Jellyfin's protocol, so that its existing apps connect, is the alternative for TVs without Android. Written from its behaviour and public API; Jellyfin's code is GPL-2.0 and is not copied |
+| ML9 | One app for TVs and phones: games, films, music, pictures (owner, 2026-12-23) | In progress in its own GPL-3.0 repository, `marquee-tv`, a fork of moonlight-android. One design of our own for both: tabs at the bottom on a phone, at the top with remote selection on a TV. Works in the Android emulator (2026-12-24): finding and pairing the computer, home, films, series, playing and seeking, music with a bar that stays, pictures. Phones show touch buttons in games unless a controller is connected. Next: **games in the same design** (Marquee's games with covers, one press starts the stream, instead of Moonlight's own screens); player buttons in the same design; subtitles, converted films and sound on a real TV and phone. Speaking Jellyfin's protocol, for TVs without Android, stays the alternative: from its behaviour and public API, no GPL-2.0 code copied |
 | ML6 | Optional providers and expansion | Jellyfin adapter, reviewed acquisition jobs and additional media types only after their own interoperability, format and resource limits pass |
 
 Metadata and artwork improve recognition; they never gate local Play. Follow
@@ -284,6 +284,8 @@ It is off until **Settings → Local sharing → TV and phone** turns it on.
   no other. While pairing, both screens show its first eight characters.
 - **Pairing.** Marquee shows a six-digit code, valid for three minutes, one device
   and five guesses. The device gets a random secret; Marquee stores only its hash.
+- **Finding the computer.** A device sends `marquee?` by UDP to port 47830 and gets
+  `{"app":"marquee","port":…}`, so nobody types an address on a TV.
 - **Few rights.** A list of allowed commands (`ALLOWED`), not a list of forbidden ones.
   Folders and sources are left out of the answers. The computer's own token does not
   work here, and a device's token does not work on the computer's local address.

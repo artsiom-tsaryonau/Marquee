@@ -359,9 +359,10 @@ their result goes to the registry or the owning guide.
   [headless streaming](HEADLESS_STREAMING.md) and [streaming](STREAMING.md);
   controller acceptance also waits for hardware.
 - **Films, and one TV app for games, films and music** (owner, 2026-12-23):
-  films play on this PC, with posters and popular titles; subtitles, access from
-  other devices and the TV
-  app are ML3 and ML7 to ML9 in the
+  films play on this PC, with posters, popular titles and subtitles. The app for
+  TVs and phones shows films, series, music and pictures (2026-12-24, Android
+  emulator); next are its games screens and a real TV and phone. Rows ML3 and ML7
+  to ML9 in the
   [media library plan](MEDIA_LIBRARY.md#delivery-and-acceptance).
 - **Everything else not listed above:** soundtrack downloads and hosted media,
   metadata enrichment, Quiver catalogue search, remaining ports, the normalized
