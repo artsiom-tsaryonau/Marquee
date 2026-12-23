@@ -47,7 +47,7 @@ Films move between the owner's devices over the [local transfers](TORRENTS.md) t
 games use. A first scan reads up to twelve files at once: 400 small test films took
 0.3 s instead of 2.6 s, and a repeated scan a few milliseconds.
 
-Not there yet: a corrected match by hand, and playback on any other device (ML3).
+Not there yet: a corrected match by hand, and an app for other devices (ML9).
 
 ### Soundtrack acquisition and UX audit — 2026-11-30
 
@@ -261,7 +261,7 @@ second catalogue or acquisition manager.
 | ML0 | Finish local music acceptance | Native app playback, seek, volume, pause on game launch, navigation and error behavior accepted on the actual desktop; keyboard and responsive layouts checked |
 | ML1 | Global Music library and queue | All saved albums browsable independently of games; search/filter, queue inspection/reorder and play-next; album/game links survive edits and rescans |
 | ML2 | Library folders, metadata and artwork | Reviewed folders and incremental rescans; bounded tag/art parsing, album/artist identity and explicit overrides; missing files preserved; artwork ownership/source retained |
-| ML3 | Remote hosting foundation | Explicit opt-in service, paired/revocable clients and protected authentication; TLS or documented trusted private transport; authorization for catalogue and media, bounded opaque IDs, byte ranges, expiry/reconnect and multi-client isolation tested |
+| ML3 | Remote hosting foundation | Done 2026-12-24 on the computer's side: [other devices](#other-devices-in-the-home-network). Next: a device finds the computer by itself; games in the list; acceptance with a real device (ML9) |
 | ML4 | Direct remote music client | Authenticated browse/search/artwork/queue and playback on a second device; seeking, offline/expired sessions and codec negotiation tested; credentials absent from logs and exported media URLs |
 | ML5 | Session and output controls | Show where music plays; separate queues by playback session; explicit transfer/control of an authorized session, with pause/reconnect behavior tested and no accidental host playback |
 | ML7 | Films and series | Done 2026-12-23: own folders, conversion, resume, Enhance, posters, descriptions, episode names, trailers, popular titles, audio tracks, subtitles (text, pictures, written by AI), sharing between your own devices. Next: correcting a wrong match; translated subtitles; sharing episodes and subtitle files |
@@ -274,11 +274,37 @@ Metadata and artwork improve recognition; they never gate local Play. Follow
 on tags, album organization and artwork as a reference, while preserving manual
 Marquee links rather than merging releases merely because their names match.
 
+## Other devices in the home network
+
+`devices.rs` lets the owner's TV or phone browse and play films, music and pictures.
+It is off until **Settings → Local sharing → TV and phone** turns it on.
+
+- **Encrypted.** TLS with a certificate made once on this computer
+  (`<data>/devices/`). It is self-signed: the device keeps its SHA-256 and accepts
+  no other. While pairing, both screens show its first eight characters.
+- **Pairing.** Marquee shows a six-digit code, valid for three minutes, one device
+  and five guesses. The device gets a random secret; Marquee stores only its hash.
+- **Few rights.** A list of allowed commands (`ALLOWED`), not a list of forbidden ones.
+  Folders and sources are left out of the answers. The computer's own token does not
+  work here, and a device's token does not work on the computer's local address.
+- **Removing** a device ends its secret and every address made from it.
+- **Home network only.** Callers from public addresses are dropped; nothing opens a
+  port on the router.
+
+The device's requests, on port 47830 (or the next free one up to 47839):
+
+| Request | Answer |
+| --- | --- |
+| `GET /hello` | `{"app":"marquee","version":…}` |
+| `POST /pair` `{"code","name"}` | `{"id","token"}` |
+| `POST /api/<command>` with `Authorization: Bearer <token>` | `films`, `film_tracks`, `film_speech`, `films_position`, `films_watched`, `music_albums`, `media_collections`, `media_position` |
+| `POST /api/film_url`, `music_url`, `media_url`, `art_key` | an address or key for that item |
+| `GET /film/…`, `/music/…`, `/media/…`, `/art/…` with `key=` | the bytes, with ranges; `&start=` converts a film |
+
 ## Two ways to reach Marquee
 
 **Direct media playback** sends catalogue data and authorized audio to a remote
-client, which decodes it and owns its playback position. It needs the ML3/ML4
-service and client work; the current localhost music endpoint is not sufficient.
+client, which decodes it and owns its playback position, over the service above.
 Do not expose the existing developer API bearer token as remote account access.
 Keep authentication separate from short-lived, narrowly scoped media access,
 and review cross-origin policy and proxy behavior before enabling clients.

@@ -12,6 +12,7 @@ mod console_pkg;
 pub mod cue;
 pub mod db;
 pub mod desktop_rendering;
+pub mod devices;
 pub mod discs;
 pub mod downloads;
 pub mod emulators;
@@ -112,6 +113,7 @@ pub struct Core {
     pub(crate) setup_job: Mutex<setup::SetupJob>,
     pub(crate) music_download: Mutex<music_download::AudioDownload>,
     pub(crate) film_speech: Mutex<film_speech::SpeechJob>,
+    pub(crate) devices: Mutex<devices::State>,
     pub(crate) transfers: transfer::Transfers,
     pub(crate) preparation: marquee_manager::Client,
 }
@@ -139,6 +141,7 @@ impl Core {
             setup_job: Mutex::new(setup::SetupJob::default()),
             music_download: Mutex::new(music_download::AudioDownload::default()),
             film_speech: Mutex::default(),
+            devices: Mutex::default(),
             source_builds: source_builds::Manager::default(),
             headless: Mutex::new(streaming::headless::State::default()),
             headless_gate: Mutex::new(()),

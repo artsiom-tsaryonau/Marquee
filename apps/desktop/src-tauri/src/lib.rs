@@ -145,6 +145,7 @@ pub fn run() {
             };
             let core = Arc::new(core);
             core.start_receipt_publisher();
+            core.devices_resume();
 
             // CLI preparations may share this library while using its instance-local
             // cache. Grant only artwork trees, never the whole data/home directory.

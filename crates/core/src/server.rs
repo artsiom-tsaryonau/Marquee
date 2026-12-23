@@ -419,7 +419,7 @@ fn respond_error(req: Request, status: u16, err: AppError) {
     respond_json(req, status, &err);
 }
 
-fn same(a: &str, b: &str) -> bool {
+pub(crate) fn same(a: &str, b: &str) -> bool {
     a.len() == b.len()
         && a.bytes()
             .zip(b.bytes())
@@ -450,10 +450,183 @@ fn host_ok(req: &Request, port: u16) -> bool {
     }
 }
 
+pub(crate) fn bearer(req: &Request) -> Option<String> {
+    header_value(req, "Authorization").and_then(|v| v.strip_prefix("Bearer ").map(str::to_string))
+}
+
 fn authorized(req: &Request, token: &str) -> bool {
-    let bearer = header_value(req, "Authorization")
-        .and_then(|v| v.strip_prefix("Bearer ").map(str::to_string));
-    bearer.is_some_and(|t| same(&t, token))
+    bearer(req).is_some_and(|t| same(&t, token))
+}
+
+/// The JSON a request carries; nothing at all is `null`.
+pub(crate) fn body(req: &mut Request) -> Result<serde_json::Value> {
+    let mut text = String::new();
+    req.as_reader()
+        .take(MAX_BODY)
+        .read_to_string(&mut text)
+        .map_err(|_| AppError::new("BAD_REQUEST", "unreadable body"))?;
+    if text.trim().is_empty() {
+        return Ok(serde_json::Value::Null);
+    }
+    serde_json::from_str(&text).map_err(|err| AppError::new("BAD_REQUEST", err.to_string()))
+}
+
+/// A successful answer as JSON.
+pub(crate) struct Reply(serde_json::Value);
+
+impl Reply {
+    pub(crate) fn ok(value: impl serde::Serialize) -> Result<Self> {
+        Ok(Self(serde_json::to_value(value)?))
+    }
+}
+
+pub(crate) fn reply(req: Request, reply: Result<Reply>) {
+    match reply {
+        Ok(Reply(value)) => respond_json(req, 200, &value),
+        Err(e) => {
+            let status = match e.code.as_str() {
+                "UNAUTHORIZED" => 401,
+                "FORBIDDEN" => 403,
+                "NOT_FOUND" => 404,
+                _ => 400,
+            };
+            respond_error(req, status, e);
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Kind {
+    Media,
+    Film,
+    Music,
+    Art,
+}
+
+/// Something a player or an image loads by address, with a key of its own in it:
+/// neither can send the bearer token.
+#[derive(Clone, Copy)]
+pub(crate) struct Item<'a> {
+    kind: Kind,
+    id: &'a str,
+}
+
+impl<'a> Item<'a> {
+    pub(crate) fn parse(path: &'a str) -> Option<Self> {
+        let (kind, id) = path.strip_prefix('/')?.split_once('/')?;
+        let kind = match kind {
+            "media" => Kind::Media,
+            "film" => Kind::Film,
+            "music" => Kind::Music,
+            "art" => Kind::Art,
+            _ => return None,
+        };
+        Some(Self { kind, id })
+    }
+
+    fn key(self, secret: &str) -> String {
+        match self.kind {
+            Kind::Media => media_key(secret, self.id),
+            Kind::Film => film_key(secret, self.id),
+            Kind::Music => music_key(secret, self.id),
+            Kind::Art => art_key(secret),
+        }
+    }
+
+    fn valid(self) -> bool {
+        match self.kind {
+            Kind::Art => {
+                !self.id.is_empty()
+                    && !self.id.starts_with('.')
+                    && self
+                        .id
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
+            }
+            _ => Uuid::parse_str(self.id).is_ok(),
+        }
+    }
+}
+
+/// Serve an item whose key was made from one of `secrets`.
+pub(crate) fn serve_item(
+    core: &Core,
+    secrets: &[String],
+    req: Request,
+    item: Item<'_>,
+    query: &str,
+) {
+    if !matches!(req.method(), Method::Get | Method::Head) {
+        return respond(req, 405, "text/plain", b"use GET or HEAD".to_vec(), true);
+    }
+    let supplied = query_value(query, "key").unwrap_or_default();
+    let allowed = secrets.iter().any(|s| same(supplied, &item.key(s)));
+    match (item.kind, allowed, item.valid()) {
+        (_, true, true) => {}
+        (Kind::Art, true, false) => {
+            return respond(req, 404, "text/plain", b"not found".to_vec(), true)
+        }
+        (Kind::Art, false, _) => {
+            return respond_error(
+                req,
+                401,
+                AppError::new("UNAUTHORIZED", "missing or wrong token"),
+            )
+        }
+        _ => return respond(req, 403, "text/plain", b"forbidden".to_vec(), true),
+    }
+    match item.kind {
+        Kind::Film => serve_film(core, req, item.id, query),
+        Kind::Music => serve_music(core, req, item.id),
+        Kind::Media => match core.media_open(item.id) {
+            Ok((file, mime)) => serve_file(req, file, &mime, None),
+            Err(_) => respond(req, 404, "text/plain", b"Media unavailable".to_vec(), true),
+        },
+        Kind::Art => serve_art(core, req, item.id),
+    }
+}
+
+fn serve_art(core: &Core, req: Request, name: &str) {
+    let local = core.paths.cache_dir.join("art").join(name);
+    let instance = core.paths.data_dir.join("cache/art").join(name);
+    let file = if local.is_file() { local } else { instance };
+    match fs::read(&file) {
+        Ok(bytes) => respond(req, 200, mime_for(&file), bytes, true),
+        Err(_) => respond(req, 404, "text/plain", b"not found".to_vec(), true),
+    }
+}
+
+/// The commands that answer with an item's address or key, made from `secret`.
+pub(crate) fn item_url(
+    core: &Core,
+    secret: &str,
+    command: &str,
+    args: &serde_json::Value,
+) -> Option<Result<String>> {
+    let id = |name| args.get(name).and_then(serde_json::Value::as_str);
+    let (path, key, found) = match command {
+        "art_key" => return Some(Ok(art_key(secret))),
+        "media_url" => {
+            let id = id("id").unwrap_or_default();
+            let found = core.media_open(id).map(drop);
+            (format!("/media/{id}"), media_key(secret, id), found)
+        }
+        "film_url" => {
+            let id = id("id").unwrap_or_default();
+            (
+                format!("/film/{id}"),
+                film_key(secret, id),
+                core.film_ready(id),
+            )
+        }
+        "music_url" => {
+            let id = id("track_id").unwrap_or_default();
+            let found = core.music_open(id).map(drop);
+            (format!("/music/{id}"), music_key(secret, id), found)
+        }
+        _ => return None,
+    };
+    Some(found.map(|()| format!("{path}?key={key}")))
 }
 
 fn handle(
@@ -473,40 +646,10 @@ fn handle(
         return respond(req, 403, "text/plain", b"forbidden".to_vec(), true);
     }
 
-    if let Some(id) = path.strip_prefix("/media/") {
-        if !matches!(method, Method::Get | Method::Head) {
-            return respond(req, 405, "text/plain", b"use GET or HEAD".to_vec(), true);
+    if let Some(item) = Item::parse(&path) {
+        if item.kind != Kind::Art || surface == Surface::Full {
+            return serve_item(core, &[token.to_string()], req, item, &query);
         }
-        let supplied = query_value(&query, "key").unwrap_or_default();
-        if uuid::Uuid::parse_str(id).is_err() || !same(supplied, &media_key(token, id)) {
-            return respond(req, 403, "text/plain", b"forbidden".to_vec(), true);
-        }
-        return match core.media_open(id) {
-            Ok((file, mime)) => serve_file(req, file, &mime, None),
-            Err(_) => respond(req, 404, "text/plain", b"Media unavailable".to_vec(), true),
-        };
-    }
-
-    if let Some(id) = path.strip_prefix("/film/") {
-        if !matches!(method, Method::Get | Method::Head) {
-            return respond(req, 405, "text/plain", b"use GET or HEAD".to_vec(), true);
-        }
-        let supplied = query_value(&query, "key").unwrap_or_default();
-        if uuid::Uuid::parse_str(id).is_err() || !same(supplied, &film_key(token, id)) {
-            return respond(req, 403, "text/plain", b"forbidden".to_vec(), true);
-        }
-        return serve_film(core, req, id, &query);
-    }
-
-    if let Some(id) = path.strip_prefix("/music/") {
-        if !matches!(method, Method::Get | Method::Head) {
-            return respond(req, 405, "text/plain", b"use GET or HEAD".to_vec(), true);
-        }
-        let supplied = query_value(&query, "key").unwrap_or_default();
-        if uuid::Uuid::parse_str(id).is_err() || !same(supplied, &music_key(token, id)) {
-            return respond(req, 403, "text/plain", b"forbidden".to_vec(), true);
-        }
-        return serve_music(core, req, id);
     }
 
     if surface == Surface::MediaOnly {
@@ -538,67 +681,13 @@ fn handle(
         if method != Method::Post {
             return respond_error(req, 405, AppError::new("BAD_REQUEST", "use POST"));
         }
-        let mut body = String::new();
-        if req
-            .as_reader()
-            .take(MAX_BODY)
-            .read_to_string(&mut body)
-            .is_err()
-        {
-            return respond_error(req, 400, AppError::new("BAD_REQUEST", "unreadable body"));
-        }
-        let args = if body.trim().is_empty() {
-            serde_json::Value::Null
-        } else {
-            match serde_json::from_str(&body) {
-                Ok(v) => v,
-                Err(err) => {
-                    return respond_error(req, 400, AppError::new("BAD_REQUEST", err.to_string()))
-                }
-            }
+        let args = match body(&mut req) {
+            Ok(args) => args,
+            Err(err) => return respond_error(req, 400, err),
         };
-        if cmd == "art_key" {
-            let key = art_key(token);
-            debug_assert!(!key.contains(token));
-            return respond_json(req, 200, &key);
-        }
-        if cmd == "media_url" {
-            let id = args
-                .get("id")
-                .and_then(serde_json::Value::as_str)
-                .unwrap_or_default();
-            return match core.media_open(id) {
-                Ok(_) => respond_json(
-                    req,
-                    200,
-                    &format!("/media/{id}?key={}", media_key(token, id)),
-                ),
-                Err(e) => respond_error(req, 404, e),
-            };
-        }
-        if cmd == "film_url" {
-            let id = args
-                .get("id")
-                .and_then(serde_json::Value::as_str)
-                .unwrap_or_default();
-            return match core.film_ready(id) {
-                Ok(()) => {
-                    respond_json(req, 200, &format!("/film/{id}?key={}", film_key(token, id)))
-                }
-                Err(e) => respond_error(req, 404, e),
-            };
-        }
-        if cmd == "music_url" {
-            let id = args
-                .get("track_id")
-                .and_then(serde_json::Value::as_str)
-                .unwrap_or_default();
-            return match core.music_open(id) {
-                Ok(_) => respond_json(
-                    req,
-                    200,
-                    &format!("/music/{id}?key={}", music_key(token, id)),
-                ),
+        if let Some(address) = item_url(core, token, cmd, &args) {
+            return match address {
+                Ok(address) => respond_json(req, 200, &address),
                 Err(e) => respond_error(req, 404, e),
             };
         }
@@ -610,35 +699,6 @@ fn handle(
 
     if method != Method::Get {
         return respond(req, 405, "text/plain", b"method not allowed".to_vec(), true);
-    }
-
-    if let Some(name) = path.strip_prefix("/art/") {
-        let supplied = query_value(&query, "key").unwrap_or_default();
-        if !same(supplied, &art_key(token)) {
-            return respond_error(
-                req,
-                401,
-                AppError::new("UNAUTHORIZED", "missing or wrong token"),
-            );
-        }
-        let clean = !name.is_empty()
-            && name
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-' || b == b'_')
-            && !name.starts_with('.');
-        if !clean {
-            return respond(req, 404, "text/plain", b"not found".to_vec(), true);
-        }
-        let local = core.paths.cache_dir.join("art").join(name);
-        let instance = core.paths.data_dir.join("cache/art").join(name);
-        let file = if local.is_file() { local } else { instance };
-        return match fs::read(&file) {
-            Ok(bytes) => {
-                let mime = mime_for(&file);
-                respond(req, 200, mime, bytes, true)
-            }
-            Err(_) => respond(req, 404, "text/plain", b"not found".to_vec(), true),
-        };
     }
 
     let Some(assets) = assets else {

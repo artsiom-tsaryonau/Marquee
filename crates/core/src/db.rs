@@ -196,6 +196,7 @@ impl Db {
         crate::music::ensure_tables(&self.conn)?;
         crate::game_media::ensure_tables(&self.conn)?;
         crate::films::ensure_tables(&self.conn)?;
+        crate::devices::ensure_tables(&self.conn)?;
         crate::film_info::ensure_tables(&self.conn)?;
         crate::metadata_search::ensure_tables(&self.conn)?;
         crate::app_lists::ensure_tables(&self.conn)?;

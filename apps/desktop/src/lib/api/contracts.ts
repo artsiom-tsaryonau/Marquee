@@ -589,11 +589,17 @@ export interface LibraryApi {
   filmsAddFolder(path:string):Promise<FilmScan>;
   filmsRemoveFolder(path:string):Promise<void>;
   filmsScan():Promise<FilmScan>;
-  /** Looks up the next few posters and descriptions; resolves to how many titles are left. */
   filmTracks(id:string):Promise<FilmTracks>;
   filmSpeech(id:string,after:number):Promise<FilmSpeech>;
   filmSpeechStart(id:string,sound:number|null):Promise<void>;
   filmSpeechStop():Promise<void>;
+  devices():Promise<PairedDevices>;
+  devicesTurn(on:boolean):Promise<PairedDevices>;
+  /** Shows a code that pairs one device. */
+  devicesCode():Promise<PairedDevices>;
+  devicesCodeCancel():Promise<PairedDevices>;
+  devicesRemove(id:string):Promise<PairedDevices>;
+  /** Looks up the next few posters and descriptions; resolves to how many titles are left. */
   filmsLookup():Promise<number>;
   filmsPopular():Promise<FilmInfo[]>;
   filmsPosition(id:string,position:number):Promise<void>;
@@ -821,6 +827,12 @@ export interface FilmTrack { id: number; language: string; title: string; pictur
 export interface FilmTracks { audio: FilmTrack[]; subtitles: FilmTrack[] }
 export interface FilmCue { start: number; end: number; text: string }
 /** Subtitles written from a film's speech. `reached` is the second written up to. */
+/** The owner's TV and phones that may play from this library. */
+export interface PairedDevices {
+  on: boolean; error: string; address: string; check: string;
+  code: string | null; code_seconds: number;
+  devices: { id: string; name: string; paired_at: number; seen_at: number }[];
+}
 export interface FilmSpeech { available: boolean; running: boolean; busy: boolean; message: string; error: string; reached: number; sound: number | null; total: number; cues: FilmCue[] }
 export interface FilmLibrary { folders: string[]; films: Film[]; info: Record<string, FilmInfo> }
 export interface FilmScan { added: number; updated: number; unreadable: number }

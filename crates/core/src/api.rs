@@ -239,6 +239,11 @@ fn run(core: &Arc<Core>, cmd: &str, args: Value) -> Result<Value> {
         "films_remove_folder" => out(core.films_remove_folder(&text(&args, "path")?)?),
         "films_scan" => out(core.films_scan()?),
         "film_tracks" => out(core.film_tracks(&text(&args, "id")?)?),
+        "devices_state" => out(core.devices_state()?),
+        "devices_turn" => out(core.devices_turn(flag(&args, "on")?)?),
+        "devices_code" => out(core.devices_code()?),
+        "devices_code_cancel" => out(core.devices_code_cancel()?),
+        "devices_remove" => out(core.devices_remove(&text(&args, "id")?)?),
         "film_speech" => out(core.film_speech(
             &text(&args, "id")?,
             args.get("after").and_then(Value::as_u64).unwrap_or(0) as usize,

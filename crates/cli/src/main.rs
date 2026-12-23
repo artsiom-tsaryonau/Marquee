@@ -1571,6 +1571,7 @@ fn run() -> marquee_core::error::Result<()> {
         }) => {
             let assets = marquee_core::server::dir_assets(web_dir);
             core.start_receipt_publisher();
+            core.devices_resume();
             let handle = marquee_core::server::start(Arc::clone(&core), Some(assets), port)?;
             own_headless(&core, handle.url(), handle.addr.port())?;
             announce_web(&handle.url(), no_open);
