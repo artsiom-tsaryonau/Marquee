@@ -1,5 +1,29 @@
 # Marquee media library and remote playback
 
+### Films and series — 2026-12-23
+
+**Media > Films** plays films and series from the owner's own folders
+(`crates/core/src/films.rs`). Files are read where they are; nothing is copied,
+renamed or deleted. Title, year and episode come from the name ("Film (2001).mkv",
+"Show S01E02.mkv", `Show/Season 1/S01E02.mkv`). Position and watched state are
+kept, also while a disk is not connected.
+
+- **Playback.** MP4 with H.264 and WebM play as they are. Anything else is
+  converted by ffmpeg while it plays (HEVC, HDR to SDR, AC-3 sound); an H.264
+  picture is copied, not re-encoded, when played from the start.
+- **Enhance** doubles the height, up to 4K, with the ArtCNN C4F16 neural upscaler
+  (MIT, `catalog/shaders/`) for sources up to 1080p. On this PC 1080p to 4K ran
+  at 1.95 times real time with a PS5 game running beside it; the larger C4F32 at
+  0.85 was too slow.
+- **ffmpeg** is Jellyfin's portable build 8.1.3-2 (60 MB, pinned by SHA-256),
+  downloaded to `<data>/film-tools/` on first use: Fedora's has no HEVC decoder.
+- Checked in Chrome with generated films: copied, converted (HEVC) and direct
+  play, seeking and Enhance. Not checked: a real film library, HDR by eye, the
+  desktop window (WebKit).
+
+Not there yet: posters and descriptions, subtitles, audio-track choice, and
+playback on any other device (ML3).
+
 ### Soundtrack acquisition and UX audit — 2026-11-30
 
 Music now offers explicit **Download audio** for individual YouTube videos and
@@ -201,9 +225,7 @@ albums also remain reachable when unlinked from a game. Keep games and music
 visually related, with separate Play accents and explicit actions. Use album
 artwork, consistent metadata, clear unavailable states and a persistent player.
 
-Start with music. Films, series and other media require their own identity,
-metadata and playback work before joining the library. A connection to an
-existing Jellyfin server is an optional provider, not a prerequisite for Marquee
+A connection to an existing Jellyfin server is an optional provider, not a prerequisite for Marquee
 hosting its library. Reuse the existing core and manager rather than building a
 second catalogue or acquisition manager.
 
@@ -217,6 +239,9 @@ second catalogue or acquisition manager.
 | ML3 | Remote hosting foundation | Explicit opt-in service, paired/revocable clients and protected authentication; TLS or documented trusted private transport; authorization for catalogue and media, bounded opaque IDs, byte ranges, expiry/reconnect and multi-client isolation tested |
 | ML4 | Direct remote music client | Authenticated browse/search/artwork/queue and playback on a second device; seeking, offline/expired sessions and codec negotiation tested; credentials absent from logs and exported media URLs |
 | ML5 | Session and output controls | Show where music plays; separate queues by playback session; explicit transfer/control of an authorized session, with pause/reconnect behavior tested and no accidental host playback |
+| ML7 | Films and series | Done 2026-12-23: own folders, conversion, resume, Enhance. Next: posters, descriptions and episode names fetched in the background and kept on disk (films show at once, without waiting for them); subtitles and audio tracks; a row of trending titles that marks the ones owned |
+| ML8 | One page per story | A game's page shows its trailer, soundtrack and the films or series based on it, and the film's page links back |
+| ML9 | One TV app for games, films and music (owner, 2026-12-23) | Needs ML3. Android TV first (also Google TV, Fire TV, phones): Marquee's own screens with the device's video player; games through a Moonlight receiver, first by opening the Moonlight app, later built in (GPL-3.0, so kept apart from the MIT code). Speaking Jellyfin's protocol, so that its existing apps connect, is the alternative for TVs without Android. Written from its behaviour and public API; Jellyfin's code is GPL-2.0 and is not copied |
 | ML6 | Optional providers and expansion | Jellyfin adapter, reviewed acquisition jobs and additional media types only after their own interoperability, format and resource limits pass |
 
 Metadata and artwork improve recognition; they never gate local Play. Follow

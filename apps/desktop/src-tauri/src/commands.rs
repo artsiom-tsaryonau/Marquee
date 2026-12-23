@@ -77,3 +77,18 @@ pub fn media_url(state: State<'_, AppState>, id: String) -> Result<String> {
     }
     Ok(server.as_ref().expect("server initialized").media_url(&id))
 }
+
+#[tauri::command]
+pub fn film_url(state: State<'_, AppState>, id: String) -> Result<String> {
+    state.core.film_ready(&id)?;
+    let mut server = state.music_server.lock().unwrap_or_else(|e| e.into_inner());
+    if server.is_none() {
+        *server = Some(marquee_core::server::start_on(
+            Arc::clone(&state.core),
+            None,
+            None,
+            marquee_core::server::Surface::MediaOnly,
+        )?);
+    }
+    Ok(server.as_ref().expect("server initialized").film_url(&id))
+}

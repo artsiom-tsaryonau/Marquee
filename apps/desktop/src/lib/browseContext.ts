@@ -9,7 +9,7 @@ export function gameDetailContext(key: string) {
   return state;
 }
 
-export type MediaSection = 'soundtrack' | 'images' | 'videos';
+export type MediaSection = 'soundtrack' | 'films' | 'images' | 'videos';
 export interface GalleryContext {
   query: string; collectionId: string; assetQuery: string; filter: string;
   visibleCount: number; assetVisible: number; scrollY: number;

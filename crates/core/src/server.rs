@@ -42,6 +42,15 @@ impl ServerHandle {
         )
     }
 
+    /// The player adds `&start=SECONDS` (and `&enhance=1`) for a converted film.
+    pub fn film_url(&self, id: &str) -> String {
+        format!(
+            "http://{}/film/{id}?key={}",
+            self.addr,
+            film_key(&self.token, id)
+        )
+    }
+
     /// Read-only track capability, never the general API bearer token.
     pub fn music_url(&self, id: &str) -> String {
         format!(
@@ -105,6 +114,45 @@ fn media_key(token: &str, id: &str) -> String {
         "{:x}",
         Sha256::digest(format!("marquee-game-media:{token}:{id}"))
     )
+}
+
+fn film_key(token: &str, id: &str) -> String {
+    use sha2::{Digest, Sha256};
+    format!("{:x}", Sha256::digest(format!("marquee-film:{token}:{id}")))
+}
+
+/// Without `start` the file itself, with ranges. With it, a conversion from that
+/// second on: its length is not known, so the player seeks by asking again.
+fn serve_film(core: &Core, req: Request, id: &str, query: &str) {
+    let Some(start) = query_value(query, "start") else {
+        return match core.film_open(id) {
+            Ok((file, mime)) => serve_file(req, file, mime),
+            Err(e) => respond_error(req, 404, e),
+        };
+    };
+    let Ok(start) = start.parse::<f64>() else {
+        return respond_error(req, 400, AppError::new("BAD_REQUEST", "bad start"));
+    };
+    let headers = vec![
+        header("Content-Type", "video/mp4"),
+        header("Accept-Ranges", "none"),
+        header("Cache-Control", "no-store"),
+        header("Referrer-Policy", "no-referrer"),
+        header("X-Content-Type-Options", "nosniff"),
+    ];
+    if *req.method() == Method::Head {
+        let mut response = Response::empty(StatusCode(200));
+        headers.into_iter().for_each(|h| response.add_header(h));
+        let _ = req.respond(response);
+        return;
+    }
+    match core.film_convert(id, start, query_value(query, "enhance") == Some("1")) {
+        // When the player goes away the write fails and dropping the reader stops ffmpeg.
+        Ok(film) => {
+            let _ = req.respond(Response::new(StatusCode(200), headers, film, None, None));
+        }
+        Err(e) => respond_error(req, 404, e),
+    }
 }
 
 /// One capability for the cover directory. It cannot authorize `/api/`.
@@ -405,6 +453,17 @@ fn handle(
         };
     }
 
+    if let Some(id) = path.strip_prefix("/film/") {
+        if !matches!(method, Method::Get | Method::Head) {
+            return respond(req, 405, "text/plain", b"use GET or HEAD".to_vec(), true);
+        }
+        let supplied = query_value(&query, "key").unwrap_or_default();
+        if uuid::Uuid::parse_str(id).is_err() || !same(supplied, &film_key(token, id)) {
+            return respond(req, 403, "text/plain", b"forbidden".to_vec(), true);
+        }
+        return serve_film(core, req, id, &query);
+    }
+
     if let Some(id) = path.strip_prefix("/music/") {
         if !matches!(method, Method::Get | Method::Head) {
             return respond(req, 405, "text/plain", b"use GET or HEAD".to_vec(), true);
@@ -480,6 +539,18 @@ fn handle(
                     200,
                     &format!("/media/{id}?key={}", media_key(token, id)),
                 ),
+                Err(e) => respond_error(req, 404, e),
+            };
+        }
+        if cmd == "film_url" {
+            let id = args
+                .get("id")
+                .and_then(serde_json::Value::as_str)
+                .unwrap_or_default();
+            return match core.film_ready(id) {
+                Ok(()) => {
+                    respond_json(req, 200, &format!("/film/{id}?key={}", film_key(token, id)))
+                }
                 Err(e) => respond_error(req, 404, e),
             };
         }

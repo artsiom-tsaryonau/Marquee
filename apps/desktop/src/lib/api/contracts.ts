@@ -581,6 +581,13 @@ export interface LibraryApi {
   mediaRemove(id:string):Promise<void>;
   mediaRestoreHidden(id:string):Promise<void>;
   mediaUrl(id:string):Promise<string>;
+  films():Promise<FilmLibrary>;
+  filmsAddFolder(path:string):Promise<FilmScan>;
+  filmsRemoveFolder(path:string):Promise<void>;
+  filmsScan():Promise<FilmScan>;
+  filmsPosition(id:string,position:number):Promise<void>;
+  filmsWatched(id:string,watched:boolean):Promise<void>;
+  filmUrl(id:string):Promise<string>;
   pickMedia(kind?:'image'|'video'):Promise<string[]>;
   pickMediaDisc():Promise<string|null>;
 
@@ -790,3 +797,11 @@ export interface ConsoleInspection {
  role:string; archive: {entries:number;files:number;unpacked_bytes:number;candidates:{path:string;bytes:number;role:string}[];sample:string[];truncated:boolean}|null;
  diagnostics:string[];playable:boolean;
 }
+
+export interface Film {
+  id: string; title: string; year: number | null; season: number | null; episode: number | null;
+  duration: number; width: number; height: number; hdr: boolean; position: number; watched: boolean;
+  available: boolean; direct: boolean; can_enhance: boolean;
+}
+export interface FilmLibrary { folders: string[]; films: Film[] }
+export interface FilmScan { added: number; updated: number; unreadable: number }

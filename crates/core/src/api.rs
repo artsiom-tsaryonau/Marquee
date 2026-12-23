@@ -232,6 +232,19 @@ fn run(core: &Arc<Core>, cmd: &str, args: Value) -> Result<Value> {
                 .and_then(Value::as_u64)
                 .ok_or_else(|| AppError::new("BAD_REQUEST", "Missing candidate ID"))?,
         )?),
+        "films" => out(core.films()?),
+        "films_add_folder" => {
+            out(core.films_add_folder(PathBuf::from(text(&args, "path")?).as_path())?)
+        }
+        "films_remove_folder" => out(core.films_remove_folder(&text(&args, "path")?)?),
+        "films_scan" => out(core.films_scan()?),
+        "films_position" => out(core.films_position(
+            &text(&args, "id")?,
+            args.get("position")
+                .and_then(Value::as_f64)
+                .ok_or_else(|| AppError::new("BAD_REQUEST", "Missing playback position"))?,
+        )?),
+        "films_watched" => out(core.films_watched(&text(&args, "id")?, flag(&args, "watched")?)?),
         "media_collections" => out(core.media_collections(maybe(&args, "game_key").as_deref())?),
         "media_create" => {
             out(core.media_create(&text(&args, "title")?, maybe(&args, "game_key").as_deref())?)

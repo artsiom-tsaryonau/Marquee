@@ -19,6 +19,7 @@ export const desktopApi: LibraryApi = {
   kind: 'desktop',
   ...commands(call),
   mediaUrl:(id)=>invoke<string>('media_url',{id}),
+  filmUrl:(id)=>invoke<string>('film_url',{id}),
   async pickMedia(kind) {
     const selected=await open({directory:false,multiple:true,title:kind==='image'?'Add images':kind==='video'?'Add videos':'Add game media',filters:[{name:'Game media',extensions:kind==='image'?['png','jpg','jpeg','webp']:kind==='video'?['mp4','webm']:['png','jpg','jpeg','webp','mp4','webm']}]});
     return typeof selected==='string'?[selected]:selected??[];

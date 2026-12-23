@@ -44,7 +44,7 @@ export function asError(err: unknown): AppError {
 }
 
 /** The commands are identical on every surface; only the transport (`call`) differs. */
-export function commands(call: Call): Omit<LibraryApi, 'kind' | 'pickRoot' | 'subscribe' | 'whenReady' | 'webUrl' | 'openWeb' | 'pickExecutable' | 'pickArchives' | 'pickGameFiles' | 'pickPs3Content' | 'pickConsoleContent' | 'pickPs3Firmware' | 'pickTorrent' | 'onFileDrop' | 'pickMusic' | 'pickMusicCover' | 'musicUrl' | 'mediaUrl' | 'pickMedia' | 'pickMediaDisc' | 'pickPortRom' | 'pickPackage'> {
+export function commands(call: Call): Omit<LibraryApi, 'kind' | 'pickRoot' | 'subscribe' | 'whenReady' | 'webUrl' | 'openWeb' | 'pickExecutable' | 'pickArchives' | 'pickGameFiles' | 'pickPs3Content' | 'pickConsoleContent' | 'pickPs3Firmware' | 'pickTorrent' | 'onFileDrop' | 'pickMusic' | 'pickMusicCover' | 'musicUrl' | 'mediaUrl' | 'filmUrl' | 'pickMedia' | 'pickMediaDisc' | 'pickPortRom' | 'pickPackage'> {
   return {
     buildInfo: () => call('build_info'),
     uiPreferences: () => call('ui_preferences'),
@@ -80,6 +80,12 @@ export function commands(call: Call): Omit<LibraryApi, 'kind' | 'pickRoot' | 'su
     mediaPosition:(id,position)=>call('media_position',{id,position}),
     mediaUpdate:(id,title,spoiler)=>call('media_update',{id,title,spoiler}),
     mediaRemove:(id)=>call('media_remove',{id}),
+    films:()=>call('films'),
+    filmsAddFolder:(path)=>call('films_add_folder',{path}),
+    filmsRemoveFolder:(path)=>call('films_remove_folder',{path}),
+    filmsScan:()=>call('films_scan'),
+    filmsPosition:(id,position)=>call('films_position',{id,position}),
+    filmsWatched:(id,watched)=>call('films_watched',{id,watched}),
     mediaRestoreHidden:(id)=>call('media_restore_hidden',{id}),
     musicFind: (title) => call('music_find', { title }),
     musicOpenSource: (albumId) => call('music_open_source', { album_id: albumId }),

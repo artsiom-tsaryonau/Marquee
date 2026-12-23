@@ -16,6 +16,7 @@ pub mod discs;
 pub mod downloads;
 pub mod emulators;
 pub mod error;
+pub mod films;
 pub mod game_folder;
 mod game_images;
 pub mod game_media;

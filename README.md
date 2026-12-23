@@ -163,6 +163,8 @@ behave like one console you just play.
 - **Dumps become playable.** Archive intake, BIOS/firmware import matched by name,
   size or hash, Wii U titles read from `meta.xml`, Xbox redump images trimmed to
   XISO, PS4 packages unpacked for recomps (with a fixed LibOrbisPkg).
+- **Films and series.** Your own folders, played or converted on the fly, with an
+  optional neural upscaler.
 - **Streaming.** Games can run on a private virtual display and stream to Moonlight,
   so the same library plays on another screen.
 

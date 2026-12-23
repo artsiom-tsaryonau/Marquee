@@ -276,7 +276,8 @@ pub fn run() {
             commands::web_url,
             commands::open_web,
             commands::music_url,
-            commands::media_url
+            commands::media_url,
+            commands::film_url
         ])
         .run(tauri::generate_context!())
         .expect("error while running Marquee");

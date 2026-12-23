@@ -1,0 +1,955 @@
+//! Films and series played from the owner's own folders. Files stay where they
+//! are: nothing is copied, renamed or deleted, and they never become games.
+//!
+//! A file the player understands is served as it is. Anything else is converted
+//! by ffmpeg while it plays, and `Enhance` adds a neural upscaler (ArtCNN) to
+//! that conversion.
+use crate::{
+    error::{AppError, Result},
+    Core,
+};
+use rusqlite::params;
+use serde::Serialize;
+use std::{
+    collections::HashSet,
+    fs::{self, File, OpenOptions},
+    io::Read,
+    os::unix::fs::OpenOptionsExt,
+    path::{Path, PathBuf},
+    process::{Child, ChildStdout, Command, Stdio},
+    sync::Mutex,
+    time::{Duration, UNIX_EPOCH},
+};
+use uuid::Uuid;
+
+const EXTENSIONS: &[&str] = &[
+    "mkv", "mp4", "m4v", "webm", "avi", "mov", "ts", "m2ts", "wmv", "mpg", "mpeg",
+];
+const MAX_DEPTH: usize = 8;
+const MAX_FILES: usize = 20_000;
+/// Watched once this share has played: the rest is credits.
+const WATCHED_AT: f64 = 0.92;
+/// Jellyfin's ffmpeg build. Distributions leave out decoders such as HEVC.
+const FFMPEG: &str = "8.1.3-2";
+const FFMPEG_SHA256: &str = "1df84d04c4322902dba81c290508cdf3d89524d210b9fe03154bea6c4e3bfbb6";
+const MAX_FFMPEG: u64 = 128 * 1024 * 1024;
+static INSTALL: Mutex<()> = Mutex::new(());
+/// ArtCNN by Joao Chrisostomo and Kacper Michajlow, MIT (licence in the file).
+const UPSCALER: &str = include_str!("../../../catalog/shaders/ArtCNN_C4F16.glsl");
+
+fn err(message: &str) -> AppError {
+    AppError::new("FILMS", message)
+}
+
+/// The folder with the managed ffmpeg and ffprobe, downloaded on first use.
+fn tools(data: &Path) -> Result<PathBuf> {
+    let parent = data.join("film-tools");
+    let dir = parent.join(FFMPEG);
+    let _guard = INSTALL
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if dir.is_dir() {
+        return Ok(dir);
+    }
+    fs::create_dir_all(&parent)?;
+    let work = tempfile::tempdir_in(&parent)?;
+    let archive = work.path().join("ffmpeg.tar.xz");
+    crate::http::download_verified(
+        &format!("https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v{FFMPEG}/jellyfin-ffmpeg_{FFMPEG}_portable_linux64-gpl.tar.xz"),
+        FFMPEG_SHA256,
+        &crate::http::UrlRule::GithubRelease("jellyfin/jellyfin-ffmpeg"),
+        &archive,
+        MAX_FFMPEG,
+        Duration::from_secs(600),
+        |_| Ok(()),
+    )?;
+    let out = work.path().join("out");
+    fs::create_dir(&out)?;
+    crate::ports::extract_tar_xz(&archive, &out)?;
+    // Published whole or not at all, so an existing folder is a complete one.
+    fs::rename(&out, &dir)?;
+    Ok(dir)
+}
+
+/// `ffmpeg` or `ffprobe`: the managed build, or this computer's own without it.
+fn tool(data: &Path, name: &str) -> Result<PathBuf> {
+    let managed = if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        tools(data)
+    } else {
+        Err(err("No managed ffmpeg for this computer"))
+    };
+    match managed {
+        Ok(dir) => Ok(dir.join(name)),
+        Err(failure) => crate::runners::which(name).ok_or_else(|| {
+            err(&format!(
+                "Could not download ffmpeg, which plays and reads films: {}",
+                failure.message
+            ))
+        }),
+    }
+}
+
+pub fn ensure_tables(db: &rusqlite::Connection) -> Result<()> {
+    db.execute_batch(
+        "CREATE TABLE IF NOT EXISTS film_folders(path TEXT PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS film_items(id TEXT PRIMARY KEY,path TEXT NOT NULL UNIQUE,folder TEXT NOT NULL,
+            title TEXT NOT NULL,year INTEGER,season INTEGER,episode INTEGER,
+            size INTEGER NOT NULL,modified INTEGER NOT NULL,duration REAL NOT NULL,width INTEGER NOT NULL,height INTEGER NOT NULL,
+            video TEXT NOT NULL,audio TEXT NOT NULL,hdr INTEGER NOT NULL,
+            position REAL NOT NULL DEFAULT 0,watched INTEGER NOT NULL DEFAULT 0);",
+    )?;
+    Ok(())
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Name {
+    title: String,
+    year: Option<u32>,
+    season: Option<u32>,
+    episode: Option<u32>,
+}
+
+/// `S01E02` or `1x02`, from one word.
+fn episode(word: &str) -> Option<(u32, u32)> {
+    let word = word.to_ascii_lowercase();
+    let number = |s: &str| {
+        (!s.is_empty() && s.len() <= 3 && s.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| s.parse().ok())
+            .flatten()
+    };
+    if let Some((season, rest)) = word.strip_prefix('s').and_then(|w| w.split_once('e')) {
+        // Double episodes (`S01E01E02`, `S01E01-E02`) are filed under the first.
+        let first = rest.split(['e', '-']).next()?;
+        return Some((number(season)?, number(first)?));
+    }
+    let (season, first) = word.split_once('x')?;
+    // `1920x1080` has too many digits; `10x05` is an episode.
+    (season.len() <= 2 && first.len() <= 2).then_some(())?;
+    Some((number(season)?, number(first)?))
+}
+
+fn release_word(word: &str) -> bool {
+    let word = word.to_ascii_lowercase();
+    matches!(
+        word.as_str(),
+        "480p"
+            | "576p"
+            | "720p"
+            | "1080p"
+            | "1080i"
+            | "2160p"
+            | "4k"
+            | "uhd"
+            | "bluray"
+            | "blu-ray"
+            | "bdrip"
+            | "brrip"
+            | "bdremux"
+            | "remux"
+            | "web-dl"
+            | "webdl"
+            | "webrip"
+            | "hdtv"
+            | "dvdrip"
+            | "x264"
+            | "x265"
+            | "h264"
+            | "h265"
+            | "hevc"
+            | "hdr"
+            | "hdr10"
+            | "10bit"
+    )
+}
+
+fn clean(words: &[&str]) -> String {
+    words
+        .join(" ")
+        .trim_matches(|c: char| c.is_whitespace() || matches!(c, '-' | '(' | '['))
+        .to_string()
+}
+
+fn season_folder(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    let rest = name
+        .strip_prefix("season")
+        .or_else(|| name.strip_prefix("specials"))
+        .or_else(|| name.strip_prefix('s'));
+    rest.is_some_and(|r| r.trim().bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// Title, year and episode from a path relative to the library folder.
+fn name(relative: &Path) -> Name {
+    let stem = relative
+        .file_stem()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
+    let mut found = words(&stem);
+    // `Show/Season 1/S01E02.mkv`: the show is a folder.
+    if found.season.is_some() && found.title.is_empty() {
+        let show = relative
+            .ancestors()
+            .skip(1)
+            .filter_map(Path::file_name)
+            .map(|n| n.to_string_lossy().into_owned())
+            .find(|n| !season_folder(n));
+        if let Some(show) = show {
+            let show = words(&show);
+            found.title = show.title;
+            found.year = found.year.or(show.year);
+        }
+    }
+    if found.title.is_empty() {
+        found.title = stem;
+    }
+    found
+}
+
+fn words(text: &str) -> Name {
+    // A name with spaces keeps its dots: "Mr. Robot"; without, dots are the spaces.
+    let text = if text.contains(' ') {
+        text.replace('_', " ")
+    } else {
+        text.replace(['.', '_'], " ")
+    };
+    let words: Vec<&str> = text.split_whitespace().collect();
+    let plain = |w: &str| w.trim_matches(|c: char| !c.is_alphanumeric()).to_string();
+    let mut result = Name::default();
+    let mut end = words.len();
+    for (i, word) in words.iter().enumerate() {
+        let word = plain(word);
+        if let Some((season, first)) = episode(&word) {
+            result.season = Some(season);
+            result.episode = Some(first);
+            end = i;
+            break;
+        }
+        if release_word(&word) && i > 0 {
+            end = i;
+            break;
+        }
+    }
+    // The last year wins and never the first word: "2012 (2009)", "1917 (2019)".
+    let year = words[..end]
+        .iter()
+        .enumerate()
+        .skip(1)
+        .rev()
+        .find_map(|(i, w)| {
+            let w = plain(w);
+            let year = (w.len() == 4).then(|| w.parse::<u32>().ok()).flatten()?;
+            (1900..2100).contains(&year).then_some((i, year))
+        });
+    if let Some((i, year)) = year {
+        result.year = Some(year);
+        end = i;
+    }
+    result.title = clean(&words[..end]);
+    result
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+struct Probe {
+    duration: f64,
+    width: u32,
+    height: u32,
+    video: String,
+    audio: String,
+    hdr: bool,
+}
+
+fn parse_probe(json: &[u8]) -> Option<Probe> {
+    let value: serde_json::Value = serde_json::from_slice(json).ok()?;
+    let mut probe = Probe {
+        duration: value["format"]["duration"]
+            .as_str()
+            .and_then(|d| d.parse().ok())
+            .filter(|d: &f64| d.is_finite() && *d > 0.0)
+            .unwrap_or(0.0),
+        ..Probe::default()
+    };
+    for stream in value["streams"].as_array()? {
+        let codec = stream["codec_name"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
+        match stream["codec_type"].as_str() {
+            // Embedded covers are video streams too.
+            Some("video")
+                if probe.video.is_empty() && stream["disposition"]["attached_pic"] != 1 =>
+            {
+                probe.video = codec;
+                probe.width = stream["width"].as_u64().unwrap_or(0) as u32;
+                probe.height = stream["height"].as_u64().unwrap_or(0) as u32;
+                probe.hdr = matches!(
+                    stream["color_transfer"].as_str(),
+                    Some("smpte2084" | "arib-std-b67")
+                );
+            }
+            Some("audio") if probe.audio.is_empty() => probe.audio = codec,
+            _ => {}
+        }
+    }
+    (!probe.video.is_empty()).then_some(probe)
+}
+
+/// ffmpeg reads names such as `concat:x` as protocols; `file:` rules that out.
+fn input(path: &Path) -> std::ffi::OsString {
+    let mut value = std::ffi::OsString::from("file:");
+    value.push(path);
+    value
+}
+
+fn probe(ffprobe: &Path, path: &Path) -> Option<Probe> {
+    let output = Command::new("timeout")
+        .arg("20")
+        .arg(ffprobe)
+        .args(["-v", "error", "-protocol_whitelist", "file"])
+        .args(["-show_entries", "format=duration:stream=codec_type,codec_name,width,height,color_transfer:stream_disposition=attached_pic"])
+        .args(["-of", "json", "-i"])
+        .arg(input(path))
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    parse_probe(&output.stdout)
+}
+
+fn walk(folder: &Path, depth: usize, found: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if found.len() >= MAX_FILES || entry.file_name().to_string_lossy().starts_with('.') {
+            continue;
+        }
+        let path = entry.path();
+        // `file_type` does not follow links, so a link cannot lead out of the folder.
+        match entry.file_type() {
+            Ok(kind) if kind.is_dir() && depth < MAX_DEPTH => walk(&path, depth + 1, found),
+            Ok(kind) if kind.is_file() => {
+                let known = path
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|e| EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()));
+                let sample = path
+                    .file_stem()
+                    .is_some_and(|s| s.eq_ignore_ascii_case("sample"));
+                if known && !sample {
+                    found.push(path);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Whether a browser and the desktop window can play the file as it is.
+fn direct(path: &str, video: &str, audio: &str) -> Option<&'static str> {
+    let extension = path.rsplit('.').next()?.to_ascii_lowercase();
+    match (extension.as_str(), video, audio) {
+        ("mp4" | "m4v", "h264", "aac" | "mp3" | "") => Some("video/mp4"),
+        ("webm", "vp8" | "vp9" | "av1", "opus" | "vorbis" | "") => Some("video/webm"),
+        _ => None,
+    }
+}
+
+#[derive(Serialize)]
+pub struct Film {
+    pub id: String,
+    pub title: String,
+    pub year: Option<u32>,
+    pub season: Option<u32>,
+    pub episode: Option<u32>,
+    pub duration: f64,
+    pub width: u32,
+    pub height: u32,
+    pub hdr: bool,
+    pub position: f64,
+    pub watched: bool,
+    pub available: bool,
+    /// Plays without conversion, so the player can seek in the file itself.
+    pub direct: bool,
+    pub can_enhance: bool,
+}
+
+#[derive(Serialize)]
+pub struct Films {
+    pub folders: Vec<String>,
+    pub films: Vec<Film>,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+pub struct Scan {
+    pub added: usize,
+    pub updated: usize,
+    pub unreadable: usize,
+}
+
+struct Source {
+    path: String,
+    video: String,
+    audio: String,
+    height: u32,
+    hdr: bool,
+    duration: f64,
+}
+
+/// A running conversion. Dropping it, as when the player seeks or closes,
+/// stops ffmpeg.
+pub struct Conversion {
+    child: Child,
+    output: std::io::Chain<std::io::Cursor<Vec<u8>>, ChildStdout>,
+}
+impl Read for Conversion {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.output.read(buf)
+    }
+}
+impl Drop for Conversion {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn enhanceable(height: u32) -> bool {
+    (1..=1080).contains(&height)
+}
+
+/// ffmpeg arguments for a conversion that starts `start` seconds in.
+fn arguments(
+    source: &Source,
+    start: f64,
+    shader: Option<&Path>,
+    nvidia: bool,
+) -> Vec<std::ffi::OsString> {
+    let mut args: Vec<std::ffi::OsString> = ["-v", "error", "-nostdin"].map(Into::into).into();
+    let gpu = shader.is_some() || source.hdr;
+    if gpu {
+        // Name the card: the first Vulkan device can be the processor's own graphics.
+        let device = if nvidia {
+            "vulkan=vk:NVIDIA"
+        } else {
+            "vulkan=vk"
+        };
+        args.extend(["-init_hw_device", device, "-filter_hw_device", "vk"].map(Into::into));
+    }
+    // A copied picture can only start at a key frame, seconds before the asked time,
+    // and the timeline would drift: copy from the beginning only.
+    let copy = source.video == "h264" && !gpu && start == 0.0;
+    if nvidia && !copy {
+        // ffmpeg decodes on the processor by itself when the card cannot.
+        args.extend(["-hwaccel", "cuda"].map(Into::into));
+    }
+    args.extend(["-protocol_whitelist", "file,pipe", "-ss"].map(Into::into));
+    args.push(format!("{start:.3}").into());
+    args.push("-i".into());
+    args.push(input(Path::new(&source.path)));
+    args.extend(["-map", "0:v:0", "-map", "0:a:0?", "-sn", "-dn"].map(Into::into));
+    if gpu {
+        let mut filter = String::from("hwupload,libplacebo=format=yuv420p:colorspace=bt709:color_primaries=bt709:color_trc=bt709");
+        if let Some(shader) = shader {
+            let height = (source.height * 2).min(2160);
+            // The path is Marquee's own data folder; quote it for ffmpeg's filter syntax.
+            let shader = shader
+                .to_string_lossy()
+                .replace('\\', "\\\\")
+                .replace('\'', "\\'")
+                .replace(':', "\\:");
+            filter +=
+                &format!(":w=-2:h={height}:upscaler=ewa_lanczos:custom_shader_path='{shader}'");
+        }
+        filter += ",hwdownload,format=yuv420p";
+        args.extend(["-vf".into(), filter.into()]);
+    }
+    if copy {
+        args.extend(["-c:v", "copy"].map(Into::into));
+    } else {
+        if !gpu {
+            args.extend(["-pix_fmt", "yuv420p"].map(Into::into));
+        }
+        let encoder: &[&str] = if nvidia {
+            &[
+                "-c:v",
+                "h264_nvenc",
+                "-preset",
+                "p4",
+                "-cq",
+                "19",
+                "-g",
+                "48",
+            ]
+        } else {
+            &[
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-g", "48",
+            ]
+        };
+        args.extend(encoder.iter().map(Into::into));
+    }
+    let audio: &[&str] = if source.audio == "aac" {
+        &["-c:a", "copy"]
+    } else {
+        &["-c:a", "aac", "-ac", "2", "-b:a", "256k"]
+    };
+    args.extend(audio.iter().map(Into::into));
+    args.extend(
+        [
+            "-movflags",
+            "frag_keyframe+empty_moov+default_base_moof",
+            "-f",
+            "mp4",
+            "pipe:1",
+        ]
+        .map(Into::into),
+    );
+    args
+}
+
+impl Core {
+    pub fn films(&self) -> Result<Films> {
+        let (folders, films) = self.with_db(|db| {
+            let mut statement = db.conn.prepare("SELECT path FROM film_folders ORDER BY path")?;
+            let folders = statement
+                .query_map([], |r| r.get(0))?
+                .collect::<rusqlite::Result<Vec<String>>>()?;
+            let mut statement = db.conn.prepare("SELECT id,title,year,season,episode,duration,width,height,hdr,position,watched,path,video,audio FROM film_items ORDER BY title COLLATE NOCASE,year,season,episode")?;
+            let films = statement
+                .query_map([], |r| {
+                    let (path, video, audio): (String, String, String) =
+                        (r.get(11)?, r.get(12)?, r.get(13)?);
+                    let height = r.get(7)?;
+                    Ok(Film {
+                        id: r.get(0)?,
+                        title: r.get(1)?,
+                        year: r.get(2)?,
+                        season: r.get(3)?,
+                        episode: r.get(4)?,
+                        duration: r.get(5)?,
+                        width: r.get(6)?,
+                        height,
+                        hdr: r.get(8)?,
+                        position: r.get(9)?,
+                        watched: r.get(10)?,
+                        available: Path::new(&path).is_file(),
+                        direct: direct(&path, &video, &audio).is_some(),
+                        can_enhance: enhanceable(height),
+                    })
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok((folders, films))
+        })?;
+        Ok(Films { folders, films })
+    }
+
+    pub fn films_add_folder(&self, path: &Path) -> Result<Scan> {
+        if !path.is_absolute() || !path.is_dir() {
+            return Err(err("Choose a folder on the Marquee computer"));
+        }
+        let path = path.canonicalize()?;
+        if path.parent().is_none() {
+            return Err(err(
+                "Choose the folder that holds your films, not the whole disk",
+            ));
+        }
+        let text = path
+            .to_str()
+            .ok_or_else(|| err("This folder's name is not readable text"))?;
+        self.with_db(|db| {
+            db.conn.execute(
+                "INSERT OR IGNORE INTO film_folders(path) VALUES(?1)",
+                [text],
+            )?;
+            Ok(())
+        })?;
+        self.films_scan()
+    }
+
+    /// Forgets the folder and its watch history. The files are not touched.
+    pub fn films_remove_folder(&self, path: &str) -> Result<()> {
+        self.with_db(|db| {
+            let transaction = db.conn.unchecked_transaction()?;
+            db.conn
+                .execute("DELETE FROM film_items WHERE folder=?1", [path])?;
+            db.conn
+                .execute("DELETE FROM film_folders WHERE path=?1", [path])?;
+            transaction.commit()?;
+            Ok(())
+        })
+    }
+
+    /// Files that are gone keep their row, and with it their watch history: a
+    /// disk that is not connected looks the same as a deleted film.
+    pub fn films_scan(&self) -> Result<Scan> {
+        let (folders, mut known) = self.with_db(|db| {
+            let mut statement = db.conn.prepare("SELECT path FROM film_folders")?;
+            let folders = statement
+                .query_map([], |r| r.get(0))?
+                .collect::<rusqlite::Result<Vec<String>>>()?;
+            let mut statement = db
+                .conn
+                .prepare("SELECT path,size,modified FROM film_items")?;
+            let known = statement
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .collect::<rusqlite::Result<HashSet<(String, i64, i64)>>>()?;
+            Ok((folders, known))
+        })?;
+        let paths: HashSet<String> = known.iter().map(|k| k.0.clone()).collect();
+        let mut scan = Scan {
+            added: 0,
+            updated: 0,
+            unreadable: 0,
+        };
+        if folders.is_empty() {
+            return Ok(scan);
+        }
+        let ffprobe = tool(&self.paths.data_dir, "ffprobe")?;
+        for folder in folders {
+            let mut files = Vec::new();
+            walk(Path::new(&folder), 0, &mut files);
+            files.sort();
+            for file in files {
+                let (Some(path), Ok(meta)) = (file.to_str(), file.metadata()) else {
+                    scan.unreadable += 1;
+                    continue;
+                };
+                let modified = meta
+                    .modified()
+                    .ok()
+                    .and_then(|m| m.duration_since(UNIX_EPOCH).ok())
+                    .map_or(0, |d| d.as_secs() as i64);
+                let key = (path.to_string(), meta.len() as i64, modified);
+                if known.contains(&key) {
+                    continue;
+                }
+                // Outside the database lock: a slow disk must not stall the app.
+                let Some(probe) = probe(&ffprobe, &file) else {
+                    scan.unreadable += 1;
+                    continue;
+                };
+                let name = name(file.strip_prefix(&folder).unwrap_or(&file));
+                self.with_db(|db| {
+                    db.conn.execute(
+                        "INSERT INTO film_items(id,path,folder,title,year,season,episode,size,modified,duration,width,height,video,audio,hdr)
+                         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)
+                         ON CONFLICT(path) DO UPDATE SET size=?8,modified=?9,duration=?10,width=?11,height=?12,video=?13,audio=?14,hdr=?15",
+                        params![Uuid::new_v4().to_string(), path, folder, name.title, name.year, name.season, name.episode, key.1, key.2, probe.duration, probe.width, probe.height, probe.video, probe.audio, probe.hdr],
+                    )?;
+                    Ok(())
+                })?;
+                if paths.contains(path) {
+                    scan.updated += 1;
+                } else {
+                    scan.added += 1;
+                }
+                // Folders can overlap; do not read the same file twice.
+                known.insert(key);
+            }
+        }
+        Ok(scan)
+    }
+
+    pub fn films_position(&self, id: &str, position: f64) -> Result<()> {
+        if !position.is_finite() || !(0.0..=604_800.0).contains(&position) {
+            return Err(err("Invalid playback position"));
+        }
+        self.with_db(|db| {
+            // At the credits: watched, and the next play starts from the beginning.
+            db.conn.execute(
+                "UPDATE film_items SET
+                    watched=CASE WHEN duration>0 AND ?2>=duration*?3 THEN 1 ELSE watched END,
+                    position=CASE WHEN duration>0 AND ?2>=duration*?3 THEN 0 ELSE ?2 END WHERE id=?1",
+                params![id, position, WATCHED_AT],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn films_watched(&self, id: &str, watched: bool) -> Result<()> {
+        self.with_db(|db| {
+            db.conn.execute(
+                "UPDATE film_items SET watched=?2,position=0 WHERE id=?1",
+                params![id, watched],
+            )?;
+            Ok(())
+        })
+    }
+
+    fn film_source(&self, id: &str) -> Result<Source> {
+        self.with_db(|db| {
+            db.conn
+                .query_row(
+                    "SELECT path,video,audio,height,hdr,duration FROM film_items WHERE id=?1",
+                    [id],
+                    |r| {
+                        Ok(Source {
+                            path: r.get(0)?,
+                            video: r.get(1)?,
+                            audio: r.get(2)?,
+                            height: r.get(3)?,
+                            hdr: r.get(4)?,
+                            duration: r.get(5)?,
+                        })
+                    },
+                )
+                .map_err(|_| err("This film is no longer in the library"))
+        })
+    }
+
+    pub fn film_open(&self, id: &str) -> Result<(File, &'static str)> {
+        let source = self.film_source(id)?;
+        let mime = direct(&source.path, &source.video, &source.audio)
+            .ok_or_else(|| err("This film needs conversion to play"))?;
+        let file = OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(&source.path)?;
+        if !file.metadata()?.is_file() {
+            return Err(err("This film is no longer a file"));
+        }
+        Ok((file, mime))
+    }
+
+    /// Checks that a film can be played before a player is pointed at it.
+    pub fn film_ready(&self, id: &str) -> Result<()> {
+        if Path::new(&self.film_source(id)?.path).is_file() {
+            Ok(())
+        } else {
+            Err(err("The file is missing. Connect its disk or scan again."))
+        }
+    }
+
+    pub fn film_convert(&self, id: &str, start: f64, enhance: bool) -> Result<Conversion> {
+        self.film_ready(id)?;
+        let source = self.film_source(id)?;
+        if !start.is_finite() || start < 0.0 || (source.duration > 0.0 && start > source.duration) {
+            return Err(err("Invalid start position"));
+        }
+        let shader = if enhance && enhanceable(source.height) {
+            let path = self.paths.data_dir.join("shaders/ArtCNN_C4F16.glsl");
+            if fs::read_to_string(&path).ok().as_deref() != Some(UPSCALER) {
+                fs::create_dir_all(path.parent().unwrap_or(&self.paths.data_dir))?;
+                fs::write(&path, UPSCALER)?;
+            }
+            Some(path)
+        } else {
+            None
+        };
+        let nvidia = Path::new("/proc/driver/nvidia/version").exists();
+        let mut child = Command::new(tool(&self.paths.data_dir, "ffmpeg")?)
+            .args(arguments(&source, start, shader.as_deref(), nvidia))
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|_| err("ffmpeg did not start"))?;
+        let mut output = child
+            .stdout
+            .take()
+            .ok_or_else(|| err("ffmpeg gave no output"))?;
+        // Wait for the first bytes: a format ffmpeg cannot read ends here, not as an
+        // empty film.
+        let mut first = vec![0; 4096];
+        let read = output.read(&mut first).unwrap_or(0);
+        first.truncate(read);
+        let film = Conversion {
+            child,
+            output: std::io::Cursor::new(first).chain(output),
+        };
+        if read == 0 {
+            return Err(err(&format!(
+                "ffmpeg cannot convert this film ({} video, {} audio)",
+                source.video, source.audio
+            )));
+        }
+        Ok(film)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn named(path: &str) -> (String, Option<u32>, Option<u32>, Option<u32>) {
+        let n = name(Path::new(path));
+        (n.title, n.year, n.season, n.episode)
+    }
+
+    #[test]
+    fn names_give_title_year_and_episode() {
+        let film = |t: &str, y| (t.to_string(), y, None, None);
+        assert_eq!(
+            named("The.Matrix.1999.1080p.BluRay.x264.mkv"),
+            film("The Matrix", Some(1999))
+        );
+        assert_eq!(
+            named("Blade Runner 2049 (2017).mkv"),
+            film("Blade Runner 2049", Some(2017))
+        );
+        assert_eq!(
+            named("1917 (2019)/1917 (2019).mkv"),
+            film("1917", Some(2019))
+        );
+        assert_eq!(named("2012.mkv"), film("2012", None));
+        assert_eq!(named("Home video.mp4"), film("Home video", None));
+        let show = |t: &str, y, s, e| (t.to_string(), y, Some(s), Some(e));
+        assert_eq!(
+            named("Mr. Robot S02E10 1080p.mkv"),
+            show("Mr. Robot", None, 2, 10)
+        );
+        assert_eq!(
+            named("Firefly (2002)/Season 1/S01E03.mkv"),
+            show("Firefly", Some(2002), 1, 3)
+        );
+        assert_eq!(named("Show - 1x02 - Pilot.avi"), show("Show", None, 1, 2));
+        assert_eq!(named("Show.S01E01E02.mkv"), show("Show", None, 1, 1));
+        // A resolution is not an episode.
+        assert_eq!(named("Clip 1920x1080.mp4").2, None);
+    }
+
+    #[test]
+    fn probe_skips_cover_art_and_reads_hdr() {
+        let json = br#"{"format":{"duration":"12.5"},"streams":[
+            {"codec_type":"video","codec_name":"mjpeg","width":600,"height":900,"disposition":{"attached_pic":1}},
+            {"codec_type":"video","codec_name":"hevc","width":3840,"height":2160,"color_transfer":"smpte2084","disposition":{"attached_pic":0}},
+            {"codec_type":"audio","codec_name":"eac3"},{"codec_type":"audio","codec_name":"aac"}]}"#;
+        let probe = parse_probe(json).unwrap();
+        assert_eq!(
+            (probe.video.as_str(), probe.audio.as_str(), probe.hdr),
+            ("hevc", "eac3", true)
+        );
+        assert_eq!((probe.duration, probe.height), (12.5, 2160));
+        assert!(parse_probe(
+            br#"{"format":{},"streams":[{"codec_type":"audio","codec_name":"mp3"}]}"#
+        )
+        .is_none());
+    }
+
+    #[test]
+    fn only_what_must_change_is_converted() {
+        let source = |video: &str, audio: &str, hdr| Source {
+            path: "/films/a:b.mkv".into(),
+            video: video.into(),
+            audio: audio.into(),
+            height: 1080,
+            hdr,
+            duration: 100.0,
+        };
+        let from = |s: &Source, start: f64, shader: Option<&Path>| {
+            arguments(s, start, shader, true)
+                .iter()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        let line = |s: &Source, shader: Option<&Path>| from(s, 0.0, shader);
+        let copy = line(&source("h264", "ac3", false), None);
+        assert!(
+            copy.contains("-c:v copy")
+                && copy.contains("-c:a aac")
+                && copy.contains("-i file:/films/a:b.mkv")
+        );
+        assert!(!copy.contains("vulkan") && !copy.contains("cuda"));
+        // A copy cannot start between key frames, so a seek converts.
+        let seek = from(&source("h264", "aac", false), 5.0, None);
+        assert!(seek.contains("-hwaccel cuda") && seek.contains("h264_nvenc"));
+        assert!(line(&source("hevc", "aac", false), None).contains("h264_nvenc"));
+        assert!(line(&source("hevc", "aac", true), None).contains("color_trc=bt709"));
+        let enhanced = line(&source("h264", "aac", false), Some(Path::new("/d/s.glsl")));
+        assert!(enhanced.contains("h=2160") && enhanced.contains("custom_shader_path='/d/s.glsl'"));
+        assert_eq!(direct("/a.mp4", "h264", "aac"), Some("video/mp4"));
+        assert_eq!(direct("/a.mkv", "h264", "aac"), None);
+        assert_eq!(direct("/a.mp4", "hevc", "aac"), None);
+    }
+
+    #[test]
+    fn folders_scan_in_place_and_remember_progress() {
+        if crate::runners::which("ffmpeg").is_none() {
+            eprintln!("skipped: ffmpeg is not installed");
+            return;
+        }
+        let data = tempfile::tempdir().unwrap();
+        // This computer's own ffmpeg stands in for the download.
+        let managed = data.path().join("film-tools").join(FFMPEG);
+        fs::create_dir_all(&managed).unwrap();
+        for name in ["ffmpeg", "ffprobe"] {
+            let own = crate::runners::which(name).unwrap();
+            std::os::unix::fs::symlink(own, managed.join(name)).unwrap();
+        }
+        let films = tempfile::tempdir().unwrap();
+        let file = films.path().join("Small Film (2001).mkv");
+        let made = Command::new("ffmpeg")
+            .args([
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=s=320x180:d=4:r=24",
+                "-f",
+                "lavfi",
+                "-i",
+                "sine=d=4",
+                "-c:v",
+                "mpeg4",
+                "-c:a",
+                "ac3",
+            ])
+            .arg(&file)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        std::os::unix::fs::symlink(&file, films.path().join("Link (2002).mkv")).unwrap();
+        let core = Core::open_isolated(Some(data.path().to_path_buf()), false).unwrap();
+        let scan = core.films_add_folder(films.path()).unwrap();
+        assert_eq!(
+            scan,
+            Scan {
+                added: 1,
+                updated: 0,
+                unreadable: 0
+            }
+        );
+        assert_eq!(
+            core.films_scan().unwrap(),
+            Scan {
+                added: 0,
+                updated: 0,
+                unreadable: 0
+            }
+        );
+        let film = &core.films().unwrap().films[0];
+        assert_eq!(
+            (film.title.as_str(), film.year, film.direct, film.available),
+            ("Small Film", Some(2001), false, true)
+        );
+        assert!((film.duration - 4.0).abs() < 0.2);
+
+        core.films_position(&film.id, 2.0).unwrap();
+        let state = || {
+            let f = core.films().unwrap().films.remove(0);
+            (f.position, f.watched)
+        };
+        assert_eq!(state(), (2.0, false));
+        core.films_position(&film.id, 3.9).unwrap();
+        assert_eq!(state(), (0.0, true));
+
+        assert!(core.film_open(&film.id).is_err());
+        assert!(core.film_convert(&film.id, 99.0, false).is_err());
+        let mut head = [0u8; 12];
+        core.film_convert(&film.id, 1.0, false)
+            .unwrap()
+            .read_exact(&mut head)
+            .unwrap();
+        assert_eq!(&head[4..8], b"ftyp");
+
+        fs::remove_file(&file).unwrap();
+        core.films_scan().unwrap();
+        assert!(!core.films().unwrap().films[0].available);
+        assert!(core.film_ready(&film.id).is_err());
+        core.films_remove_folder(&core.films().unwrap().folders[0])
+            .unwrap();
+        assert!(core.films().unwrap().films.is_empty());
+    }
+}
