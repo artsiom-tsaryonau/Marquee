@@ -1054,7 +1054,7 @@
       "key": "PPSA21564",
       "status": "menus",
       "checked": "2026-12-13",
-      "note": "kytyps5-fixed revision 7 stops in the opening scene on the game's assert \"There are too many objects/batches in this scene\" (3 of 3). A test build of official d3e3251 with Marquee's patches except meta-clear-runs (not installed) no longer asserts: one of three runs played the whole opening to the desert planet's first prompt; two crashed during the opening on a null write in a game drawing thread.",
+      "note": "kytyps5-fixed revision 7 stops in the opening scene on the game's assert \"There are too many objects/batches in this scene\" (3 of 3). A test build of official d3e3251 with Marquee's patches except meta-clear-runs (not installed) gets further: three of seven hidden runs played the whole opening to the desert planet's first prompt; the other four stopped on the same assert, in the thread that draws shadows.",
       "title": "ASTRO BOT"
     },
     {

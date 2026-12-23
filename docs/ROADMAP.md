@@ -108,11 +108,15 @@ for a while, not completed, and play checks do not judge sound by themselves.
 - **ASTRO BOT (PS5)** (2026-12-13, kytyps5-fixed revision 7 with upstream PRs
   #2172 and #2141): title, save slots and the start of a new game, then the
   game's assert "There are too many objects/batches in this scene".
-  Official d3e3251 (30 commits on) with the patches except `meta-clear-runs`
-  gets past the assert: 1 of 3 hidden runs reached the desert planet's first
-  prompt, 2 crashed on a null write (guest pc `0x9004a020e`, a Draw thread).
-  Next: that crash; then re-check PRAGMATA (its clear fix needs a port), Guilty
-  Gear and TMNT before moving the pinned commit.
+  Official d3e3251 with Marquee's patches gets further: 1 of 3 hidden runs
+  reached the desert planet's first prompt. Corrected 2026-12-23: the "null
+  write" at guest pc `0x9004a020e` in the other two is this same assert (its
+  thread is `Draw Shadow`; the game's command buffer for shadows is full). With
+  upstream PRs #2740, #2802, #2822 and #2931 added, 2 of 4 runs reached the
+  prompt ("shake the controller") at about 45 fps and stayed there, 2 stopped on
+  the assert after 82 and 116 s. `--occlusion-queries` makes no difference (1 of
+  2). Next: why that buffer fills up; then re-check PRAGMATA, Guilty Gear and
+  TMNT before moving the pinned commit.
 - **Guilty Gear -Strive- (PS5)** reached the tutorial fight on `kytyps5` in a
   hidden check. Open: a Versus or Arcade match, saves, stutter, sound heard.
 - **PRAGMATA (PS5)** plays from Play on official KytyPS5 with Marquee's fix
@@ -241,8 +245,6 @@ for a while, not completed, and play checks do not judge sound by themselves.
     with descriptor checks, guards and FMask work spread over its graphics code
     (about +17,700 lines in `video_core` against this source). That is not a
     small move, so The Order stays on the port.
-- **ASTRO BOT (PS5)** (added 2026-12-10) closes 14 s after launch on KytyPS5:
-  "unsupported texture mip view changes physical layout" (`descriptors.cpp:596`).
 - **TEKKEN 8 (PS5)** cannot run: both downloads have zeroed program files.
 - **Controllers (owner asked, 2026-11-30).** None is connected or tested. The
   KytyPS5 and The Order sandboxes pass `/dev/input` but not `/dev/hidraw`, so
@@ -356,6 +358,10 @@ their result goes to the registry or the owning guide.
 - **Streaming and phone play** (HL1, HL2, ST5, ST6). What works today is in
   [headless streaming](HEADLESS_STREAMING.md) and [streaming](STREAMING.md);
   controller acceptance also waits for hardware.
+- **Films, and one TV app for games, films and music** (owner, 2026-12-23):
+  films play on this PC; posters, subtitles, access from other devices and the TV
+  app are ML3 and ML7 to ML9 in the
+  [media library plan](MEDIA_LIBRARY.md#delivery-and-acceptance).
 - **Everything else not listed above:** soundtrack downloads and hosted media,
   metadata enrichment, Quiver catalogue search, remaining ports, the normalized
   identity model, and the manager's live-provider and packaging gates.
