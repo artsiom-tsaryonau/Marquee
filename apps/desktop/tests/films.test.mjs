@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { shelves, nextUp, unfinished, quality, runtime } from '../src/lib/films';
+import { episodeName, popularNow, shelves, nextUp, unfinished, quality, runtime } from '../src/lib/films';
 
 const film = (extra) => ({ id: extra.id ?? 'x', title: 'T', year: null, season: null, episode: null, duration: 6000, width: 1920, height: 1080, hdr: false, position: 0, watched: false, available: true, direct: true, can_enhance: true, ...extra });
 
@@ -23,4 +23,13 @@ test('labels', () => {
   assert.equal(quality(film({ width: 1920, height: 800 })), '1080p');
   assert.equal(runtime(6000), '1 h 40 min');
   assert.equal(runtime(0), '');
+});
+
+test('a popular title points at the copy in the library', () => {
+  const all = shelves([film({ id: 'a', info_key: 'movie:a' }), film({ id: 'b', title: 'Show', season: 1, episode: 2, info_key: 'series:show' })]);
+  const info = { 'series:show': { imdb: 'tt1', episodes: { '1x02': 'Second' } } };
+  const list = popularNow([{ imdb: 'tt1' }, { imdb: 'tt2' }], info, all);
+  assert.deepEqual(list.map(t => t.shelf?.key), ['series:show', undefined]);
+  assert.equal(episodeName(all[1].films[0], info['series:show']), 'Second');
+  assert.equal(episodeName(all[1].films[0]), '');
 });

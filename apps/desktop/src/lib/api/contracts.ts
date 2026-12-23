@@ -585,6 +585,9 @@ export interface LibraryApi {
   filmsAddFolder(path:string):Promise<FilmScan>;
   filmsRemoveFolder(path:string):Promise<void>;
   filmsScan():Promise<FilmScan>;
+  /** Looks up the next few posters and descriptions; resolves to how many titles are left. */
+  filmsLookup():Promise<number>;
+  filmsPopular():Promise<FilmInfo[]>;
   filmsPosition(id:string,position:number):Promise<void>;
   filmsWatched(id:string,watched:boolean):Promise<void>;
   filmUrl(id:string):Promise<string>;
@@ -801,7 +804,8 @@ export interface ConsoleInspection {
 export interface Film {
   id: string; title: string; year: number | null; season: number | null; episode: number | null;
   duration: number; width: number; height: number; hdr: boolean; position: number; watched: boolean;
-  available: boolean; direct: boolean; can_enhance: boolean;
+  available: boolean; direct: boolean; can_enhance: boolean; info_key: string;
 }
-export interface FilmLibrary { folders: string[]; films: Film[] }
+export interface FilmInfo { imdb: string; series: boolean; title: string; year: number | null; description: string; genres: string[]; cast: string[]; rating: string; trailer: string | null; poster: string | null; episodes: Record<string, string> }
+export interface FilmLibrary { folders: string[]; films: Film[]; info: Record<string, FilmInfo> }
 export interface FilmScan { added: number; updated: number; unreadable: number }

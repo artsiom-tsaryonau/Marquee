@@ -11,7 +11,7 @@ use crate::{
 use rusqlite::params;
 use serde::Serialize;
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs::{self, File, OpenOptions},
     io::Read,
     os::unix::fs::OpenOptionsExt,
@@ -372,12 +372,15 @@ pub struct Film {
     /// Plays without conversion, so the player can seek in the file itself.
     pub direct: bool,
     pub can_enhance: bool,
+    /// Its entry in [`Films::info`], once looked up.
+    pub info_key: String,
 }
 
 #[derive(Serialize)]
 pub struct Films {
     pub folders: Vec<String>,
     pub films: Vec<Film>,
+    pub info: HashMap<String, crate::film_info::Info>,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -520,12 +523,15 @@ impl Core {
                     let (path, video, audio): (String, String, String) =
                         (r.get(11)?, r.get(12)?, r.get(13)?);
                     let height = r.get(7)?;
+                    let title: String = r.get(1)?;
+                    let (year, episode): (_, Option<u32>) = (r.get(2)?, r.get(4)?);
                     Ok(Film {
                         id: r.get(0)?,
-                        title: r.get(1)?,
-                        year: r.get(2)?,
+                        info_key: crate::film_info::key(&title, year, episode.is_some()),
+                        title,
+                        year,
                         season: r.get(3)?,
-                        episode: r.get(4)?,
+                        episode,
                         duration: r.get(5)?,
                         width: r.get(6)?,
                         height,
@@ -540,7 +546,11 @@ impl Core {
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             Ok((folders, films))
         })?;
-        Ok(Films { folders, films })
+        Ok(Films {
+            folders,
+            films,
+            info: self.film_infos()?,
+        })
     }
 
     pub fn films_add_folder(&self, path: &Path) -> Result<Scan> {

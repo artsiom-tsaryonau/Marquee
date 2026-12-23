@@ -6,6 +6,8 @@ use std::path::Path;
 use std::time::Duration;
 
 const USER_AGENT: &str = "Marquee/0.0 (https://github.com/artsiom-tsaryonau/Marquee)";
+/// For requests that show what is in the owner's library: no link to a person.
+const ANONYMOUS: &str = "Marquee";
 pub const COVER_MAX_BYTES: u64 = 8 * 1024 * 1024;
 pub const JSON_MAX_BYTES: u64 = 2 * 1024 * 1024;
 pub const APPIMAGE_MAX_BYTES: u64 = 512 * 1024 * 1024;
@@ -13,6 +15,14 @@ pub const PORT_MAX_BYTES: u64 = 1024 * 1024 * 1024;
 
 pub fn get_bytes(url: &str) -> Result<Vec<u8>> {
     read_limited(url, COVER_MAX_BYTES, Duration::from_secs(45))
+}
+
+/// Like [`get_bytes`], with room for a long series' episode list.
+pub fn get_anonymous(url: &str) -> Result<Vec<u8>> {
+    read_response(
+        call_as(url, Duration::from_secs(20), ANONYMOUS)?,
+        2 * COVER_MAX_BYTES,
+    )
 }
 
 pub fn get_json(url: &str) -> Result<serde_json::Value> {
@@ -86,7 +96,10 @@ fn stream_to_file(
 }
 
 fn read_limited(url: &str, max_bytes: u64, timeout: Duration) -> Result<Vec<u8>> {
-    let resp = call(url, timeout)?;
+    read_response(call(url, timeout)?, max_bytes)
+}
+
+fn read_response(resp: ureq::Response, max_bytes: u64) -> Result<Vec<u8>> {
     let mut buf = Vec::new();
     resp.into_reader()
         .take(max_bytes + 1)
@@ -101,9 +114,11 @@ fn read_limited(url: &str, max_bytes: u64, timeout: Duration) -> Result<Vec<u8>>
 }
 
 fn call(url: &str, timeout: Duration) -> Result<ureq::Response> {
-    let mut req = ureq::get(url)
-        .set("User-Agent", USER_AGENT)
-        .timeout(timeout);
+    call_as(url, timeout, USER_AGENT)
+}
+
+fn call_as(url: &str, timeout: Duration, agent: &str) -> Result<ureq::Response> {
+    let mut req = ureq::get(url).set("User-Agent", agent).timeout(timeout);
     if url.contains("api.github.com") {
         req = req
             .set("Accept", "application/vnd.github+json")

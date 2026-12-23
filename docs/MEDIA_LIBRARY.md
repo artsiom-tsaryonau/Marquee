@@ -17,11 +17,20 @@ kept, also while a disk is not connected.
   0.85 was too slow.
 - **ffmpeg** is Jellyfin's portable build 8.1.3-2 (60 MB, pinned by SHA-256),
   downloaded to `<data>/film-tools/` on first use: Fedora's has no HEVC decoder.
+- **Posters, descriptions, episode names and trailers** come from Cinemeta, the
+  public catalogue behind Stremio: no account or key
+  (`crates/core/src/film_info.rs`). They are looked up in the background, twelve
+  titles at a time, after the films are on screen, and kept on disk; a match needs
+  the same title and, if the name has one, the year. In a test library of six
+  titles the films showed after 0.1 s and the posters after 0.9 s. Marquee sends
+  the titles without anything that identifies the owner.
+- **Popular films and series** are refreshed daily and mark what is already in
+  the library.
 - Checked in Chrome with generated films: copied, converted (HEVC) and direct
   play, seeking and Enhance. Not checked: a real film library, HDR by eye, the
   desktop window (WebKit).
 
-Not there yet: posters and descriptions, subtitles, audio-track choice, and
+Not there yet: subtitles, audio-track choice, a corrected match by hand, and
 playback on any other device (ML3).
 
 ### Soundtrack acquisition and UX audit — 2026-11-30
@@ -239,7 +248,7 @@ second catalogue or acquisition manager.
 | ML3 | Remote hosting foundation | Explicit opt-in service, paired/revocable clients and protected authentication; TLS or documented trusted private transport; authorization for catalogue and media, bounded opaque IDs, byte ranges, expiry/reconnect and multi-client isolation tested |
 | ML4 | Direct remote music client | Authenticated browse/search/artwork/queue and playback on a second device; seeking, offline/expired sessions and codec negotiation tested; credentials absent from logs and exported media URLs |
 | ML5 | Session and output controls | Show where music plays; separate queues by playback session; explicit transfer/control of an authorized session, with pause/reconnect behavior tested and no accidental host playback |
-| ML7 | Films and series | Done 2026-12-23: own folders, conversion, resume, Enhance. Next: posters, descriptions and episode names fetched in the background and kept on disk (films show at once, without waiting for them); subtitles and audio tracks; a row of trending titles that marks the ones owned |
+| ML7 | Films and series | Done 2026-12-23: own folders, conversion, resume, Enhance, posters, descriptions, episode names, trailers and popular titles. Next: subtitles and audio tracks; correcting a wrong match |
 | ML8 | One page per story | A game's page shows its trailer, soundtrack and the films or series based on it, and the film's page links back |
 | ML9 | One TV app for games, films and music (owner, 2026-12-23) | Needs ML3. Android TV first (also Google TV, Fire TV, phones): Marquee's own screens with the device's video player; games through a Moonlight receiver, first by opening the Moonlight app, later built in (GPL-3.0, so kept apart from the MIT code). Speaking Jellyfin's protocol, so that its existing apps connect, is the alternative for TVs without Android. Written from its behaviour and public API; Jellyfin's code is GPL-2.0 and is not copied |
 | ML6 | Optional providers and expansion | Jellyfin adapter, reviewed acquisition jobs and additional media types only after their own interoperability, format and resource limits pass |

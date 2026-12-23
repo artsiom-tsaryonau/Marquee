@@ -84,6 +84,8 @@ export function commands(call: Call): Omit<LibraryApi, 'kind' | 'pickRoot' | 'su
     filmsAddFolder:(path)=>call('films_add_folder',{path}),
     filmsRemoveFolder:(path)=>call('films_remove_folder',{path}),
     filmsScan:()=>call('films_scan'),
+    filmsLookup:()=>call('films_lookup'),
+    filmsPopular:()=>call('films_popular'),
     filmsPosition:(id,position)=>call('films_position',{id,position}),
     filmsWatched:(id,watched)=>call('films_watched',{id,watched}),
     mediaRestoreHidden:(id)=>call('media_restore_hidden',{id}),

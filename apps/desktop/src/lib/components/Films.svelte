@@ -2,8 +2,9 @@
   import { onDestroy, onMount, tick } from 'svelte';
   import { app } from '../state.svelte';
   import { asError } from '../api/core';
-  import type { Film, FilmLibrary, FilmScan } from '../api/contracts';
-  import { episodeLabel, nextUp, quality, runtime, shelves, unfinished, type Shelf } from '../films';
+  import { coverSrc } from '../api/map';
+  import type { Film, FilmInfo, FilmLibrary, FilmScan } from '../api/contracts';
+  import { episodeLabel, episodeName, nextUp, popularNow, quality, runtime, shelves, unfinished, type Shelf } from '../films';
   import Icon from './Icon.svelte';
   import MediaHeader from './MediaHeader.svelte';
   import MediaSearch from './MediaSearch.svelte';
@@ -12,6 +13,10 @@
   let library = $state<FilmLibrary | null>(null);
   let query = $state('');
   let openKey = $state('');
+  /** A popular title that is not in the library. */
+  let elsewhere = $state<FilmInfo | null>(null);
+  let popular = $state<FilmInfo[]>([]);
+  let looking = false;
   let playing = $state<Film | null>(null);
   let url = $state('');
   let busy = $state('');
@@ -19,13 +24,18 @@
   let note = $state('');
   let visible = $state(60);
   let stage = $state<HTMLElement>();
+  let details = $state<HTMLElement>();
   let disposed = false;
 
+  const infoFor = (film: Film) => library?.info[film.info_key];
   const found = $derived(shelves(library?.films ?? [], query));
-  const open = $derived(shelves(library?.films ?? []).find(shelf => shelf.key === openKey));
+  const all = $derived(shelves(library?.films ?? []));
+  const open = $derived(all.find(shelf => shelf.key === openKey));
+  const about = $derived(open ? infoFor(open.films[0]) : elsewhere);
+  const trends = $derived(query ? [] : popularNow(popular, library?.info ?? {}, all));
   const started = $derived(query ? [] : unfinished(library?.films ?? []));
 
-  onMount(() => { void reload(); });
+  onMount(async () => { await reload(); void lookUp(); });
   onDestroy(() => { disposed = true; });
 
   async function reload() {
@@ -34,11 +44,23 @@
       if (!disposed) library = next;
     } catch (e) { if (!disposed) error = asError(e).message; }
   }
+  /** Posters arrive in batches after the films are already on screen. */
+  async function lookUp() {
+    if (looking || !library?.films.length) return;
+    looking = true;
+    try {
+      void app.api.filmsPopular().then(list => { if (!disposed) popular = list; }).catch(() => {});
+      let left = 1;
+      while (left && !disposed) { left = await app.api.filmsLookup(); await reload(); }
+    } catch { /* Offline: films play without posters, and the next visit tries again. */ }
+    finally { looking = false; }
+  }
   async function run(label: string, action: () => Promise<unknown>) {
     if (busy) return;
     busy = label; error = ''; note = '';
     try { await action(); } catch (e) { if (!disposed) error = asError(e).message; }
     finally { await reload(); if (!disposed) busy = ''; }
+    void lookUp();
   }
   function report(scan: FilmScan) {
     note = scan.added || scan.updated ? `${scan.added} added, ${scan.updated} updated.` : 'Nothing new found.';
@@ -69,9 +91,15 @@
   }
   async function close() { playing = null; url = ''; await tick(); await reload(); }
   function choose(shelf: Shelf) {
-    if (shelf.series) { openKey = shelf.key; return; }
-    void play(shelf.films[0]);
+    openKey = shelf.key; elsewhere = null;
+    void show();
   }
+  async function show() {
+    await tick();
+    details?.focus({ preventScroll: true });
+    details?.scrollIntoView({ block: 'nearest', behavior: app.motionReduced ? 'auto' : 'smooth' });
+  }
+  const back = () => { openKey = ''; elsewhere = null; };
   const heading = (film: Film) => [film.title, film.episode === null ? (film.year ? `(${film.year})` : '') : episodeLabel(film)].filter(Boolean).join(' ');
   const progress = (film: Film) => film.duration ? Math.min(100, film.position / film.duration * 100) : 0;
   function meta(shelf: Shelf) {
@@ -104,35 +132,62 @@
     </div>
   {/if}
 
-  {#if open}
-    <button class="back" data-nav onclick={() => openKey = ''}><Icon name="back" size={16}/>All films</button>
-    <div class="head"><h3>{open.title}</h3>{#if nextUp(open)}{@const next = nextUp(open)!}<button class="btn primary small" data-nav onclick={() => play(next)}><Icon name="play" size={16}/>{next.position > 0 ? 'Resume' : 'Play'} {episodeLabel(next)}</button>{/if}</div>
+  {#if open || elsewhere}
+    <button class="back" data-nav onclick={back}><Icon name="back" size={16}/>All films</button>
+    <div class="about" tabindex="-1" role="region" aria-label="Film details" bind:this={details}>
+      {#if about?.poster}<img src={coverSrc(about.poster)} alt=""/>{/if}
+      <div>
+        <h3>{about?.title ?? open?.title}</h3>
+        <p class="facts">{[about?.year ?? open?.year, open && !open.series ? runtime(open.films[0].duration) : '', open && !open.series ? quality(open.films[0]) : '', about?.rating ? `IMDb ${about.rating}` : '', about?.genres.join(', ')].filter(Boolean).join(' · ')}</p>
+        {#if about?.description}<p>{about.description}</p>{/if}
+        {#if about?.cast.length}<p class="facts">With {about.cast.join(', ')}</p>{/if}
+        {#if !open}<p class="facts">Not in your library.</p>{/if}
+        <div class="actions">
+          {#if open && nextUp(open)}{@const next = nextUp(open)!}<button class="btn primary small" data-nav onclick={() => play(next)}><Icon name="play" size={16}/>{next.position > 0 ? 'Resume' : 'Play'} {episodeLabel(next)}</button>
+          {:else if open?.films[0].available}<button class="btn primary small" data-nav onclick={() => play(open.films[0])}><Icon name="play" size={16}/>Play again</button>
+          {:else if open}<span>File missing</span>{/if}
+          {#if about?.trailer}<a class="btn glass small" data-nav href={`https://www.youtube.com/watch?v=${about.trailer}`} target="_blank" rel="noreferrer">Trailer ↗</a>{/if}
+          {#if open && !open.series}{@const film = open.films[0]}<button class="btn glass small" data-nav aria-pressed={film.watched} onclick={() => run('', () => app.api.filmsWatched(film.id, !film.watched))}>{film.watched ? 'Watched' : 'Mark watched'}</button>{/if}
+        </div>
+      </div>
+    </div>
+    {#if open?.series}
     <ul class="episodes">
       {#each open.films as film (film.id)}
         <li>
           <button class="episode" data-nav disabled={!film.available} onclick={() => play(film)} aria-label={`Play ${heading(film)}`}>
-            <strong>{episodeLabel(film)}</strong><span>{film.available ? [runtime(film.duration), quality(film)].filter(Boolean).join(' · ') : 'File missing'}</span>
+            <strong>{episodeLabel(film)}</strong>{#if episodeName(film, about ?? undefined)}<span class="name">{episodeName(film, about ?? undefined)}</span>{/if}<span>{film.available ? [runtime(film.duration), quality(film)].filter(Boolean).join(' · ') : 'File missing'}</span>
             {#if film.position > 0}<span class="bar" aria-hidden="true"><i style={`width:${progress(film)}%`}></i></span>{/if}
           </button>
           <button class="btn glass small" data-nav aria-pressed={film.watched} onclick={() => run('', () => app.api.filmsWatched(film.id, !film.watched))}>{film.watched ? 'Watched' : 'Mark watched'}</button>
         </li>
       {/each}
     </ul>
+    {/if}
   {:else if library?.films.length}
     <MediaSearch bind:value={query} placeholder="Search films and series" label="Search films"/>
     {#if started.length}
       <h3>Continue watching</h3>
       <div class="media-browse-grid">{#each started.slice(0, 12) as film (film.id)}{@render card(film.title, [episodeLabel(film), `${runtime(film.duration - film.position)} left`].filter(Boolean).join(' · '), () => play(film), film, true)}{/each}</div>
-      <h3>All films</h3>
     {/if}
+    {#if started.length}<h3>All films</h3>{/if}
     <p class="media-browse-count" aria-live="polite">{found.length} {found.length === 1 ? 'title' : 'titles'}</p>
     <div class="media-browse-grid">{#each found.slice(0, visible) as shelf (shelf.key)}{@render card(shelf.title, meta(shelf), () => choose(shelf), shelf.films[0], shelf.series || shelf.films[0].available)}{/each}</div>
     {#if found.length > visible}<button class="btn glass more" data-nav onclick={() => visible += 60}>Show more · {visible} of {found.length}</button>{/if}
     {#if !found.length}<div class="empty glass-panel"><h3>No matching films</h3><button class="btn glass small" data-nav onclick={() => query = ''}>Clear search</button></div>{/if}
+    {#each [{ name: 'Popular films', list: trends.filter(t => !t.title.series) }, { name: 'Popular series', list: trends.filter(t => t.title.series) }] as row (row.name)}{#if row.list.length}
+      <h3>{row.name}</h3>
+      <div class="strip">{#each row.list as { title, shelf } (title.imdb)}
+        <button class="media-browse-card" data-nav onclick={() => { if (shelf) choose(shelf); else { elsewhere = title; void show(); } }}>
+          <span class="media-browse-art film-art" aria-hidden="true">{#if title.poster}<img src={coverSrc(title.poster)} alt="" loading="lazy"/>{:else}<Icon name="play" size={34}/>{/if}{#if shelf}<span class="seen">In your library</span>{/if}</span>
+          <strong>{title.title}</strong><span class="media-browse-meta">{title.year ?? ''}</span>
+        </button>{/each}</div>
+    {/if}{/each}
   {:else if library && !busy}
     <div class="empty glass-panel"><Icon name="tv" size={40}/><h3>{library.folders.length ? 'No films found yet' : 'Your films and series'}</h3><p>{library.folders.length ? 'Put video files in your folder, then scan again.' : 'Add the folder where you keep them. Names like “Film (2001).mkv” and “Show S01E02.mkv” are understood.'}</p></div>
   {/if}
 
+  {#if Object.keys(library?.info ?? {}).length}<p class="facts">Posters and descriptions: Cinemeta. Marquee sends it the titles of your films.</p>{/if}
   {#if library?.folders.length}
     <details class="folders"><summary data-nav>Folders ({library.folders.length})</summary><ul>
       {#each library.folders as folder}<li><span>{folder}</span><button class="btn glass small" data-nav disabled={!!busy} title="Forgets watch history for this folder. Files are kept." onclick={() => removeFolder(folder)}>Remove</button></li>{/each}
@@ -142,7 +197,7 @@
 
 {#snippet card(title: string, detail: string, action: () => void, film: Film, enabled: boolean)}
   <button class="media-browse-card" data-nav disabled={!enabled} onclick={action} aria-label={`${title}. ${detail}`}>
-    <span class="media-browse-art film-art" aria-hidden="true"><Icon name="play" size={34}/>{#if film.watched}<span class="seen">Watched</span>{/if}{#if film.position > 0}<span class="bar"><i style={`width:${progress(film)}%`}></i></span>{/if}</span>
+    <span class="media-browse-art film-art" aria-hidden="true">{#if infoFor(film)?.poster}<img src={coverSrc(infoFor(film)?.poster ?? null)} alt="" loading="lazy"/>{:else}<Icon name="play" size={34}/>{/if}{#if film.watched}<span class="seen">Watched</span>{/if}{#if film.position > 0}<span class="bar"><i style={`width:${progress(film)}%`}></i></span>{/if}</span>
     <strong {title}>{title}</strong><span class="media-browse-meta">{detail}</span>
   </button>
 {/snippet}
@@ -154,7 +209,17 @@
   .head { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
   .stage { display: grid; gap: 12px; padding: 16px; border-radius: 12px; scroll-margin-top: 24px; }
   .stage:focus { outline: none; }
-  .film-art { position: relative; }
+  .film-art { position: relative; aspect-ratio: 2 / 3; }
+  .film-art img { object-fit: cover; }
+  .strip { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 8px; min-width: 0; }
+  .strip .media-browse-card { flex: 0 0 150px; }
+  .about { display: flex; gap: 24px; align-items: flex-start; scroll-margin-top: 24px; }
+  .about:focus { outline: none; }
+  .about img { width: clamp(110px, 22vw, 220px); border-radius: 10px; flex-shrink: 0; }
+  .about > div { min-width: 0; max-width: 70ch; }
+  .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+  .facts { font-size: var(--font-small); }
+  .episode .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .seen { position: absolute; top: 7px; right: 7px; padding: 3px 7px; border-radius: 5px; background: #101621d9; color: #fff; font-size: var(--font-caption); }
   .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--field-strong); }
   .bar i { display: block; height: 100%; background: var(--accent); }

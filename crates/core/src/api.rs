@@ -238,6 +238,8 @@ fn run(core: &Arc<Core>, cmd: &str, args: Value) -> Result<Value> {
         }
         "films_remove_folder" => out(core.films_remove_folder(&text(&args, "path")?)?),
         "films_scan" => out(core.films_scan()?),
+        "films_lookup" => out(core.films_lookup()?),
+        "films_popular" => out(core.films_popular()?),
         "films_position" => out(core.films_position(
             &text(&args, "id")?,
             args.get("position")

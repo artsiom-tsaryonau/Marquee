@@ -1,4 +1,4 @@
-import type { Film } from './api/contracts';
+import type { Film, FilmInfo } from './api/contracts';
 
 export interface Shelf { key: string; title: string; year: number | null; films: Film[]; series: boolean }
 
@@ -29,6 +29,18 @@ export const nextUp = (shelf: Shelf) =>
   shelf.films.find(f => f.available && !f.watched && f.position > 0)
   ?? shelf.films.find(f => f.available && !f.watched)
   ?? shelf.films.find(f => f.available);
+
+export const episodeName = (film: Film, info?: FilmInfo) =>
+  film.episode === null ? '' : info?.episodes[`${film.season}x${String(film.episode).padStart(2, '0')}`] ?? '';
+
+/** Popular titles, each with the shelf that holds it when it is in the library. */
+export function popularNow(popular: FilmInfo[], info: Record<string, FilmInfo>, all: Shelf[]) {
+  const owned = new Map(all.flatMap(shelf => {
+    const known = info[shelf.films[0].info_key];
+    return known ? [[known.imdb, shelf] as const] : [];
+  }));
+  return popular.map(title => ({ title, shelf: owned.get(title.imdb) }));
+}
 
 export const episodeLabel = (film: Film) => film.episode === null ? '' : `S${film.season} E${film.episode}`;
 
