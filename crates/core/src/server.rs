@@ -4,6 +4,7 @@
 
 use crate::api;
 use crate::error::{AppError, Result};
+use crate::films::Playback;
 use crate::Core;
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
@@ -171,8 +172,14 @@ fn serve_film(core: &Core, req: Request, id: &str, query: &str) {
         let _ = req.respond(response);
         return;
     }
-    let sound = query_value(query, "audio").and_then(|a| a.parse().ok());
-    match core.film_convert(id, start, query_value(query, "enhance") == Some("1"), sound) {
+    let track = |name| query_value(query, name).and_then(|id| id.parse().ok());
+    let playback = Playback {
+        start,
+        enhance: query_value(query, "enhance") == Some("1"),
+        sound: track("audio"),
+        burn: track("burn"),
+    };
+    match core.film_convert(id, playback) {
         // When the player goes away the write fails and dropping the reader stops ffmpeg.
         Ok(film) => {
             let _ = req.respond(Response::new(StatusCode(200), headers, film, None, None));

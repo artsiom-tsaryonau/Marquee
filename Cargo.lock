@@ -3343,6 +3343,7 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
+ "chardetng",
  "flate2",
  "image",
  "libc",

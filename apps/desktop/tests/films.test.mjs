@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { episodeName, popularNow, shelves, nextUp, unfinished, quality, runtime, trackName } from '../src/lib/films';
+import { showCues, SpeechSubtitles } from '../src/lib/filmSpeech.svelte';
 
 const film = (extra) => ({ id: extra.id ?? 'x', title: 'T', year: null, season: null, episode: null, duration: 6000, width: 1920, height: 1080, hdr: false, position: 0, watched: false, available: true, direct: true, can_enhance: true, ...extra });
 
@@ -35,9 +36,43 @@ test('a popular title points at the copy in the library', () => {
 });
 
 test('tracks are named by language and title', () => {
-  const track = (language, title = '') => trackName({ id: 1, language, title }, 1);
+  const track = (language, title = '') => trackName({ id: 1, language, title, picture: false }, 1);
   assert.equal(track('eng'), 'English');
   assert.equal(track('ger', 'Commentary'), 'German · Commentary');
   assert.equal(track('und'), 'Track 2');
   assert.equal(track('en.forced'), 'en.forced');
+});
+
+test('lines written from speech arrive once, and start over with a new writing', async () => {
+  const line = (n) => ({ start: n, end: n + 1, text: `${n}` });
+  let all = [line(0), line(1)], sound = 1, running = true;
+  const asked = [];
+  const api = {
+    filmSpeech: async (_id, after) => { asked.push(after); return { available: true, running, busy: false, message: '', error: '', reached: 0, sound, total: all.length, cues: all.slice(after) }; },
+    filmSpeechStart: async () => {}, filmSpeechStop: async () => { running = false; },
+  };
+  const speech = new SpeechSubtitles(api, 'film', 1e6);
+  await speech.load();
+  all = [...all, line(2)];
+  await speech.load();
+  assert.deepEqual(speech.cues.map(c => c.text), ['0', '1', '2']);
+  assert.deepEqual(asked, [0, 2]);
+  sound = 2; all = [line(5)];
+  await speech.load();
+  assert.deepEqual(speech.cues.map(c => c.text), ['5']);
+  await speech.stop();
+  assert.equal(speech.state.running, false);
+  speech.dispose();
+});
+
+test('lines are timed from where the film starts', () => {
+  globalThis.VTTCue = class { constructor(start, end, text) { Object.assign(this, { start, end, text }); } };
+  const track = { cues: [], addCue(c) { this.cues.push(c); }, removeCue(c) { this.cues.splice(this.cues.indexOf(c), 1); } };
+  const cues = [{ start: 1, end: 3, text: 'gone' }, { start: 9, end: 12, text: 'cut' }, { start: 20, end: 21, text: 'later' }];
+  showCues(track, cues, 10);
+  assert.deepEqual(track.cues.map(c => [c.start, c.end, c.text]), [[0, 2, 'cut'], [10, 11, 'later']]);
+  showCues(track, [...cues, { start: 30, end: 31, text: 'new' }], 10, 3);
+  assert.equal(track.cues.length, 3);
+  showCues(track, cues, 0);
+  assert.equal(track.cues.length, 3);
 });

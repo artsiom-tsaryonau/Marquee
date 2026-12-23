@@ -17,6 +17,8 @@ pub mod downloads;
 pub mod emulators;
 pub mod error;
 pub mod film_info;
+pub mod film_speech;
+pub mod film_tracks;
 pub mod films;
 pub mod game_folder;
 mod game_images;
@@ -109,6 +111,7 @@ pub struct Core {
     pub(crate) package_job: Mutex<package_jobs::PackageJob>,
     pub(crate) setup_job: Mutex<setup::SetupJob>,
     pub(crate) music_download: Mutex<music_download::AudioDownload>,
+    pub(crate) film_speech: Mutex<film_speech::SpeechJob>,
     pub(crate) transfers: transfer::Transfers,
     pub(crate) preparation: marquee_manager::Client,
 }
@@ -135,6 +138,7 @@ impl Core {
             package_job: Mutex::new(package_jobs::PackageJob::default()),
             setup_job: Mutex::new(setup::SetupJob::default()),
             music_download: Mutex::new(music_download::AudioDownload::default()),
+            film_speech: Mutex::default(),
             source_builds: source_builds::Manager::default(),
             headless: Mutex::new(streaming::headless::State::default()),
             headless_gate: Mutex::new(()),

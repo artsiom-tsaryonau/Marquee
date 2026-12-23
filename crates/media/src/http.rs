@@ -68,7 +68,8 @@ fn stream_to_file(
     timeout: Duration,
     on_progress: &mut impl FnMut(u64) -> Result<()>,
 ) -> Result<String> {
-    let resp = call(url, timeout)?;
+    // A file server does not need to know whose Marquee asks.
+    let resp = call_as(url, timeout, ANONYMOUS)?;
     let mut reader = resp.into_reader();
     let mut file = File::create(dest)?;
     let mut hasher = Sha256::new();

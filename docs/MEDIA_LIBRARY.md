@@ -31,8 +31,17 @@ kept, also while a disk is not connected.
   desktop window (WebKit).
 
 The player offers the file's audio tracks and its subtitles, including `Film.en.srt`
-(also `.ass` and `.vtt`) next to `Film.mkv`. Subtitles stored as pictures (Blu-ray and
-DVD discs) and text files that are not UTF-8 are not supported yet.
+next to `Film.mkv` (srt, ass, ssa, vtt, smi, sub, jss, stl, rt, sup, idx). Text in an
+older encoding, such as Cyrillic Windows-1251, is recognised. Subtitles stored as
+pictures (Blu-ray and DVD discs) are drawn into the video while it is converted.
+Styled ASS subtitles show their text without the styling.
+
+**Write with AI** makes subtitles from the speech, on this computer. The first use
+downloads Whisper large-v3-turbo and the program that runs it (fixed versions with
+checked SHA-256) into the data folder. It uses a quarter of the processor at low
+priority and leaves the graphics card to games and Enhance: about four minutes of film
+per minute. Lines appear while it works and are kept for next time. Checked with English speech.
+They are in the language spoken; translation is not there yet.
 
 Films move between the owner's devices over the [local transfers](TORRENTS.md) that
 games use. A first scan reads up to twelve files at once: 400 small test films took
@@ -255,9 +264,9 @@ second catalogue or acquisition manager.
 | ML3 | Remote hosting foundation | Explicit opt-in service, paired/revocable clients and protected authentication; TLS or documented trusted private transport; authorization for catalogue and media, bounded opaque IDs, byte ranges, expiry/reconnect and multi-client isolation tested |
 | ML4 | Direct remote music client | Authenticated browse/search/artwork/queue and playback on a second device; seeking, offline/expired sessions and codec negotiation tested; credentials absent from logs and exported media URLs |
 | ML5 | Session and output controls | Show where music plays; separate queues by playback session; explicit transfer/control of an authorized session, with pause/reconnect behavior tested and no accidental host playback |
-| ML7 | Films and series | Done 2026-12-23: own folders, conversion, resume, Enhance, posters, descriptions, episode names, trailers, popular titles, audio tracks and subtitles. sharing between your own devices. Next: correcting a wrong match; picture subtitles; sharing episodes |
+| ML7 | Films and series | Done 2026-12-23: own folders, conversion, resume, Enhance, posters, descriptions, episode names, trailers, popular titles, audio tracks, subtitles (text, pictures, written by AI), sharing between your own devices. Next: correcting a wrong match; translated subtitles; sharing episodes and subtitle files |
 | ML8 | One page per story | A game's page shows its trailer, soundtrack and the films or series based on it, and the film's page links back |
-| ML9 | One TV app for games, films and music (owner, 2026-12-23) | Needs ML3. Android TV first (also Google TV, Fire TV, phones): Marquee's own screens with the device's video player; games through a Moonlight receiver, first by opening the Moonlight app, later built in (GPL-3.0, so kept apart from the MIT code). Speaking Jellyfin's protocol, so that its existing apps connect, is the alternative for TVs without Android. Written from its behaviour and public API; Jellyfin's code is GPL-2.0 and is not copied |
+| ML9 | One TV app for games, films and music (owner, 2026-12-23) | Needs ML3. Android TV first (also Google TV, Fire TV, phones): Marquee's own screens with the device's video player; decided 2026-12-23: a fork of moonlight-android in its own GPL-3.0 repository, with Marquee's home screen (games, films, music, pictures) and Android's Media3 player for everything that is not a game; tested in the Android emulator. Speaking Jellyfin's protocol, so that its existing apps connect, is the alternative for TVs without Android. Written from its behaviour and public API; Jellyfin's code is GPL-2.0 and is not copied |
 | ML6 | Optional providers and expansion | Jellyfin adapter, reviewed acquisition jobs and additional media types only after their own interoperability, format and resource limits pass |
 
 Metadata and artwork improve recognition; they never gate local Play. Follow

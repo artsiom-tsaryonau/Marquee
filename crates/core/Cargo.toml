@@ -27,6 +27,7 @@ marquee-torrent = { path = "../torrent" }
 anyhow = "1"
 tempfile = "3"
 base64 = "0.22"
+chardetng = "1"
 sha1 = "0.10"
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 symphonia = { version = "=0.5.5", default-features = false, features = ["mp3", "flac", "ogg", "wav"] }

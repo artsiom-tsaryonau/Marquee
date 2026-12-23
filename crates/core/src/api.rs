@@ -239,6 +239,17 @@ fn run(core: &Arc<Core>, cmd: &str, args: Value) -> Result<Value> {
         "films_remove_folder" => out(core.films_remove_folder(&text(&args, "path")?)?),
         "films_scan" => out(core.films_scan()?),
         "film_tracks" => out(core.film_tracks(&text(&args, "id")?)?),
+        "film_speech" => out(core.film_speech(
+            &text(&args, "id")?,
+            args.get("after").and_then(Value::as_u64).unwrap_or(0) as usize,
+        )?),
+        "film_speech_start" => out(core.film_speech_start(
+            &text(&args, "id")?,
+            args.get("sound")
+                .and_then(Value::as_u64)
+                .map(|n| n as usize),
+        )?),
+        "film_speech_stop" => out(core.film_speech_stop()?),
         "films_lookup" => out(core.films_lookup()?),
         "films_popular" => out(core.films_popular()?),
         "films_position" => out(core.films_position(
