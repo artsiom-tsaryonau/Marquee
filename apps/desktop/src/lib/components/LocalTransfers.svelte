@@ -88,7 +88,7 @@
           <button class="btn glass small" data-nav disabled={!!app.transferBusy[transfer.info_hash]} onclick={() => app.stopTransfer(transfer)}>{['sharing','seeding'].includes(transfer.state) ? 'Stop sharing' : 'Stop'}</button>
         {/if}
       </div>
-      {#if transfer.kind==='get'&&['complete','sharing','seeding'].includes(transfer.state)}<p>Files received. Archive preparation and library registration are separate.</p><button class="btn glass small" data-nav onclick={prepare}>Review game files</button>{/if}
+      {#if transfer.kind==='get'&&transfer.system!=='film'&&['complete','sharing','seeding'].includes(transfer.state)}<p>Files received. Archive preparation and library registration are separate.</p><button class="btn glass small" data-nav onclick={prepare}>Review game files</button>{/if}
       {#if ['starting','downloading'].includes(transfer.state)&&!transfer.peers}<p>Keep the sending device awake, with Marquee sharing these files on the same private network. Confirm the devices can reach each other on the private network.</p>{/if}
       {#if transfer.directory}<details><summary data-nav>File location</summary><p>{transfer.directory}</p></details>{/if}
     </article>

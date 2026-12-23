@@ -675,15 +675,17 @@ class AppState {
     } finally { this.torrentSettingsBusy = false; }
   }
 
-  async shareGame(game: GameEntry) {
-    if(this.shareBusy[game.id])return;
-    this.shareBusy[game.id]=true;delete this.shareErrors[game.id];
+  shareGame(game: GameEntry) { return this.share(game.id, () => this.api.transferShare(game.id)); }
+  shareFilm(id: string) { return this.share(id, () => this.api.transferShareFilm(id)); }
+  private async share(id: string, start: () => Promise<void>) {
+    if(this.shareBusy[id])return;
+    this.shareBusy[id]=true;delete this.shareErrors[id];
     try {
-      await this.api.transferShare(game.id);
+      await start();
       await this.refreshTransfers();
     } catch (err) {
-      this.shareErrors[game.id]=(err as { message?: string }).message ?? 'Could not share this game';
-    }finally{delete this.shareBusy[game.id];}
+      this.shareErrors[id]=(err as { message?: string }).message ?? 'Could not share this';
+    }finally{delete this.shareBusy[id];}
   }
 
   async getFromLink(link: string) {

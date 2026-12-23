@@ -9,6 +9,8 @@
   import MediaHeader from './MediaHeader.svelte';
   import MediaSearch from './MediaSearch.svelte';
   import MediaVideo from './MediaVideo.svelte';
+  import ShareControl from './ShareControl.svelte';
+  import { transferLine } from '../format';
 
   let library = $state<FilmLibrary | null>(null);
   let query = $state('');
@@ -27,6 +29,12 @@
   let details = $state<HTMLElement>();
   let disposed = false;
 
+  let link = $state('');
+  let receiving = $state(false);
+  /** Films on their way from another device, and how many have arrived. */
+  const incoming = $derived((app.transfers?.items ?? []).filter(t => t.kind === 'get' && t.system === 'film'));
+  const arrived = $derived(incoming.filter(t => ['complete', 'sharing', 'seeding'].includes(t.state) && !t.publication).length);
+
   const infoFor = (film: Film) => library?.info[film.info_key];
   const found = $derived(shelves(library?.films ?? [], query));
   const all = $derived(shelves(library?.films ?? []));
@@ -37,6 +45,9 @@
 
   onMount(async () => { await reload(); void lookUp(); });
   onDestroy(() => { disposed = true; });
+  $effect(() => { if (app.torrentsOn) return app.watchTransfers(); });
+  $effect(() => { if (arrived) void reload().then(lookUp); });
+  async function receive() { if (link.trim() && await app.getFromLink(link)) link = ''; }
 
   async function reload() {
     try {
@@ -147,7 +158,8 @@
           {:else if open?.films[0].available}<button class="btn primary small" data-nav onclick={() => play(open.films[0])}><Icon name="play" size={16}/>Play again</button>
           {:else if open}<span>File missing</span>{/if}
           {#if about?.trailer}<a class="btn glass small" data-nav href={`https://www.youtube.com/watch?v=${about.trailer}`} target="_blank" rel="noreferrer">Trailer ↗</a>{/if}
-          {#if open && !open.series}{@const film = open.films[0]}<button class="btn glass small" data-nav aria-pressed={film.watched} onclick={() => run('', () => app.api.filmsWatched(film.id, !film.watched))}>{film.watched ? 'Watched' : 'Mark watched'}</button>{/if}
+          {#if open && !open.series}{@const film = open.films[0]}<button class="btn glass small" data-nav aria-pressed={film.watched} onclick={() => run('', () => app.api.filmsWatched(film.id, !film.watched))}>{film.watched ? 'Watched' : 'Mark watched'}</button>
+            {#if film.available}<ShareControl id={film.id} start={() => app.shareFilm(film.id)}/>{/if}{/if}
         </div>
       </div>
     </div>
@@ -189,6 +201,20 @@
 
   {#if Object.keys(library?.info ?? {}).length}<p class="facts">Posters and descriptions: Cinemeta. Marquee sends it the titles of your films.</p>{/if}
   {#if library?.folders.length}
+    <details class="folders" bind:open={receiving}><summary data-nav>From another device</summary>
+      {#if app.torrentsOn}
+        <form class="receive" onsubmit={event => { event.preventDefault(); void receive(); }}>
+          <input data-nav aria-label="Film share link" placeholder="Paste the link from Share → Copy link" bind:value={link} disabled={app.transferLinkBusy}/>
+          <button class="btn primary small" data-nav disabled={!link.trim() || app.transferLinkBusy}>{app.transferLinkBusy ? 'Connecting…' : 'Receive film'}</button>
+        </form>
+        {#if app.transferLinkError}<p class="error" role="alert">{app.transferLinkError}</p>{/if}
+        <ul>{#each incoming as transfer (transfer.info_hash)}<li><span>{transfer.name} · {transferLine(transfer)}</span>{#if transfer.state === 'downloading'}<progress max={transfer.total || 1} value={transfer.downloaded} aria-label={`Download progress for ${transfer.name}`}></progress>{/if}</li>{/each}</ul>
+        <p class="facts">Films are kept in {library.folders[0]}. Pause and stop are under Games → Downloads.</p>
+      {:else}
+        <p>Copy films between your own devices on your home network.</p>
+        <button class="btn glass small" data-nav disabled={app.torrentSettingsBusy} onclick={() => app.setTorrents({ enabled: true, trackers: false, dht: false, proxy: null })}>Enable local transfers</button>
+      {/if}
+    </details>
     <details class="folders"><summary data-nav>Folders ({library.folders.length})</summary><ul>
       {#each library.folders as folder}<li><span>{folder}</span><button class="btn glass small" data-nav disabled={!!busy} title="Forgets watch history for this folder. Files are kept." onclick={() => removeFolder(folder)}>Remove</button></li>{/each}
     </ul></details>
@@ -218,6 +244,9 @@
   .about img { width: clamp(110px, 22vw, 220px); border-radius: 10px; flex-shrink: 0; }
   .about > div { min-width: 0; max-width: 70ch; }
   .actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+  .receive { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0; }
+  .receive input { flex: 1 1 240px; min-width: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--field); color: var(--text); padding: 10px 12px; font: inherit; }
+  progress { accent-color: var(--accent); }
   .facts { font-size: var(--font-small); }
   .episode .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .seen { position: absolute; top: 7px; right: 7px; padding: 3px 7px; border-radius: 5px; background: #101621d9; color: #fff; font-size: var(--font-caption); }

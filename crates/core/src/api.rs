@@ -520,6 +520,7 @@ fn run(core: &Arc<Core>, cmd: &str, args: Value) -> Result<Value> {
         }
         "transfer_status" => out(transfer::status(core)?),
         "transfer_share" => out(transfer::share(core, &text(&args, "edition_id")?)?),
+        "transfer_share_film" => out(transfer::share_film(core, &text(&args, "id")?)?),
         "transfer_get" => out(transfer::get(core, &text(&args, "link")?)?),
         "transfer_review" => out(transfer::review(
             core,

@@ -238,6 +238,8 @@ export interface TransferItem {
   peers?: number;
   kind: 'share' | 'get';
   edition_id: string | null;
+  /** The console of a game, or `film`. */
+  system?: string | null;
   state: 'preparing' | 'checking' | 'downloading' | 'sharing' | 'seeding' | 'source_missing' | 'complete' | 'paused' | 'error' | 'starting';
   files_present?: boolean | null;
   directory?: string;
@@ -245,9 +247,11 @@ export interface TransferItem {
   downloaded: number;
   total: number;
   uploaded: number;
-  /** Paste this on another device to get the game from this one. */
+  /** Paste this on another device to get the game or film from this one. */
   link: string | null;
   error: string | null;
+  /** Set until the library has taken in a finished download. */
+  publication?: unknown;
 }
 
 export interface TransferStatus {
@@ -686,6 +690,7 @@ export interface LibraryApi {
   setTorrentSettings(settings: TorrentSettings): Promise<void>;
   transferStatus(): Promise<TransferStatus>;
   transferShare(editionId: string): Promise<void>;
+  transferShareFilm(id: string): Promise<void>;
   transferGet(link: string): Promise<void>;
   transferReview(path: string): Promise<TorrentReview>;
   transferAddFile(path: string, reviewToken: string, peers?: string[]): Promise<void>;

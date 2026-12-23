@@ -67,15 +67,15 @@ export function bytes(n: number) {
 }
 
 /** One plain line about a transfer, e.g. "Sharing with your other devices · 2.1 GB uploaded". */
-export function transferLine(t: { state: string; kind: string; downloaded: number; total: number; uploaded: number; error: string | null }) {
+export function transferLine(t: { system?: string | null; state: string; kind: string; downloaded: number; total: number; uploaded: number; error: string | null }) {
   switch (t.state) {
-    case 'preparing': return 'Preparing to share. Large games take a while to check.';
+    case 'preparing': return 'Preparing to share. Large files take a while to check.';
     case 'starting': return 'Starting…';
     case 'checking': return 'Checking files…';
     case 'downloading': return `Downloading · ${bytes(t.downloaded)} of ${bytes(t.total)}${t.total ? ` (${Math.floor((t.downloaded / t.total) * 100)}%)` : ''}`;
     case 'paused': return 'Paused';
     case 'source_missing': return 'Source files missing · record kept · Resume to download again';
-    case 'complete': return 'Download complete · retained files; installation is separate';
+    case 'complete': return t.system === 'film' ? 'Download complete · added to Films' : 'Download complete · retained files; installation is separate';
     case 'seeding': return `Download complete · seeding · ${bytes(t.uploaded)} uploaded`;
     case 'error': return t.error ?? 'Something went wrong';
     case 'sharing': return t.kind === 'get' ? `Download complete · sharing it onward · ${bytes(t.uploaded)} uploaded` : `Sharing with your other devices · ${bytes(t.uploaded)} uploaded`;

@@ -8,7 +8,8 @@ use crate::{
     error::{AppError, Result},
     Core,
 };
-use rusqlite::params;
+use marquee_manager::torrent::{Request, TransferStatus};
+use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
 use std::{
     collections::{HashMap, HashSet},
@@ -17,7 +18,10 @@ use std::{
     os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     process::{Child, ChildStdout, Command, Stdio},
-    sync::Mutex,
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Mutex,
+    },
     time::{Duration, UNIX_EPOCH},
 };
 use uuid::Uuid;
@@ -27,6 +31,8 @@ const EXTENSIONS: &[&str] = &[
 ];
 const MAX_DEPTH: usize = 8;
 const MAX_FILES: usize = 20_000;
+/// Files read at once by a scan. More does not help: the disk is the limit.
+const MAX_PROBES: usize = 12;
 /// Watched once this share has played: the rest is credits.
 const WATCHED_AT: f64 = 0.92;
 /// Jellyfin's ffmpeg build. Distributions leave out decoders such as HEVC.
@@ -193,7 +199,7 @@ fn name(relative: &Path) -> Name {
             .skip(1)
             .filter_map(Path::file_name)
             .map(|n| n.to_string_lossy().into_owned())
-            .find(|n| !season_folder(n));
+            .find(|n| !season_folder(n) && !is_hash(n));
         if let Some(show) = show {
             let show = words(&show);
             found.title = show.title;
@@ -314,6 +320,21 @@ fn probe(ffprobe: &Path, path: &Path) -> Option<Probe> {
         .output()
         .ok()?;
     parse_probe(&output.stdout)
+}
+
+/// The folder of a transfer that `file` belongs to: `<folder>/<hash>/…`, which the
+/// transfer marks next to it.
+fn transfer_folder(folder: &Path, file: &Path) -> Option<PathBuf> {
+    let first = file.strip_prefix(folder).ok()?.components().next()?;
+    let first = first.as_os_str().to_str().filter(|n| is_hash(n))?;
+    folder
+        .join(format!(".marquee-transfer-{first}"))
+        .is_file()
+        .then(|| folder.join(first))
+}
+
+fn is_hash(name: &str) -> bool {
+    name.len() == 40 && name.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 fn walk(folder: &Path, depth: usize, found: &mut Vec<PathBuf>) {
@@ -700,6 +721,41 @@ impl Core {
         })
     }
 
+    /// Folders of transfers still on their way. `None` when that cannot be known.
+    fn unfinished_transfers(&self) -> Option<HashSet<PathBuf>> {
+        let status: TransferStatus = self.preparation.torrent(Request::Status).ok()?;
+        Some(
+            status
+                .items
+                .into_iter()
+                .filter(|t| t.kind == "get" && (t.total == 0 || t.downloaded < t.total))
+                .map(|t| t.directory)
+                .collect(),
+        )
+    }
+
+    /// Where a film from another device goes: the first folder of the library.
+    pub fn film_destination(&self) -> Result<PathBuf> {
+        self.with_db(|db| {
+            Ok(db
+                .conn
+                .query_row(
+                    "SELECT path FROM film_folders ORDER BY rowid LIMIT 1",
+                    [],
+                    |r| r.get::<_, String>(0),
+                )
+                .optional()?)
+        })?
+        .map(PathBuf::from)
+        .filter(|folder| folder.is_dir())
+        .ok_or_else(|| err("Add a films folder first; received films are kept there"))
+    }
+
+    pub fn film_path(&self, id: &str) -> Result<PathBuf> {
+        self.film_ready(id)?;
+        Ok(self.film_source(id)?.path.into())
+    }
+
     /// Files that are gone keep their row, and with it their watch history: a
     /// disk that is not connected looks the same as a deleted film.
     pub fn films_scan(&self) -> Result<Scan> {
@@ -725,7 +781,8 @@ impl Core {
         if folders.is_empty() {
             return Ok(scan);
         }
-        let ffprobe = tool(&self.paths.data_dir, "ffprobe")?;
+        let mut unfinished = None;
+        let mut fresh = Vec::new();
         for folder in folders {
             let mut files = Vec::new();
             walk(Path::new(&folder), 0, &mut files);
@@ -741,33 +798,74 @@ impl Core {
                     .and_then(|m| m.duration_since(UNIX_EPOCH).ok())
                     .map_or(0, |d| d.as_secs() as i64);
                 let key = (path.to_string(), meta.len() as i64, modified);
+                // Folders can overlap; do not read the same file twice.
                 if known.contains(&key) {
                     continue;
                 }
-                // Outside the database lock: a slow disk must not stall the app.
-                let Some(probe) = probe(&ffprobe, &file) else {
-                    scan.unreadable += 1;
-                    continue;
-                };
-                let name = name(file.strip_prefix(&folder).unwrap_or(&file));
-                self.with_db(|db| {
-                    db.conn.execute(
-                        "INSERT INTO film_items(id,path,folder,title,year,season,episode,size,modified,duration,width,height,video,audio,hdr)
-                         VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)
-                         ON CONFLICT(path) DO UPDATE SET size=?8,modified=?9,duration=?10,width=?11,height=?12,video=?13,audio=?14,hdr=?15",
-                        params![Uuid::new_v4().to_string(), path, folder, name.title, name.year, name.season, name.episode, key.1, key.2, probe.duration, probe.width, probe.height, probe.video, probe.audio, probe.hdr],
-                    )?;
-                    Ok(())
-                })?;
-                if paths.contains(path) {
-                    scan.updated += 1;
-                } else {
-                    scan.added += 1;
+                if let Some(transfer) = transfer_folder(Path::new(&folder), &file) {
+                    let unfinished = unfinished.get_or_insert_with(|| self.unfinished_transfers());
+                    if unfinished.as_ref().is_none_or(|u| u.contains(&transfer)) {
+                        continue;
+                    }
                 }
-                // Folders can overlap; do not read the same file twice.
-                known.insert(key);
+                known.insert(key.clone());
+                fresh.push((folder.clone(), file, key));
             }
         }
+        if fresh.is_empty() {
+            return Ok(scan);
+        }
+        let ffprobe = tool(&self.paths.data_dir, "ffprobe")?;
+        // Reading a file is mostly waiting for ffprobe and the disk, so several at once;
+        // outside the database lock, because a slow disk must not stall the app.
+        let workers = std::thread::available_parallelism()
+            .map_or(4, |n| n.get())
+            .clamp(1, MAX_PROBES)
+            .min(fresh.len());
+        let next = AtomicUsize::new(0);
+        let (send, receive) = std::sync::mpsc::channel();
+        std::thread::scope(|scope| {
+            for _ in 0..workers {
+                let (send, next, fresh, ffprobe) = (send.clone(), &next, &fresh, &ffprobe);
+                scope.spawn(move || {
+                    while let Some(item) = fresh.get(next.fetch_add(1, Ordering::Relaxed)) {
+                        // The receiver is gone when saving failed; stop reading.
+                        if send.send((item, probe(ffprobe, &item.1))).is_err() {
+                            return;
+                        }
+                    }
+                });
+            }
+            drop(send);
+            // Whatever is ready is saved together: one disk write instead of one per film.
+            while let Ok(first) = receive.recv() {
+                let batch: Vec<_> = std::iter::once(first).chain(receive.try_iter()).collect();
+                self.with_db(|db| {
+                    let save = db.conn.unchecked_transaction()?;
+                    for ((folder, file, key), probe) in &batch {
+                        let Some(probe) = probe else {
+                            scan.unreadable += 1;
+                            continue;
+                        };
+                        let name = name(file.strip_prefix(folder).unwrap_or(file));
+                        save.prepare_cached(
+                            "INSERT INTO film_items(id,path,folder,title,year,season,episode,size,modified,duration,width,height,video,audio,hdr)
+                             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)
+                             ON CONFLICT(path) DO UPDATE SET size=?8,modified=?9,duration=?10,width=?11,height=?12,video=?13,audio=?14,hdr=?15",
+                        )?
+                        .execute(params![Uuid::new_v4().to_string(), key.0, folder, name.title, name.year, name.season, name.episode, key.1, key.2, probe.duration, probe.width, probe.height, probe.video, probe.audio, probe.hdr])?;
+                        if paths.contains(&key.0) {
+                            scan.updated += 1;
+                        } else {
+                            scan.added += 1;
+                        }
+                    }
+                    save.commit()?;
+                    Ok(())
+                })?;
+            }
+            Ok::<_, AppError>(())
+        })?;
         Ok(scan)
     }
 
@@ -964,7 +1062,7 @@ impl Core {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     fn named(path: &str) -> (String, Option<u32>, Option<u32>, Option<u32>) {
@@ -1020,6 +1118,24 @@ mod tests {
             br#"{"format":{},"streams":[{"codec_type":"audio","codec_name":"mp3"}]}"#
         )
         .is_none());
+    }
+
+    #[test]
+    fn a_transfer_is_known_by_its_mark() {
+        let folder = tempfile::tempdir().unwrap();
+        let hash = "a".repeat(40);
+        let file = folder.path().join(&hash).join("Film.mkv");
+        assert_eq!(transfer_folder(folder.path(), &file), None);
+        fs::write(folder.path().join(format!(".marquee-transfer-{hash}")), "").unwrap();
+        assert_eq!(
+            transfer_folder(folder.path(), &file),
+            Some(folder.path().join(&hash))
+        );
+        let plain = folder.path().join("Film.mkv");
+        assert_eq!(transfer_folder(folder.path(), &plain), None);
+        // The folder is not the name of a show.
+        let episode = Path::new(&hash).join("S01E02.mkv");
+        assert_eq!(name(&episode).title, "S01E02");
     }
 
     #[test]
@@ -1079,6 +1195,16 @@ mod tests {
         assert_eq!(direct("/a.mp4", "hevc", "aac"), None);
     }
 
+    /// This computer's own ffmpeg stands in for the download.
+    pub(crate) fn own_ffmpeg(data: &Path) {
+        let managed = data.join("film-tools").join(FFMPEG);
+        fs::create_dir_all(&managed).unwrap();
+        for name in ["ffmpeg", "ffprobe"] {
+            let own = crate::runners::which(name).unwrap();
+            std::os::unix::fs::symlink(own, managed.join(name)).unwrap();
+        }
+    }
+
     #[test]
     fn folders_scan_in_place_and_remember_progress() {
         if crate::runners::which("ffmpeg").is_none() {
@@ -1086,13 +1212,7 @@ mod tests {
             return;
         }
         let data = tempfile::tempdir().unwrap();
-        // This computer's own ffmpeg stands in for the download.
-        let managed = data.path().join("film-tools").join(FFMPEG);
-        fs::create_dir_all(&managed).unwrap();
-        for name in ["ffmpeg", "ffprobe"] {
-            let own = crate::runners::which(name).unwrap();
-            std::os::unix::fs::symlink(own, managed.join(name)).unwrap();
-        }
+        own_ffmpeg(data.path());
         let films = tempfile::tempdir().unwrap();
         let file = films.path().join("Small Film (2001).mkv");
         let made = Command::new("ffmpeg")

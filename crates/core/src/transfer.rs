@@ -21,6 +21,9 @@ impl Transfers {
     }
 }
 
+/// The system tag of a shared film, where a game has its console.
+const FILM: &str = "film";
+
 pub fn status(core: &Arc<Core>) -> Result<TransferStatus> {
     let mut status: TransferStatus = core.preparation.torrent(Request::Status)?;
     for item in &mut status.items {
@@ -40,7 +43,9 @@ pub fn status(core: &Arc<Core>) -> Result<TransferStatus> {
                         // A package completion is not an installation. Only an
                         // existing private-device system hint uses library scan.
                         if !public {
-                            if let Some(system) = &publication.system {
+                            if publication.system.as_deref() == Some(FILM) {
+                                core.films_scan()?;
+                            } else if let Some(system) = &publication.system {
                                 crate::catalog::by_id(system)?;
                                 core.add_root(system, publication.directory.clone(), None)?;
                                 core.scan(None, None)?;
@@ -88,7 +93,7 @@ pub fn status(core: &Arc<Core>) -> Result<TransferStatus> {
     Ok(status)
 }
 
-pub fn share(core: &Arc<Core>, edition_id: &str) -> Result<()> {
+fn sharing_allowed(core: &Core) -> Result<()> {
     let settings = core.torrent_settings()?;
     if !settings.enabled {
         return Err(AppError::new(
@@ -102,6 +107,22 @@ pub fn share(core: &Arc<Core>, edition_id: &str) -> Result<()> {
             "Sharing is disabled in Settings",
         ));
     }
+    Ok(())
+}
+
+pub fn share_film(core: &Arc<Core>, id: &str) -> Result<()> {
+    sharing_allowed(core)?;
+    core.preparation.torrent(Request::Share {
+        request: ShareRequest {
+            target: core.film_path(id)?,
+            edition_id: id.into(),
+            system: FILM.into(),
+        },
+    })
+}
+
+pub fn share(core: &Arc<Core>, edition_id: &str) -> Result<()> {
+    sharing_allowed(core)?;
     let snapshot = core.snapshot()?;
     let edition = snapshot
         .editions
@@ -137,9 +158,14 @@ pub fn get(core: &Arc<Core>, link: &str) -> Result<()> {
     get_at(core, link, None)
 }
 pub fn get_at(core: &Arc<Core>, link: &str, destination: Option<PathBuf>) -> Result<()> {
-    if let Some(system) = marquee_manager::torrent::magnet_system(link)? {
-        crate::catalog::by_id(&system)?;
-    }
+    let destination = match marquee_manager::torrent::magnet_system(link)?.as_deref() {
+        Some(FILM) if destination.is_none() => Some(core.film_destination()?),
+        Some(FILM) | None => destination,
+        Some(system) => {
+            crate::catalog::by_id(system)?;
+            destination
+        }
+    };
     core.preparation.torrent(Request::Get {
         link: link.into(),
         destination,
@@ -307,5 +333,65 @@ mod tests {
             "corrupt offline transport history must not block library reads"
         );
         assert!(root.join("Test.nds").exists());
+    }
+
+    #[test]
+    fn a_shared_film_arrives_in_the_films_folder_of_the_other_device() {
+        let Some(ffmpeg) = crate::runners::which("ffmpeg") else {
+            eprintln!("skipped: ffmpeg is not installed");
+            return;
+        };
+        std::env::set_var("MARQUEE_TORRENT_HOST", "127.0.0.1");
+        let temp = tempfile::tempdir().unwrap();
+        let open = |name: &str| {
+            let core = Arc::new(Core::open_isolated(Some(temp.path().join(name)), true).unwrap());
+            crate::films::tests::own_ffmpeg(&core.paths.data_dir);
+            core.set_torrent_settings(&TorrentSettings {
+                enabled: true,
+                ..Default::default()
+            })
+            .unwrap();
+            let folder = temp.path().join(format!("{name}-films"));
+            std::fs::create_dir(&folder).unwrap();
+            (core, folder)
+        };
+        let (a, a_films) = open("a");
+        let (b, b_films) = open("b");
+        let _managers = Managers(vec![a.preparation.clone(), b.preparation.clone()]);
+        let film = a_films.join("Small Film (2001).mkv");
+        assert!(std::process::Command::new(ffmpeg)
+            .args([
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc=size=64x64:duration=1"
+            ])
+            .args(["-c:v", "mpeg4"])
+            .arg(&film)
+            .status()
+            .unwrap()
+            .success());
+        a.films_add_folder(&a_films).unwrap();
+        share_film(&a, &a.films().unwrap().films[0].id).unwrap();
+        let shared = wait(&a, |s| s.items.iter().any(|i| i.link.is_some()));
+        let link = shared.items[0].link.clone().unwrap();
+        // Without a films folder there is nowhere to put it.
+        assert!(get(&b, &link).is_err());
+        b.films_add_folder(&b_films).unwrap();
+        get(&b, &link).unwrap();
+        let received = wait(&b, |s| {
+            s.items
+                .iter()
+                .any(|i| i.files_present == Some(true) && i.publication.is_none())
+        });
+        assert_eq!(received.items[0].system.as_deref(), Some("film"));
+        let films = b.films().unwrap().films;
+        assert_eq!((films.len(), films[0].title.as_str()), (1, "Small Film"));
+        assert_eq!(
+            std::fs::read(b.film_path(&films[0].id).unwrap()).unwrap(),
+            std::fs::read(&film).unwrap()
+        );
     }
 }

@@ -1,7 +1,7 @@
-# Local network game transfers
+# Local network transfers of games and films
 
-Updated 2026-11-26. Marquee uses embedded `librqbit` to move your game files
-between your devices on a private local network. No external torrent client is
+Updated 2026-11-26. Marquee uses embedded `librqbit` to move your game and film
+files between your devices on a private local network. No external torrent client is
 required. Transfers are off by default.
 
 ## Network boundary
@@ -44,6 +44,12 @@ starting one with this policy.
 6. Supported raw device-shared game files register in the library. For a
    downloaded archive, choose its platform, **Inspect torrent archive**, then
    **Approve and prepare**. Download completion alone does not install a game.
+
+Films work the same way: open a film under **Media → Films**, choose **Share → Copy
+link**, and paste it on the other device under **Films → From another device** (or in
+the Downloads panel). Its link carries `x.mq=film`, so the file goes to the first films
+folder and is in the library as soon as it is complete; a scan skips it until then.
+Episodes and subtitle files next to a film are not shared yet.
 
 To receive using a saved `.torrent`, choose **Choose .torrent…**, review its files
 and destination, and enter the seeding device's private IP and port. The backend

@@ -89,6 +89,9 @@ pub struct TransferItem {
     pub name: String,
     pub kind: String,
     pub edition_id: Option<String>,
+    /// The console of a game, or `film`.
+    #[serde(default)]
+    pub system: Option<String>,
     pub state: String,
     pub downloaded: u64,
     pub total: u64,
@@ -271,7 +274,7 @@ fn parse_link(link: &str) -> Result<Link> {
     let bad = || {
         AppError::new(
             "TORRENT_LINK",
-            "That is not a Marquee game link. Copy it from the other device's Share button.",
+            "That is not a Marquee share link. Copy it from the other device's Share button.",
         )
     };
     if link.len() > 16 * 1024 {
@@ -845,6 +848,7 @@ pub(crate) fn status(core: &Arc<Host>) -> Result<TransferStatus> {
             name: entry.name,
             kind: entry.kind,
             edition_id: entry.edition_id,
+            system: entry.system,
             state: state.into(),
             downloaded: p.map_or(
                 if entry.complete && files_present != Some(false) {
@@ -873,6 +877,7 @@ pub(crate) fn status(core: &Arc<Host>) -> Result<TransferStatus> {
             name: job.name.clone(),
             kind: "share".into(),
             edition_id: Some(job.edition_id.clone()),
+            system: None,
             state: if job.error.is_some() {
                 "error"
             } else {

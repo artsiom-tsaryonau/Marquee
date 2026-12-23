@@ -24,7 +24,7 @@
   import GameMediaHub from '../components/GameMediaHub.svelte';
   import PlayHistory from '../components/PlayHistory.svelte';
   import XeniaSaves from '../components/XeniaSaves.svelte';
-  import TransferLink from '../components/TransferLink.svelte';
+  import ShareControl from '../components/ShareControl.svelte';
   import GameControls from '../components/GameControls.svelte';
   import { genreTags } from '../gameMedia';
   let headlessActive = $state(false);
@@ -264,20 +264,7 @@
       {#if offline || g.lutris || port}<div class="side-actions">
         {#if offline}<button class="btn glass small" data-nav onclick={() => app.go('tools')}><Icon name="settings" size={16} />{['renpy','windows'].includes(g.platform) ? 'Runner settings' : 'Emulator settings'}</button>{/if}
       {#if offline}
-        {#if app.torrentsOn && app.torrentSettings.seeding}
-          {#if !share || !share.info_hash && share.state==='error'}
-            <button class="btn glass" data-nav disabled={app.shareBusy[g.id]} onclick={() => app.shareGame(g)}><Icon name="share" />{app.shareBusy[g.id]?'Preparing share…':share?'Retry sharing':'Share'}</button>
-          {:else}
-            <p class="transfer-status" role="status">{transferLine(share)}</p>
-            {#if share.link}<TransferLink link={share.link}/>{/if}
-            {#if share.info_hash}
-              {#if ['paused','error'].includes(share.state)}<button class="btn glass small" data-nav disabled={!!app.transferBusy[share.info_hash]} onclick={()=>app.pauseTransfer(share,false)}>{share.state==='error'?'Retry sharing':'Resume sharing'}</button>{/if}
-              <button class="btn glass" data-nav disabled={!!app.transferBusy[share.info_hash]} onclick={() => app.stopTransfer(share)}><Icon name="x" /> Stop sharing</button>
-              {#if app.transferActionErrors[share.info_hash]}<p class="transfer-status" role="alert">{app.transferActionErrors[share.info_hash]}</p>{/if}
-            {/if}
-          {/if}
-          {#if app.shareErrors[g.id] || share?.state==='error'}<p class="transfer-status" role="alert">{app.shareErrors[g.id]||share?.error}</p>{/if}
-        {/if}
+        <ShareControl id={g.id} start={() => app.shareGame(g)}/>
       {:else if g.lutris}
         <button class="btn glass" data-nav onclick={() => app.go('tools')}><Icon name="settings" /> Lutris connection</button>
       {:else if port}

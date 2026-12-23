@@ -176,6 +176,7 @@ export function commands(call: Call): Omit<LibraryApi, 'kind' | 'pickRoot' | 'su
     setTorrentSettings: (settings) => call<void>('set_torrent_settings', { settings }),
     transferStatus: () => call<TransferStatus>('transfer_status'),
     transferShare: (editionId) => call<void>('transfer_share', { edition_id: editionId }),
+    transferShareFilm: (id) => call<void>('transfer_share_film', { id }),
     transferGet: (link) => call<void>('transfer_get', { link }),
     transferReview: (path) => call<TorrentReview>('transfer_review', { path }),
     transferAddFile: (path, reviewToken, peers = []) => call<void>('transfer_add_file', { path, review_token: reviewToken, peers }),
