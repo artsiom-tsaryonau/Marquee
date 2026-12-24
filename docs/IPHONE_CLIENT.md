@@ -458,8 +458,8 @@ the address `127.0.0.1:47830`.
 
 | Milestone | State | Evidence |
 | --- | --- | --- |
-| M0 | Not started | |
-| M1 | Not started | |
+| M0 | Done | `./check.sh` exited 0: simulator unit test passed, `generic/platform=iOS` with `CODE_SIGNING_ALLOWED=NO` built. Device app links Receiver.framework dynamically in Frameworks/, mpv symbols in Marquee.debug.dylib, both arm64, Receiver exports only Objective-C class symbols. Launched on iPhone 17 Pro simulator, iOS 26.3. Not tested on a phone. |
+| M1 | Done | `./check.sh` exited 0: 18 simulator tests against a fake TLS server (wrong and expired code, changed certificate refused with no request and no token sent, removed device, new address with the same fingerprint), unsigned iPhone build succeeded. In the iPhone 17 Pro simulator, iOS 26.3: paired with the owner's server, and connected again by itself after the app was closed and restarted. Not tested on a phone; the local network permission question was not seen in the simulator. |
 | M2 | Not started | |
 | M3 | Not started | |
 | M4 | Not started | |
