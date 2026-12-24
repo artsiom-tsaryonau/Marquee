@@ -52,6 +52,7 @@ and console-recipe gates are open.
 | [Soundtracks](SOUNDTRACKS.md), [YouTube OST](YOUTUBE_OST.md) | Game OST tab, local player, storage/media access and companion acquisition notes |
 | [Media library](MEDIA_LIBRARY.md) | Global Music destination, local game extras and remote-media roadmap |
 | [Private screen](HEADLESS_STREAMING.md), [streaming viewer](STREAMING_VIEWER.md) | How a streamed game runs and which consoles work on a TV or phone; the viewer on this computer |
+| [iPhone app](IPHONE_CLIENT.md) | Build roadmap for the iPhone counterpart of the Android TV/phone app; not started |
 | [Archive preparation](INTAKE.md) | Implemented persistent ZIP/7z/RAR preparation, CLI/API/UI, recovery evidence and legacy intake |
 | [Torrents](TORRENTS.md) | Current embedded transport, history, private/public policy and remaining limits |
 | [Purple](PURPLE.md) | Narrow managed recipe and unverified game compatibility |
