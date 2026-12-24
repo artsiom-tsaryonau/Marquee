@@ -299,7 +299,7 @@ Prove this on iOS first in M4, with a unit test, before touching the picture.
 3. `game_key`, then `/serverinfo` and `/applist` through `HttpManager`. Find the app whose
    name is `app` from `game_state`. `PairStatus` must be `1`.
 4. `StreamConfiguration`: `host` = `<address>:<port>` with `port` from `game_state`,
-   `httpsPort` from serverinfo, 1280 × 720, 60 fps, 10,000 kbit/s, stereo,
+   `httpsPort` from serverinfo, 1920 × 1080, 60 fps, 20,000 kbit/s (Android's defaults), stereo,
    `multiController` on, `playAudioOnPC` off, `gamepadMask` from `ControllerSupport`.
    Quality choices come later, in Settings.
 5. `StreamManager` with our view and callbacks, on an `NSOperationQueue`.
@@ -368,7 +368,7 @@ after a restart of the app.
 - Colours, font (Manrope, from the Android repository) and shelves from `Look.kt` and
   `Library.kt`. Tabs at the bottom: Home, Films, Music, Pictures, Games. Search.
 - Film page, series page with seasons and episodes, mark watched. Films with
-  `available: false` stay visible, dimmed, without Play.
+  `available: false` are hidden, as on Android.
 - Pictures: wall and full-screen viewer with swipe and zoom.
 
 **Accept:** unit tests for the shelf rules (continue watching, next episode). In the simulator:

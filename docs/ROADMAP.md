@@ -31,7 +31,7 @@ checked in the Android emulator only. Next, in this order:
    one voice per person, and whether the graphics card keeps up.
 
 **Beside it, on the owner's Intel MacBook** (2026-12-24): an iPhone app in its own
-repository, from moonlight-ios, with the same
+repository, `marquee-ios` ([roadmap and progress](IPHONE_CLIENT.md)), from moonlight-ios, with the same
 [connection](MEDIA_LIBRARY.md#other-devices-in-the-home-network) as the Android app; Xcode
 26 is the last for Intel. The MacBook has none of this PC's games, so it can also test
 [local transfers](TORRENTS.md) and films between two computers. The code is prepared for
