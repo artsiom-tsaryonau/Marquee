@@ -41,6 +41,26 @@ pub(super) fn close(data: &Path) {
     let _ = fs::remove_file(runtime(data).join("screen.json"));
 }
 
+/// Some emulators run in a container of their own, which goes on without its screen when
+/// the game's processes are killed. It is known by the controllers it was given.
+pub(super) fn end_containers(data: &Path) {
+    let pads = format!("volume={}:/dev/input", runtime(data).join("pads").display());
+    let Ok(found) = Command::new("podman")
+        .args(["ps", "--quiet", "--filter", &pads])
+        .output()
+    else {
+        return;
+    };
+    let found = String::from_utf8_lossy(&found.stdout);
+    let ids: Vec<&str> = found.split_whitespace().collect();
+    if !ids.is_empty() {
+        let _ = Command::new("podman")
+            .args(["stop", "--time", "3"])
+            .args(ids)
+            .output();
+    }
+}
+
 /// The screen, once a viewer or a device has connected.
 pub(super) fn screen(data: &Path) -> Result<Option<Screen>> {
     let text = match fs::read_to_string(runtime(data).join("screen.json")) {

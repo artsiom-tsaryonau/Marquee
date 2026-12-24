@@ -851,6 +851,8 @@ impl Core {
             crate::pads::for_stream(&emulator, Path::new(home))?;
         }
         let log = self.paths.data_dir.join("logs/launch/streamed.log");
+        // One from before Marquee itself was closed.
+        stage::end_containers(data);
         let mut child = stage::start(data, screen, &game.argv, game.xdg_config.as_deref(), &log)?;
         let started = std::time::Instant::now();
         let core = Arc::clone(self);
@@ -859,9 +861,10 @@ impl Core {
         std::thread::spawn(move || {
             let pid = child.id();
             let _ = child.wait();
+            let early = started.elapsed().as_secs() < crate::sessions::EARLY_EXIT_SECS as u64;
+            stage::end_containers(&folder);
             stage::close(&folder);
             let stopped = crate::sessions::take_stop(pid).is_some();
-            let early = started.elapsed().as_secs() < crate::sessions::EARLY_EXIT_SECS as u64;
             if early && !stopped {
                 let message = crate::sessions::with_log("The game closed at once", &log);
                 let mut state = core.headless.lock().unwrap_or_else(|e| e.into_inner());
