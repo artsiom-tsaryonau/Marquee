@@ -238,6 +238,7 @@ fn run(core: &Arc<Core>, cmd: &str, args: Value) -> Result<Value> {
         }
         "films_remove_folder" => out(core.films_remove_folder(&text(&args, "path")?)?),
         "films_scan" => out(core.films_scan()?),
+        "film_marks" => out(core.film_marks(&text(&args, "id")?)?),
         "film_tracks" => out(core.film_tracks(&text(&args, "id")?)?),
         "devices_state" => out(core.devices_state()?),
         "devices_turn" => out(core.devices_turn(flag(&args, "on")?)?),

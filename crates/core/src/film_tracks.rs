@@ -173,7 +173,7 @@ fn file_beside(film: &Path, index: usize) -> Result<PathBuf> {
 
 impl Core {
     /// `entries` of a file's streams as ffprobe's JSON.
-    fn film_streams(&self, file: &Path, entries: &str) -> Result<Vec<u8>> {
+    pub(crate) fn film_streams(&self, file: &Path, entries: &str) -> Result<Vec<u8>> {
         Ok(Command::new("timeout")
             .arg("20")
             .arg(tool(&self.paths.data_dir, "ffprobe")?)

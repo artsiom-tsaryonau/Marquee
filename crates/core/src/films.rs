@@ -427,8 +427,8 @@ pub(crate) struct Source {
     audio: String,
     width: u32,
     height: u32,
-    hdr: bool,
-    duration: f64,
+    pub hdr: bool,
+    pub duration: f64,
     /// The chosen audio stream; the file's first one without a choice.
     sound: Option<usize>,
     /// Picture subtitles to draw into the film.

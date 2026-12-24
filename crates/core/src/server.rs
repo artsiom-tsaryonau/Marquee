@@ -149,6 +149,16 @@ fn serve_film(core: &Core, req: Request, id: &str, query: &str) {
             Err(e) => respond_error(req, 404, e),
         };
     }
+    if let Some(sheet) = query_value(query, "preview") {
+        let made = sheet
+            .parse()
+            .map_err(|_| AppError::new("BAD_REQUEST", "bad preview"))
+            .and_then(|sheet| core.film_previews(id, sheet));
+        return match made {
+            Ok(jpeg) => respond(req, 200, "image/jpeg", jpeg, true),
+            Err(e) => respond_error(req, 404, e),
+        };
+    }
     let Some(start) = query_value(query, "start") else {
         return match core.film_open(id) {
             Ok((file, mime)) => serve_file(req, file, mime, Some(any_origin())),

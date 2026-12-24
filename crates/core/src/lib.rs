@@ -19,6 +19,8 @@ pub mod downloads;
 pub mod emulators;
 pub mod error;
 pub mod film_info;
+pub mod film_marks;
+pub mod film_previews;
 pub mod film_speech;
 pub mod film_tracks;
 pub mod films;

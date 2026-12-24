@@ -33,6 +33,7 @@ const SETTING: &str = "devices_on";
 /// What a paired device may ask for. Everything else is refused, including all
 /// commands added later.
 const ALLOWED: &[&str] = &[
+    "film_marks",
     "film_speech",
     "film_tracks",
     "films",
