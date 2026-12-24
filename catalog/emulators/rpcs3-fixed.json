@@ -13,6 +13,11 @@
   "binary": "marquee-run.sh",
   "launcher": "rpcs3-fixed",
   "config_subdir": "rpcs3",
+  "gamepad": true,
+  "stream_args": [
+    "--input-config",
+    "marquee-stream"
+  ],
   "launch": [
     "--no-gui",
     "{rom}"

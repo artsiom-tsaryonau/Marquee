@@ -415,7 +415,7 @@ pub fn select_for_pcsx2(xdg_config: &Path, game_region: Option<&str>) -> Result<
     };
     let updated = set_ini_value(&text, "Filenames", "BIOS", &chosen.file);
     let updated = set_ini_value(&updated, "UI", "SetupWizardIncomplete", "false");
-    let updated = ensure_pcsx2_controls(&updated);
+    let updated = crate::pads::pcsx2(&updated);
     if updated != text {
         let mut tmp = tempfile::NamedTempFile::new_in(ini.parent().unwrap_or(xdg_config))?;
         std::io::Write::write_all(&mut tmp, updated.as_bytes())?;
@@ -424,71 +424,9 @@ pub fn select_for_pcsx2(xdg_config: &Path, game_region: Option<&str>) -> Result<
     Ok(Some(chosen.file.clone()))
 }
 
-/// PCSX2's own default keyboard layout for controller 1 (what its automapper
-/// writes on a normal first run). A half-seeded file lacks it, so no key would
-/// reach the game. Added only when there is no `[Pad1]` section, so a layout the
-/// user changed is never touched.
-const PCSX2_DEFAULT_CONTROLS: &str = "[InputSources]
-Keyboard = true
-Mouse = true
-SDL = true
-SDLControllerEnhancedMode = true
-
-[Pad]
-MultitapPort1 = false
-MultitapPort2 = false
-PointerXScale = 8
-PointerYScale = 8
-
-[Pad1]
-Type = DualShock2
-InvertL = 0
-InvertR = 0
-Deadzone = 0
-AxisScale = 1.33
-LargeMotorScale = 1
-SmallMotorScale = 1
-ButtonDeadzone = 0
-PressureModifier = 0.5
-Up = Keyboard/Up
-Right = Keyboard/Right
-Down = Keyboard/Down
-Left = Keyboard/Left
-Triangle = Keyboard/I
-Circle = Keyboard/L
-Cross = Keyboard/K
-Square = Keyboard/J
-Select = Keyboard/Backspace
-Start = Keyboard/Return
-L1 = Keyboard/Q
-L2 = Keyboard/1
-R1 = Keyboard/E
-R2 = Keyboard/3
-L3 = Keyboard/2
-R3 = Keyboard/4
-LUp = Keyboard/W
-LRight = Keyboard/D
-LDown = Keyboard/S
-LLeft = Keyboard/A
-RUp = Keyboard/T
-RRight = Keyboard/H
-RDown = Keyboard/G
-RLeft = Keyboard/F
-";
-
-fn ensure_pcsx2_controls(text: &str) -> String {
-    if text.lines().any(|l| l.trim() == "[Pad1]") {
-        return text.to_string();
-    }
-    let mut out = text.trim_end().to_string();
-    out.push_str("\n\n");
-    out.push_str(PCSX2_DEFAULT_CONTROLS);
-    out
-}
-
-/// Make DuckStation's first run silent: it fills every other setting with its
-/// own defaults, so Marquee only writes the keys it owns. BIOS is found by
-/// DuckStation itself from `duckstation/bios`. Marquee installs and updates the
+/// Make DuckStation's first run silent: it uses its own defaults for every setting
+/// that is not in the file, except the controls, so Marquee writes those too. BIOS is
+/// found by DuckStation itself from `duckstation/bios`. Marquee installs and updates the
 /// emulator, so DuckStation's own updater must not offer to replace it at launch.
 pub fn seed_duckstation(xdg_config: &Path) -> Result<()> {
     set_duckstation_keys(
@@ -497,6 +435,7 @@ pub fn seed_duckstation(xdg_config: &Path) -> Result<()> {
             ("Main", "SetupWizardIncomplete", "false"),
             ("AutoUpdater", "CheckAtStartup", "false"),
         ],
+        |text| crate::pads::duckstation(&text),
     )
 }
 
@@ -516,7 +455,8 @@ pub fn duckstation_disc_controls(xdg_config: &Path) -> Result<()> {
     if has_ini_key(&text, "Hotkeys", "ChangeDisc") {
         return Ok(());
     }
-    set_duckstation_keys(xdg_config, &[("Hotkeys", "ChangeDisc", "Keyboard/F8")])
+    let keys = [("Hotkeys", "ChangeDisc", "Keyboard/F8")];
+    set_duckstation_keys(xdg_config, &keys, |text| text)
 }
 
 fn has_ini_key(text: &str, section: &str, key: &str) -> bool {
@@ -531,7 +471,11 @@ fn has_ini_key(text: &str, section: &str, key: &str) -> bool {
         })
 }
 
-fn set_duckstation_keys(xdg_config: &Path, keys: &[(&str, &str, &str)]) -> Result<()> {
+fn set_duckstation_keys(
+    xdg_config: &Path,
+    keys: &[(&str, &str, &str)],
+    also: impl Fn(String) -> String,
+) -> Result<()> {
     let ini = xdg_config.join("duckstation").join("settings.ini");
     let text = if ini.is_file() {
         fs::read_to_string(&ini)?
@@ -543,6 +487,7 @@ fn set_duckstation_keys(xdg_config: &Path, keys: &[(&str, &str, &str)]) -> Resul
         .fold(text.clone(), |text, (section, key, value)| {
             set_ini_value(&text, section, key, value)
         });
+    let updated = also(updated);
     if updated != text {
         let parent = ini.parent().unwrap_or(xdg_config);
         fs::create_dir_all(parent)?;
@@ -822,6 +767,7 @@ mod tests {
         select_for_pcsx2(&xdg, Some("PAL")).unwrap();
         let kept = fs::read_to_string(&ini).unwrap();
         assert!(kept.contains("Cross = Keyboard/Space") && !kept.contains("Cross = Keyboard/K"));
+        assert!(kept.contains("Cross = SDL-0/FaceSouth"));
         assert_eq!(kept.matches("[Pad1]").count(), 1);
     }
 
@@ -850,10 +796,11 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         seed_duckstation(t.path()).unwrap();
         let ini = t.path().join("duckstation/settings.ini");
-        assert_eq!(
-            fs::read_to_string(&ini).unwrap(),
+        let new = fs::read_to_string(&ini).unwrap();
+        assert!(new.starts_with(
             "[Main]\nSetupWizardIncomplete = false\n\n[AutoUpdater]\nCheckAtStartup = false\n"
-        );
+        ));
+        assert!(new.contains("Cross = Keyboard/K") && new.contains("Cross = SDL-0/A"));
         fs::write(&ini, "[Main]\nSetupWizardIncomplete = true\nA = 1\n").unwrap();
         seed_duckstation(t.path()).unwrap();
         let text = fs::read_to_string(&ini).unwrap();

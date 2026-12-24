@@ -8,11 +8,11 @@ Finished work and superseded priorities are in git history and the owning guides
 
 ## Where to continue (2026-12-24)
 
-1. **Games on the TV and phone app.** NES, SNES and Mega Drive work in the Android
-   emulator. The numbered next steps are in row ML9 of the
+1. **Games on the TV and phone app.** Mega Drive, NES, SNES, GBC, Xbox 360, PS1, PS2 and
+   PS3 games play in the Android emulator. The numbered next steps are in row ML9 of the
    [media library plan](MEDIA_LIBRARY.md#delivery-and-acceptance), the state per console
-   in [private screen](HEADLESS_STREAMING.md#consoles-on-a-tv-or-phone). First: SELECT and
-   SNES X/Y in Mesen, then the Xbox 360 controller.
+   in [private screen](HEADLESS_STREAMING.md#consoles-on-a-tv-or-phone). First: N64
+   and GameCube controllers.
 2. **PlayStation 4 and 5: paused** until the owner says so. `kytyps5-fixed` revision 8
    (ASTRO BOT past its opening) is in the working tree, not committed. Before committing:
    run PRAGMATA again and measure Demon's Souls. Then: The Order: 1886 without its own
@@ -374,8 +374,8 @@ their result goes to the registry or the owning guide.
   controller acceptance also waits for hardware.
 - **Films, and one TV app for games, films and music** (owner, 2026-12-23):
   films play on this PC, with posters, popular titles and subtitles. The app for
-  TVs and phones shows films, series, music and pictures and plays Mega Drive, NES and
-  SNES games with touch buttons (2026-12-24, Android emulator); a game moves from one
+  TVs and phones shows films, series, music and pictures and plays console
+  games up to Xbox 360 and PS3 with touch buttons (2026-12-24, Android emulator); a game moves from one
   screen to the other. Next steps: rows ML7 to ML9 in the
   [media library plan](MEDIA_LIBRARY.md#delivery-and-acceptance).
 - **Everything else not listed above:** soundtrack downloads and hosted media,

@@ -28,7 +28,8 @@ browser UI share one Rust core and library.
   streamed, with the same settings and saves as local Play.
 - **TVs and phones:** a companion Android app (its own repository, GPL-3.0) pairs with a
   code and shows the library. Films, music and pictures play there directly; Mega Drive,
-  NES and SNES games are streamed, with touch buttons laid out like the console's.
+  NES, SNES, Game Boy, PC Engine, PS1, PS2, PS3 and Xbox 360 games are streamed, with
+  touch buttons laid out like the console's.
 
 Steam has read-only inventory and launches through its official client. Direct
 Epic/GOG installation, game package transfer between PCs (export and import work)
@@ -209,7 +210,7 @@ separate levels of support. The current emulator names and roles are:
 | PlayStation 3 | **RPCS3** | Library Play of disc ISOs and installed packages. Gameplay checks include God of War III and inFAMOUS 2 on the patched `rpcs3-fixed` build |
 | Xbox 360 | **Xenia Canary** | Verified ISO launch |
 | Genesis / Mega Drive | **BlastEm** | Library launch; streams to a TV or phone |
-| NES, SNES, GB, GBC, PC Engine | **Mesen** | Library launch adapters; NES and SNES stream to a TV or phone |
+| NES, SNES, GB, GBC, PC Engine | **Mesen** | Library launch adapters |
 | GB / GBC; GBA tool | **mGBA** | Alternative GB/GBC runner and managed source-build tool; no general GBA library adapter yet |
 | Nintendo DS / Nintendo 64 | **melonDS / Rosalie's Mupen GUI (RMG)** | Library launch adapters |
 | Dreamcast / Neo Geo | **Flycast / FinalBurn Neo (FBNeo)** | Library launch adapters; firmware and matching game-set requirements apply |

@@ -9,6 +9,11 @@
   "asset_excludes": [],
   "binary": "AppRun",
   "config_subdir": "rpcs3",
+  "gamepad": true,
+  "stream_args": [
+    "--input-config",
+    "marquee-stream"
+  ],
   "requirement": "Install PS3 firmware through Firmware setup. Verified base-disc ISOs launch directly in the managed RPCS3 profile; game compatibility varies.",
   "firmware": [
     {
@@ -42,6 +47,10 @@
     }
   ],
   "seed": [
+    {
+      "path": "rpcs3/input_configs/global/marquee-stream.yml",
+      "contents": "Player 1 Input:\n  Handler: SDL\n  Device: Xbox One S Controller 1\n"
+    },
     {
       "path": "rpcs3/custom_configs/config_BCUS98116.yml",
       "contents": "Video:\n  Write Color Buffers: true\n"

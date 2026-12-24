@@ -47,6 +47,7 @@ pub mod neogeo;
 pub mod owner;
 mod package_jobs;
 pub mod packages;
+mod pads;
 pub mod paths;
 pub mod port_sessions;
 pub mod ports;

@@ -50,12 +50,13 @@ class Pointer:
         self.root = ctypes.c_ulong(self.x.XDefaultRootWindow(self.display))
 
     def park(self):
-        """Only from the corner: a mouse in use is left alone."""
+        """Only from the corner: a mouse in use is left alone. The corner is a small area,
+        because a first window smaller than the screen leaves the pointer at 10, 10."""
         window, where = ctypes.c_ulong(), [ctypes.c_int() for _ in range(4)]
         mask = ctypes.c_uint()
         self.x.XQueryPointer(self.display, self.root, ctypes.byref(window), ctypes.byref(window),
                              *[ctypes.byref(value) for value in where], ctypes.byref(mask))
-        if where[0].value == where[1].value == 0:
+        if max(where[0].value, where[1].value) <= 16:
             width = self.x.XDisplayWidth(self.display, 0)
             height = self.x.XDisplayHeight(self.display, 0)
             self.x.XWarpPointer(self.display, ctypes.c_ulong(0), self.root, 0, 0, 0, 0,

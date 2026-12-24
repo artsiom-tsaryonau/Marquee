@@ -42,11 +42,27 @@ emulator takes that controller without setup: `"gamepad": true` in
 | Emulator | State on 2026-12-24 (Android emulator) |
 | --- | --- |
 | BlastEm (Mega Drive) | Works: Sonic 2, picture, sound, buttons, moving from phone to TV |
-| Mesen (NES, SNES) | Works: Super Mario Bros. running and jumping; Yoshi's Island to its title. Open: SELECT has no button in Mesen's own defaults; SNES X and Y not checked |
-| Mesen (GB, GBC, PC Engine) | Offered, same emulator; not checked yet |
-| Xenia (Xbox 360) | Starts with Stream; its controller has not been checked, so not offered on devices |
+| Mesen (NES, SNES) | Works: Super Mario Bros. running and jumping; SELECT in a cartridge menu; Yoshi's Island with Y. Mesen's own controller defaults leave SELECT, X and Y dead, so Marquee writes the settings |
+| Mesen (GB, GBC, PC Engine) | GBC works: Oracle of Seasons to "Pick a file". GB and PC Engine: same settings, not played |
+| Xenia (Xbox 360) | Works: Crazy Taxi driven with the stick and RT; Sonic Adventure to its intro. Not checked in a game: LT, bumpers, right stick, stick clicks |
+| DuckStation (PS1) | Works: Crash Bandicoot Warped with arrows, left stick, ✕, □ and START |
+| PCSX2 (PS2) | Works: Soulcalibur II into an Arcade fight with arrows, ✕ and START. Sticks not checked |
+| RPCS3 (PS3) | Works: Journey, walking and turning the camera with the sticks |
 | RMG (N64), Dolphin (GameCube) | Set up for the keyboard only: need controller settings |
 | All others | Not tried |
 
 To add one: play it once from the phone, set the emulator's controller settings if
 needed, add the console's buttons to `TouchPad.kt` in the app, then set the flag.
+
+How the controller reaches each emulator: Mesen through its seeded settings; PS1 and
+PS2 through lines added beside the keyboard ones in `[Pad1]` (`crates/core/src/pads.rs`),
+unless that section already has a controller; Xenia by itself. RPCS3 takes one device
+per player, so its entry has `stream_args`, added only when a game is streamed: they
+choose the input profile `marquee-stream`, and local Play keeps the owner's own.
+
+**"Port 47984 is in use by another program"** can appear although nothing listens
+there: the ports lie in the range Linux hands to outgoing connections, and one of
+those had taken it (seen 2026-12-24, a connection of the k3s cluster). It is free again
+about a minute after that connection ends. To prevent it, reserve the ports once, as root:
+`net.ipv4.ip_local_reserved_ports = 47984,47989,47999,48010,48100,48200` in a file in
+`/etc/sysctl.d/` (not tried yet).

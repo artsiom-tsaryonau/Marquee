@@ -13,6 +13,7 @@
   "rolling": true,
   "binary": "AppRun",
   "config_subdir": "duckstation",
+  "gamepad": true,
   "bios_subdir": "duckstation/bios",
   "bios_system": "ps1",
   "requirement": "PS1 BIOS required \u2014 acquisition jobs planned; import folder fallback in Tools"

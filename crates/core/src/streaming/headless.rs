@@ -830,11 +830,14 @@ impl Core {
             return self.start_stream_session(data, plan, None);
         }
         self.before_launch(&plan.edition_id)?;
+        let extra = crate::runners::emulator_for_runner(&plan.runner_id)
+            .map(|emulator| emulator.stream_args)
+            .unwrap_or_default();
         let game = self.with_db(|db| {
             crate::sessions::prepare(
                 db,
                 &plan.edition_id,
-                &[],
+                &extra,
                 true,
                 Some(&self.paths.pcsx2_xdg_config()),
                 Some(&self.paths.data_dir),

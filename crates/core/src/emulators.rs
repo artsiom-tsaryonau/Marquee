@@ -366,6 +366,10 @@ pub struct EmulatorDef {
     /// Games of the others are not offered there.
     #[serde(default)]
     pub gamepad: bool,
+    /// Added when a game plays on the private screen, for an emulator that takes either
+    /// the keyboard or one named controller.
+    #[serde(default)]
+    pub stream_args: Vec<String>,
     /// Arguments that start a game, with `{rom}` standing for the image path and
     /// `{folder}` for the name of the folder holding it.
     /// Used by systems that run through this emulator (`kind` = `emulator`).
@@ -1655,7 +1659,7 @@ mod tests {
         let file = home.join("Mesen2/settings.json");
         assert!(fs::read_to_string(&file)
             .unwrap()
-            .contains("\"ConfigUpgrade\":1"));
+            .contains("\"Select\":4106"));
         fs::write(&file, "mine").unwrap();
         seed_config(&def, &home);
         assert_eq!(fs::read_to_string(&file).unwrap(), "mine");
