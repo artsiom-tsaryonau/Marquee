@@ -818,7 +818,7 @@ export interface ConsoleInspection {
 
 export interface Film {
   id: string; title: string; year: number | null; season: number | null; episode: number | null;
-  duration: number; width: number; height: number; hdr: boolean; position: number; watched: boolean;
+  duration: number; width: number; height: number; hdr: boolean; position: number; watched: boolean; added: number;
   available: boolean; direct: boolean; can_enhance: boolean; info_key: string;
 }
 export interface FilmInfo { imdb: string; series: boolean; title: string; year: number | null; description: string; genres: string[]; cast: string[]; rating: string; trailer: string | null; poster: string | null; episodes: Record<string, string> }

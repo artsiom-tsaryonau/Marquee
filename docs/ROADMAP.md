@@ -17,8 +17,9 @@ Finished work and superseded priorities are in git history and the owning guides
    (ASTRO BOT past its opening) is in the working tree, not committed. Before committing:
    run PRAGMATA again and measure Demon's Souls. Then: The Order: 1886 without its own
    emulator, a newer shadPS4, Ghost of Tsushima, Gran Turismo Sport.
-3. **Films on the TV and phone.** Wide pictures and the next episode are done; what
-   Jellyfin has and Marquee does not is listed in the same row ML9. First: search.
+3. **Films on the TV and phone.** Wide pictures, the next episode, search, sorting and genres
+   are done; what Jellyfin has and Marquee does not is listed in the same row ML9. First:
+   a small picture while seeking.
 4. **A second computer.** The owner's Intel MacBook has none of this PC's games, so it can
    test [local transfers](TORRENTS.md) and films between two computers. The code is
    prepared for macOS but was never built there: [steps](../README.md#on-a-mac).

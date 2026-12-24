@@ -103,8 +103,15 @@ pub fn ensure_tables(db: &rusqlite::Connection) -> Result<()> {
             title TEXT NOT NULL,year INTEGER,season INTEGER,episode INTEGER,
             size INTEGER NOT NULL,modified INTEGER NOT NULL,duration REAL NOT NULL,width INTEGER NOT NULL,height INTEGER NOT NULL,
             video TEXT NOT NULL,audio TEXT NOT NULL,hdr INTEGER NOT NULL,
-            position REAL NOT NULL DEFAULT 0,watched INTEGER NOT NULL DEFAULT 0);",
+            position REAL NOT NULL DEFAULT 0,watched INTEGER NOT NULL DEFAULT 0,added INTEGER NOT NULL DEFAULT 0);",
     )?;
+    if db.prepare("SELECT added FROM film_items").is_err() {
+        // Nobody noted the day for these; the file's own date is the closest to it.
+        db.execute_batch(
+            "ALTER TABLE film_items ADD COLUMN added INTEGER NOT NULL DEFAULT 0;
+             UPDATE film_items SET added=modified;",
+        )?;
+    }
     Ok(())
 }
 
@@ -390,6 +397,8 @@ pub struct Film {
     pub hdr: bool,
     pub position: f64,
     pub watched: bool,
+    /// When it came into the library, in seconds since 1970.
+    pub added: i64,
     pub available: bool,
     /// Plays without conversion, so the player can seek in the file itself.
     pub direct: bool,
@@ -629,7 +638,7 @@ impl Core {
             let folders = statement
                 .query_map([], |r| r.get(0))?
                 .collect::<rusqlite::Result<Vec<String>>>()?;
-            let mut statement = db.conn.prepare("SELECT id,title,year,season,episode,duration,width,height,hdr,position,watched,path,video,audio FROM film_items ORDER BY title COLLATE NOCASE,year,season,episode")?;
+            let mut statement = db.conn.prepare("SELECT id,title,year,season,episode,duration,width,height,hdr,position,watched,path,video,audio,added FROM film_items ORDER BY title COLLATE NOCASE,year,season,episode")?;
             let films = statement
                 .query_map([], |r| {
                     let (path, video, audio): (String, String, String) =
@@ -650,6 +659,7 @@ impl Core {
                         hdr: r.get(8)?,
                         position: r.get(9)?,
                         watched: r.get(10)?,
+                        added: r.get(14)?,
                         available: Path::new(&path).is_file(),
                         direct: direct(&path, &video, &audio).is_some(),
                         can_enhance: enhanceable(height),
@@ -761,12 +771,17 @@ impl Core {
         if folders.is_empty() {
             return Ok(scan);
         }
+        let now = std::time::SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs() as i64);
         let mut unfinished = None;
         let mut fresh = Vec::new();
         for folder in folders {
             let mut files = Vec::new();
             walk(Path::new(&folder), 0, &mut files);
             files.sort();
+            // A folder that is new here holds old and new films, which only their own dates tell apart.
+            let first = !paths.iter().any(|p| Path::new(p).starts_with(&folder));
             for file in files {
                 let (Some(path), Ok(meta)) = (file.to_str(), file.metadata()) else {
                     scan.unreadable += 1;
@@ -789,7 +804,8 @@ impl Core {
                     }
                 }
                 known.insert(key.clone());
-                fresh.push((folder.clone(), file, key));
+                let added = if first { modified.min(now) } else { now };
+                fresh.push((folder.clone(), file, key, added));
             }
         }
         if fresh.is_empty() {
@@ -822,18 +838,18 @@ impl Core {
                 let batch: Vec<_> = std::iter::once(first).chain(receive.try_iter()).collect();
                 self.with_db(|db| {
                     let save = db.conn.unchecked_transaction()?;
-                    for ((folder, file, key), probe) in &batch {
+                    for ((folder, file, key, added), probe) in &batch {
                         let Some(probe) = probe else {
                             scan.unreadable += 1;
                             continue;
                         };
                         let name = name(file.strip_prefix(folder).unwrap_or(file));
                         save.prepare_cached(
-                            "INSERT INTO film_items(id,path,folder,title,year,season,episode,size,modified,duration,width,height,video,audio,hdr)
-                             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)
+                            "INSERT INTO film_items(id,path,folder,title,year,season,episode,size,modified,duration,width,height,video,audio,hdr,added)
+                             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)
                              ON CONFLICT(path) DO UPDATE SET size=?8,modified=?9,duration=?10,width=?11,height=?12,video=?13,audio=?14,hdr=?15",
                         )?
-                        .execute(params![Uuid::new_v4().to_string(), key.0, folder, name.title, name.year, name.season, name.episode, key.1, key.2, probe.duration, probe.width, probe.height, probe.video, probe.audio, probe.hdr])?;
+                        .execute(params![Uuid::new_v4().to_string(), key.0, folder, name.title, name.year, name.season, name.episode, key.1, key.2, probe.duration, probe.width, probe.height, probe.video, probe.audio, probe.hdr, added])?;
                         if paths.contains(&key.0) {
                             scan.updated += 1;
                         } else {
@@ -1128,6 +1144,19 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn films_from_before_get_their_own_date() {
+        let db = rusqlite::Connection::open_in_memory().unwrap();
+        db.execute_batch("CREATE TABLE film_items(id TEXT,modified INTEGER); INSERT INTO film_items VALUES('a',7);").unwrap();
+        for _ in 0..2 {
+            ensure_tables(&db).unwrap();
+            let added: i64 = db
+                .query_row("SELECT added FROM film_items", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(added, 7);
+        }
+    }
+
+    #[test]
     fn folders_scan_in_place_and_remember_progress() {
         if crate::runners::which("ffmpeg").is_none() {
             eprintln!("skipped: ffmpeg is not installed");
@@ -1159,6 +1188,13 @@ pub(crate) mod tests {
             .unwrap();
         assert!(made.success());
         std::os::unix::fs::symlink(&file, films.path().join("Link (2002).mkv")).unwrap();
+        let old = UNIX_EPOCH + Duration::from_secs(1_000_000_000);
+        File::options()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
         let core = Core::open_isolated(Some(data.path().to_path_buf()), false).unwrap();
         let scan = core.films_add_folder(films.path()).unwrap();
         assert_eq!(
@@ -1183,6 +1219,28 @@ pub(crate) mod tests {
             ("Small Film", Some(2001), false, true)
         );
         assert!((film.duration - 4.0).abs() < 0.2);
+        // A new folder's films keep their own dates; one that comes later is new today.
+        assert_eq!(film.added, 1_000_000_000);
+        let later = films.path().join("Later Film (1990).mkv");
+        fs::copy(&file, &later).unwrap();
+        File::options()
+            .write(true)
+            .open(&later)
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
+        core.films_scan().unwrap();
+        let both = core.films().unwrap().films;
+        assert!(both
+            .iter()
+            .any(|f| f.title == "Later Film" && f.added > 1_700_000_000));
+        fs::remove_file(&later).unwrap();
+        core.with_db(|db| {
+            Ok(db
+                .conn
+                .execute("DELETE FROM film_items WHERE title='Later Film'", [])?)
+        })
+        .unwrap();
 
         core.films_position(&film.id, 2.0).unwrap();
         let state = || {
