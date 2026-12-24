@@ -1,6 +1,6 @@
-//! Controls for DuckStation and PCSX2: the keyboard and the first controller, side by side.
-//! Both name PlayStation buttons and SDL controllers the same way, apart from the four
-//! face buttons.
+//! Controls for emulators that know only the keyboard until somebody opens their settings:
+//! the keyboard and the first controller, side by side. DuckStation and PCSX2 name
+//! PlayStation buttons and SDL controllers the same way, apart from the four face buttons.
 
 /// What DuckStation writes when it finds no settings file at all. Marquee makes that file
 /// first, so without this there would be no controls.
@@ -129,6 +129,180 @@ pub(crate) fn pcsx2(text: &str) -> String {
     )
 }
 
+/// Dolphin's own keys for controller 1, which it writes when it has no file yet.
+const DOLPHIN_KEYS: &str = "[GCPad1]
+Device = XInput2/0/Virtual core pointer
+Buttons/A = `X`
+Buttons/B = `Z`
+Buttons/X = `C`
+Buttons/Y = `S`
+Buttons/Z = `D`
+Buttons/Start = `Return`
+Main Stick/Up = `Up`
+Main Stick/Down = `Down`
+Main Stick/Left = `Left`
+Main Stick/Right = `Right`
+Main Stick/Modifier = `Shift`
+Main Stick/Calibration = 100.00 141.42 100.00 141.42 100.00 141.42 100.00 141.42
+C-Stick/Up = `I`
+C-Stick/Down = `K`
+C-Stick/Left = `J`
+C-Stick/Right = `L`
+C-Stick/Modifier = `Ctrl`
+C-Stick/Calibration = 100.00 141.42 100.00 141.42 100.00 141.42 100.00 141.42
+Triggers/L = `Q`
+Triggers/R = `W`
+D-Pad/Up = `T`
+D-Pad/Down = `G`
+D-Pad/Left = `F`
+D-Pad/Right = `H`
+";
+
+/// Dolphin finds a controller by its name, and this is the streamed one's.
+const DOLPHIN_PAD: &str = "SDL/0/Xbox One S Controller";
+
+/// By place: X and Y sit right of and above A, B lower left.
+const DOLPHIN: [(&str, &str); 22] = [
+    ("Buttons/A", "Button S"),
+    ("Buttons/B", "Button W"),
+    ("Buttons/X", "Button E"),
+    ("Buttons/Y", "Button N"),
+    ("Buttons/Z", "Shoulder R"),
+    ("Buttons/Start", "Start"),
+    ("Main Stick/Up", "Left Y+"),
+    ("Main Stick/Down", "Left Y-"),
+    ("Main Stick/Left", "Left X-"),
+    ("Main Stick/Right", "Left X+"),
+    ("C-Stick/Up", "Right Y+"),
+    ("C-Stick/Down", "Right Y-"),
+    ("C-Stick/Left", "Right X-"),
+    ("C-Stick/Right", "Right X+"),
+    ("Triggers/L", "Trigger L"),
+    ("Triggers/R", "Trigger R"),
+    ("Triggers/L-Analog", "Trigger L"),
+    ("Triggers/R-Analog", "Trigger R"),
+    ("D-Pad/Up", "Pad N"),
+    ("D-Pad/Down", "Pad S"),
+    ("D-Pad/Left", "Pad W"),
+    ("D-Pad/Right", "Pad E"),
+];
+
+pub(crate) fn dolphin(text: &str) -> String {
+    let text = with_sections(text, DOLPHIN_KEYS);
+    let mut lines: Vec<String> = text.lines().map(String::from).collect();
+    let Some((start, end)) = section(&lines, "[GCPad1]") else {
+        return text;
+    };
+    if lines[start..end].iter().any(|l| l.contains("SDL/")) {
+        return text;
+    }
+    let mut missing = Vec::new();
+    for (button, source) in DOLPHIN {
+        let mut source = format!("`{DOLPHIN_PAD}:{source}`");
+        if button.contains("Stick/") {
+            // The keys' calibration asks for more in the corners than a round stick gives.
+            source = format!("min({source} * 1.41, 1)");
+        }
+        let line = lines[start..end]
+            .iter_mut()
+            .find(|l| l.split_once('=').is_some_and(|(k, _)| k.trim() == button));
+        match line {
+            Some(line) if !line.trim_end().ends_with('=') => {
+                *line = format!("{} | {source}", line.trim_end());
+            }
+            Some(line) => *line = format!("{button} = {source}"),
+            None => missing.push(format!("{button} = {source}")),
+        }
+    }
+    lines.splice(end..end, missing);
+    lines.join("\n") + "\n"
+}
+
+const RMG_PROFILE: &str = "[Rosalie's Mupen GUI - Input Plugin Profile 0]";
+const RMG_BUTTON: u8 = 0;
+const RMG_AXIS: u8 = 1;
+
+/// Action, name to show, kind, SDL's number, and for an axis 1 for right or down.
+const RMG: [(&str, &str, u8, u8, u8); 18] = [
+    ("A", "a", RMG_BUTTON, 0, 0),
+    ("B", "x", RMG_BUTTON, 2, 0),
+    ("Start", "start", RMG_BUTTON, 6, 0),
+    ("DpadUp", "dpup", RMG_BUTTON, 11, 0),
+    ("DpadDown", "dpdown", RMG_BUTTON, 12, 0),
+    ("DpadLeft", "dpleft", RMG_BUTTON, 13, 0),
+    ("DpadRight", "dpright", RMG_BUTTON, 14, 0),
+    ("CButtonUp", "righty-", RMG_AXIS, 3, 0),
+    ("CButtonDown", "righty+", RMG_AXIS, 3, 1),
+    ("CButtonLeft", "rightx-", RMG_AXIS, 2, 0),
+    ("CButtonRight", "rightx+", RMG_AXIS, 2, 1),
+    ("LeftTrigger", "leftshoulder", RMG_BUTTON, 9, 0),
+    ("RightTrigger", "rightshoulder", RMG_BUTTON, 10, 0),
+    ("ZTrigger", "lefttrigger+", RMG_AXIS, 4, 1),
+    ("AnalogStickUp", "lefty-", RMG_AXIS, 1, 0),
+    ("AnalogStickDown", "lefty+", RMG_AXIS, 1, 1),
+    ("AnalogStickLeft", "leftx-", RMG_AXIS, 0, 0),
+    ("AnalogStickRight", "leftx+", RMG_AXIS, 0, 1),
+];
+
+/// A keyboard profile becomes "automatic": the first controller, and the keys as before.
+/// RMG keeps a list for every action, parted by semicolons.
+pub(crate) fn rmg(text: &str) -> String {
+    let mut lines: Vec<String> = text.lines().map(String::from).collect();
+    let Some((start, end)) = section(&lines, RMG_PROFILE) else {
+        return text.into();
+    };
+    if !lines[start..end]
+        .iter()
+        .any(|l| l.trim() == "DeviceType = 3")
+    {
+        return text.into();
+    }
+    for line in &mut lines[start..end] {
+        let Some((key, value)) = line.split_once('=').map(|(k, v)| (k.trim(), v.trim())) else {
+            continue;
+        };
+        let changed = match key {
+            "DeviceType" => "2".to_string(),
+            "DeviceName" => "\"Automatic\"".to_string(),
+            _ => {
+                let Some((action, part)) = key.rsplit_once('_') else {
+                    continue;
+                };
+                let Some((_, name, kind, data, extra)) = RMG.iter().find(|r| r.0 == action) else {
+                    continue;
+                };
+                let added = match part {
+                    "Name" => name.to_string(),
+                    "InputType" => kind.to_string(),
+                    "Data" => data.to_string(),
+                    "ExtraData" => extra.to_string(),
+                    _ => continue,
+                };
+                match value.trim_matches('"') {
+                    "" => format!("\"{added}\""),
+                    keys => format!("\"{keys};{added}\""),
+                }
+            }
+        };
+        *line = format!("{key} = {changed}");
+    }
+    lines.join("\n") + "\n"
+}
+
+/// The lines after a header, up to the last one that says something.
+fn section<T: AsRef<str>>(lines: &[T], header: &str) -> Option<(usize, usize)> {
+    let start = lines.iter().position(|l| l.as_ref().trim() == header)? + 1;
+    let mut end = start
+        + lines[start..]
+            .iter()
+            .take_while(|l| !l.as_ref().trim_start().starts_with('['))
+            .count();
+    while end > start && lines[end - 1].as_ref().trim().is_empty() {
+        end -= 1;
+    }
+    Some((start, end))
+}
+
 /// Adds the sections the file does not have; one that is there stays as it is.
 fn with_sections(text: &str, defaults: &str) -> String {
     let mut out = text.trim_end().to_string();
@@ -149,19 +323,11 @@ fn with_sections(text: &str, defaults: &str) -> String {
 /// controller is the owner's and stays as it is. `face`: bottom, right, left, top.
 fn with_controller(text: &str, face: [&str; 4]) -> String {
     let mut lines: Vec<&str> = text.lines().collect();
-    let Some(start) = lines.iter().position(|l| l.trim() == "[Pad1]") else {
+    let Some((start, end)) = section(&lines, "[Pad1]") else {
         return text.into();
     };
-    let length = lines[start + 1..]
-        .iter()
-        .take_while(|l| !l.trim_start().starts_with('['))
-        .count();
-    let mut end = start + 1 + length;
     if lines[start..end].iter().any(|l| l.contains("SDL-")) {
         return text.into();
-    }
-    while lines[end - 1].trim().is_empty() {
-        end -= 1;
     }
     let added: Vec<String> = FACE
         .into_iter()
@@ -199,5 +365,25 @@ mod tests {
             assert_eq!(new.matches(line).count(), 1, "{line}");
         }
         assert!(pcsx2("[UI]\n").contains("Triangle = SDL-0/FaceNorth\n"));
+    }
+
+    #[test]
+    fn dolphin_keeps_its_keys_and_takes_the_streamed_controller() {
+        let new = dolphin("");
+        for line in [
+            "Buttons/A = `X` | `SDL/0/Xbox One S Controller:Button S`\n",
+            "Main Stick/Up = `Up` | min(`SDL/0/Xbox One S Controller:Left Y+` * 1.41, 1)\n",
+            "Triggers/L-Analog = `SDL/0/Xbox One S Controller:Trigger L`\n",
+        ] {
+            assert_eq!(new.matches(line).count(), 1, "{line}");
+        }
+        assert_eq!(dolphin(&new), new);
+
+        let changed = dolphin("[GCPad1]\nButtons/A = `M`\nButtons/B = \n[GCPad2]\nDevice = none\n");
+        assert!(changed.contains("Buttons/A = `M` | `SDL/0/"));
+        assert!(changed.contains("Buttons/B = `SDL/0/"));
+        assert!(changed.ends_with("[GCPad2]\nDevice = none\n"));
+        let own = "[GCPad1]\nDevice = SDL/0/Pad\nButtons/A = `Button S`\n";
+        assert_eq!(dolphin(own), own);
     }
 }

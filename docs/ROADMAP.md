@@ -8,11 +8,11 @@ Finished work and superseded priorities are in git history and the owning guides
 
 ## Where to continue (2026-12-24)
 
-1. **Games on the TV and phone app.** Mega Drive, NES, SNES, GBC, Xbox 360, PS1, PS2 and
-   PS3 games play in the Android emulator. The numbered next steps are in row ML9 of the
+1. **Games on the TV and phone app.** Mega Drive, NES, SNES, GBC, N64, GameCube, Xbox 360,
+   PS1, PS2 and PS3 games play in the Android emulator. The numbered next steps are in row ML9 of the
    [media library plan](MEDIA_LIBRARY.md#delivery-and-acceptance), the state per console
-   in [private screen](HEADLESS_STREAMING.md#consoles-on-a-tv-or-phone). First: N64
-   and GameCube controllers.
+   in [private screen](HEADLESS_STREAMING.md#consoles-on-a-tv-or-phone). First: the
+   consoles not tried yet.
 2. **PlayStation 4 and 5: paused** until the owner says so. `kytyps5-fixed` revision 8
    (ASTRO BOT past its opening) is in the working tree, not committed. Before committing:
    run PRAGMATA again and measure Demon's Souls. Then: The Order: 1886 without its own

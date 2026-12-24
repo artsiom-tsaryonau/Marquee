@@ -28,7 +28,7 @@ browser UI share one Rust core and library.
   streamed, with the same settings and saves as local Play.
 - **TVs and phones:** a companion Android app (its own repository, GPL-3.0) pairs with a
   code and shows the library. Films, music and pictures play there directly; Mega Drive,
-  NES, SNES, Game Boy, PC Engine, PS1, PS2, PS3 and Xbox 360 games are streamed, with
+  NES, SNES, Game Boy, PC Engine, N64, GameCube, PS1, PS2, PS3 and Xbox 360 games are streamed, with
   touch buttons laid out like the console's.
 
 Steam has read-only inventory and launches through its official client. Direct

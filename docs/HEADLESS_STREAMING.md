@@ -48,7 +48,8 @@ emulator takes that controller without setup: `"gamepad": true` in
 | DuckStation (PS1) | Works: Crash Bandicoot Warped with arrows, left stick, ✕, □ and START |
 | PCSX2 (PS2) | Works: Soulcalibur II into an Arcade fight with arrows, ✕ and START. Sticks not checked |
 | RPCS3 (PS3) | Works: Journey, walking and turning the camera with the sticks |
-| RMG (N64), Dolphin (GameCube) | Set up for the keyboard only: need controller settings |
+| RMG (N64) | Works: Ocarina of Time, walking, Z, R, C-up, A and START. The C buttons are the right stick, Z the left trigger |
+| Dolphin (GameCube) | Works: Metroid Prime, walking, shooting, free look, map and pause. The C-stick had nothing to show yet |
 | All others | Not tried |
 
 To add one: play it once from the phone, set the emulator's controller settings if
@@ -56,7 +57,8 @@ needed, add the console's buttons to `TouchPad.kt` in the app, then set the flag
 
 How the controller reaches each emulator: Mesen through its seeded settings; PS1 and
 PS2 through lines added beside the keyboard ones in `[Pad1]` (`crates/core/src/pads.rs`),
-unless that section already has a controller; Xenia by itself. RPCS3 takes one device
+unless that section already has a controller; N64 and GameCube the same way, key and
+button in one line (a layout with a controller chosen by hand stays); Xenia by itself. RPCS3 takes one device
 per player, so its entry has `stream_args`, added only when a game is streamed: they
 choose the input profile `marquee-stream`, and local Play keeps the owner's own.
 

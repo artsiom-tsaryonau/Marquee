@@ -126,20 +126,7 @@ fn apply_settings(def: &EmulatorDef, home: &Path) {
             };
             crate::bios::set_ini_value(&text, &s.section, &s.key, &value)
         });
-        if after == before {
-            continue;
-        }
-        let Some(parent) = target.parent() else {
-            continue;
-        };
-        if fs::create_dir_all(parent).is_err() {
-            continue;
-        }
-        if let Ok(mut tmp) = tempfile::NamedTempFile::new_in(parent) {
-            if std::io::Write::write_all(&mut tmp, after.as_bytes()).is_ok() {
-                let _ = tmp.persist(&target);
-            }
-        }
+        write_if_changed(&target, &before, &after);
     }
 }
 
@@ -149,6 +136,31 @@ pub fn seed_config(def: &EmulatorDef, home: &Path) {
     write_seeds(def, home);
     write_seed_sections(def, home);
     apply_settings(def, home);
+    match def.id.as_str() {
+        "rmg" => add_controller(&home.join("RMG/mupen64plus.cfg"), crate::pads::rmg),
+        "dolphin" => add_controller(&home.join("dolphin-emu/GCPadNew.ini"), crate::pads::dolphin),
+        _ => {}
+    }
+}
+
+fn add_controller(target: &Path, with: fn(&str) -> String) {
+    let before = fs::read_to_string(target).unwrap_or_default();
+    write_if_changed(target, &before, &with(&before));
+}
+
+/// Settings are a convenience: a file that cannot be written must not stop the game.
+fn write_if_changed(target: &Path, before: &str, after: &str) {
+    let Some(parent) = target.parent().filter(|_| after != before) else {
+        return;
+    };
+    if fs::create_dir_all(parent).is_err() {
+        return;
+    }
+    if let Ok(mut tmp) = tempfile::NamedTempFile::new_in(parent) {
+        if std::io::Write::write_all(&mut tmp, after.as_bytes()).is_ok() {
+            let _ = tmp.persist(target);
+        }
+    }
 }
 
 fn write_seed_sections(def: &EmulatorDef, home: &Path) {
@@ -181,17 +193,7 @@ fn write_seed_sections(def: &EmulatorDef, home: &Path) {
         after.push_str("\n\n");
         after.push_str(seed.contents.trim_end());
         after.push('\n');
-        let Some(parent) = target.parent() else {
-            continue;
-        };
-        if fs::create_dir_all(parent).is_err() {
-            continue;
-        }
-        if let Ok(mut tmp) = tempfile::NamedTempFile::new_in(parent) {
-            if std::io::Write::write_all(&mut tmp, after.as_bytes()).is_ok() {
-                let _ = tmp.persist(&target);
-            }
-        }
+        write_if_changed(&target, &before, &after);
     }
 }
 
@@ -1531,7 +1533,18 @@ mod tests {
         assert!(text.starts_with(
             "[Core]\n\nOnScreenDisplay = True\n\n[Rosalie's Mupen GUI - Input Plugin Profile 0]\n"
         ));
-        assert!(text.contains("DeviceType = 3\n") && text.contains("A_Data = \"13\"\n"));
+        // The first controller plays beside the keys, and is added only once.
+        for line in [
+            "DeviceType = 2",
+            "A_InputType = \"-1;0\"",
+            "A_Data = \"13;0\"",
+            "ZTrigger_InputType = \"-1;1\"",
+            "AnalogStickDown_ExtraData = \"0;1\"",
+        ] {
+            assert!(text.lines().any(|l| l == line), "{line}");
+        }
+        seed_config(&def, temp.path());
+        assert_eq!(fs::read_to_string(&path).unwrap(), text);
         let owner =
             "[Rosalie's Mupen GUI - Input Plugin Profile 0]\n\nPluggedIn = True\nDeviceType = 4\n";
         fs::write(&path, owner).unwrap();

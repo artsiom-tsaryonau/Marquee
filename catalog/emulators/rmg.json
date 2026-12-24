@@ -2,6 +2,7 @@
   "id": "rmg",
   "name": "Rosalie's Mupen GUI",
   "kind": "emulator",
+  "gamepad": true,
   "systems": [
     "n64"
   ],

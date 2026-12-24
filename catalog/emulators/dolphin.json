@@ -6,13 +6,14 @@
   ],
   "binary": "AppRun",
   "config_subdir": "dolphin",
-  "requirement": "GameCube emulator (unofficial anylinux AppImage of Dolphin 2609b; upstream ships Linux only as Flatpak). Library Play runs .iso/.gcm/.ciso/.gcz/.rvz images; no BIOS needed. Keyboard drives controller 1.",
+  "requirement": "GameCube emulator (unofficial anylinux AppImage of Dolphin 2609b; upstream ships Linux only as Flatpak). Library Play runs .iso/.gcm/.ciso/.gcz/.rvz images; no BIOS needed. The keyboard and a streamed controller drive controller 1.",
   "download": {
     "url": "https://github.com/pkgforge-dev/Dolphin-emu-AppImage/releases/download/2609b%402026-11-22_1795373059/Dolphin_Emulator-2609b-anylinux-x86_64.AppImage",
     "sha256": "7719d18ef3c00ea08af783fdb1d1f2dcabdc9db34c28fb2d0b145ef0beaa767b",
     "version": "2609b"
   },
   "kind": "emulator",
+  "gamepad": true,
   "launch": [
     "-b",
     "-e",
