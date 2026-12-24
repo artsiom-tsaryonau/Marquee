@@ -2,6 +2,11 @@
 //! the keyboard and the first controller, side by side. DuckStation and PCSX2 name
 //! PlayStation buttons and SDL controllers the same way, apart from the four face buttons.
 
+use crate::bios::set_ini_value;
+use crate::error::Result;
+use std::fs;
+use std::path::{Path, PathBuf};
+
 /// What DuckStation writes when it finds no settings file at all. Marquee makes that file
 /// first, so without this there would be no controls.
 const DUCKSTATION_KEYS: &str = "[Pad1]
@@ -289,6 +294,187 @@ pub(crate) fn rmg(text: &str) -> String {
     lines.join("\n") + "\n"
 }
 
+/// The streamed controller as SDL numbers it. The second pair of digits is made from the
+/// name Wolf gives the pad.
+const SDL_PAD: &str = "030015655e040000ea02000008040000";
+
+/// melonDS's own numbers for the pad's buttons. The arrows are the hat and, in the upper
+/// half of the number, the left stick.
+const MELONDS: [(&str, i32); 12] = [
+    ("A", 1),
+    ("B", 0),
+    ("X", 3),
+    ("Y", 2),
+    ("L", 4),
+    ("R", 5),
+    ("Select", 6),
+    ("Start", 7),
+    ("Up", 0x0111_0101),
+    ("Right", 0x0001_0102),
+    ("Down", 0x0101_0104),
+    ("Left", 0x0011_0108),
+];
+
+/// It keeps keys and controller apart, and writes -1 for everything nobody has chosen.
+/// Its start script writes the first file, controller included.
+pub(crate) fn melonds(text: &str) -> String {
+    let mut lines: Vec<String> = text.lines().map(String::from).collect();
+    let Some((start, end)) = section(&lines, "[Instance0.Joystick]") else {
+        return text.into();
+    };
+    let ours = |line: &str| {
+        let (key, value) = line.split_once('=')?;
+        let (_, number) = MELONDS.iter().find(|(button, _)| *button == key.trim())?;
+        Some((key.trim().to_string(), value.trim() == "-1", *number))
+    };
+    if lines[start..end]
+        .iter()
+        .filter_map(|l| ours(l))
+        .any(|(_, free, _)| !free)
+    {
+        return text.into();
+    }
+    for line in &mut lines[start..end] {
+        if let Some((key, _, number)) = ours(line) {
+            *line = format!("{key} = {number}");
+        }
+    }
+    lines.join("\n") + "\n"
+}
+
+/// Cemu's number for each part of the GamePad and of an SDL controller, by place: the
+/// lower button is B.
+const CEMU: [(u8, u8); 24] = [
+    (1, 1),
+    (2, 0),
+    (3, 3),
+    (4, 2),
+    (5, 9),
+    (6, 10),
+    (7, 42),
+    (8, 43),
+    (9, 6),
+    (10, 4),
+    (11, 11),
+    (12, 12),
+    (13, 13),
+    (14, 14),
+    (15, 7),
+    (16, 8),
+    (17, 45),
+    (18, 39),
+    (19, 44),
+    (20, 38),
+    (21, 47),
+    (22, 41),
+    (23, 46),
+    (24, 40),
+];
+
+/// A GamePad can have several controllers; one that is there already is the owner's.
+pub(crate) fn cemu(text: &str) -> String {
+    let end = "</emulated_controller>";
+    if !text.contains("<api>Keyboard</api>") || text.matches("<api>").count() != 1 {
+        return text.into();
+    }
+    let mappings: String = CEMU
+        .iter()
+        .map(|(part, button)| {
+            format!("<entry><mapping>{part}</mapping><button>{button}</button></entry>\n")
+        })
+        .collect();
+    let controller = format!(
+        "\t<controller>\n<api>SDLController</api>\n<uuid>0_{SDL_PAD}</uuid>\n\
+         <display_name>TV or phone</display_name>\n<mappings>\n{mappings}</mappings>\n\t</controller>\n"
+    );
+    text.replace(end, &(controller + end))
+}
+
+/// Eden's words for the pad. It leaves out what SDL made from the name.
+fn eden(text: &str) -> String {
+    let from = format!("engine:sdl,guid:03000000{},port:0", &SDL_PAD[8..]);
+    let button = |n: u8| format!("button:{n}");
+    let trigger = |n: u8| format!("axis:{n},threshold:0.500000,invert:+");
+    let arrow = |way: &str| format!("hat:0,direction:{way}");
+    let stick = |x: u8| {
+        let y = x + 1;
+        format!(
+            "axis_x:{x},axis_y:{y},offset_x:0,offset_y:0,invert_x:+,invert_y:+,deadzone:0.150000"
+        )
+    };
+    [
+        ("button_a", button(1)),
+        ("button_b", button(0)),
+        ("button_x", button(3)),
+        ("button_y", button(2)),
+        ("button_lstick", button(9)),
+        ("button_rstick", button(10)),
+        ("button_l", button(4)),
+        ("button_r", button(5)),
+        ("button_zl", trigger(2)),
+        ("button_zr", trigger(5)),
+        ("button_plus", button(7)),
+        ("button_minus", button(6)),
+        ("button_home", button(8)),
+        ("button_dup", arrow("up")),
+        ("button_ddown", arrow("down")),
+        ("button_dleft", arrow("left")),
+        ("button_dright", arrow("right")),
+        ("lstick", stick(0)),
+        ("rstick", stick(3)),
+    ]
+    .into_iter()
+    .fold(text.to_string(), |text, (name, source)| {
+        let key = format!("player_0_{name}");
+        let text = set_ini_value(&text, "Controls", &format!("{key}\\default"), "false");
+        set_ini_value(&text, "Controls", &key, &format!("\"{from},{source}\""))
+    })
+}
+
+fn xemu(text: &str) -> String {
+    set_ini_value(text, "input.bindings", "port1", &format!("'{SDL_PAD}'"))
+}
+
+/// Puts the streamed controller into the text of a settings file.
+type Rewrite = fn(&str) -> String;
+
+/// Eden and xemu give a player the keyboard or one controller, never both.
+fn one_or_other(id: &str, home: &Path) -> Option<(PathBuf, Rewrite)> {
+    match id {
+        "eden" => Some((home.join("eden/qt-config.ini"), eden)),
+        "xemu" => Some((
+            home.with_file_name("xdg-data").join("xemu/xemu/xemu.toml"),
+            xemu,
+        )),
+        _ => None,
+    }
+}
+
+fn set_aside(settings: &Path) -> PathBuf {
+    settings.with_extension("before-stream")
+}
+
+/// For a streamed game such an emulator gets the controller; its settings are set aside.
+pub(crate) fn for_stream(id: &str, home: &Path) -> Result<()> {
+    let Some((settings, with)) = one_or_other(id, home) else {
+        return Ok(());
+    };
+    let own = fs::read_to_string(&settings).unwrap_or_default();
+    if let Some(folder) = settings.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    fs::write(set_aside(&settings), &own)?;
+    Ok(fs::write(&settings, with(&own))?)
+}
+
+/// Every start begins with the owner's own settings.
+pub(crate) fn after_stream(id: &str, home: &Path) {
+    if let Some((settings, _)) = one_or_other(id, home) {
+        // Nothing to bring back is the usual case.
+        let _ = fs::rename(set_aside(&settings), &settings);
+    }
+}
+
 /// The lines after a header, up to the last one that says something.
 fn section<T: AsRef<str>>(lines: &[T], header: &str) -> Option<(usize, usize)> {
     let start = lines.iter().position(|l| l.as_ref().trim() == header)? + 1;
@@ -365,6 +551,52 @@ mod tests {
             assert_eq!(new.matches(line).count(), 1, "{line}");
         }
         assert!(pcsx2("[UI]\n").contains("Triangle = SDL-0/FaceNorth\n"));
+    }
+
+    #[test]
+    fn melonds_and_cemu_take_the_pad_beside_the_keys_unless_one_was_chosen() {
+        let free =
+            "[Instance0.Joystick]\nHK_Mic = -1\nA = -1\nUp = -1\n[Instance0.Keyboard]\nA = 88\n";
+        let set = melonds(free);
+        assert!(set.starts_with("[Instance0.Joystick]\nHK_Mic = -1\nA = 1\nUp = 17891585\n"));
+        assert!(set.ends_with("[Instance0.Keyboard]\nA = 88\n"));
+        assert_eq!(melonds(&set), set);
+        let own = free.replace("Up = -1", "Up = 5");
+        assert_eq!(melonds(&own), own);
+
+        let def = crate::emulators::find("cemu").unwrap();
+        let keys = &def
+            .seed
+            .iter()
+            .find(|s| s.path.ends_with(".xml") && s.path.contains("controller0"))
+            .unwrap()
+            .contents;
+        let both = cemu(keys);
+        assert!(both.contains("<api>Keyboard</api>") && both.contains("<uuid>0_0300"));
+        assert!(both.trim_end().ends_with("</emulated_controller>"));
+        assert_eq!(cemu(&both), both);
+    }
+
+    #[test]
+    fn a_stream_borrows_the_settings_of_an_emulator_with_one_input() {
+        let temp = tempfile::tempdir().unwrap();
+        let home = temp.path().join("xdg-config");
+        let file = temp.path().join("xdg-data/xemu/xemu/xemu.toml");
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let own = "[input.bindings]\nport1 = 'keyboard'\n";
+        fs::write(&file, own).unwrap();
+        for_stream("xemu", &home).unwrap();
+        assert!(fs::read_to_string(&file).unwrap().contains("port1 = '0300"));
+        after_stream("xemu", &home);
+        assert_eq!(fs::read_to_string(&file).unwrap(), own);
+        after_stream("xemu", &home);
+        assert_eq!(fs::read_to_string(&file).unwrap(), own);
+
+        let text = eden("[Controls]\nplayer_0_button_a\\default=true\nplayer_0_button_a=1\n");
+        let line = "player_0_button_a = \"engine:sdl,guid:030000005e040000ea02000008040000,port:0,button:1\"";
+        assert_eq!(text.matches("player_0_button_a = ").count(), 1);
+        assert!(text.contains(line), "{text}");
+        assert!(text.contains("player_0_button_a\\default = false\n"));
     }
 
     #[test]

@@ -9,27 +9,26 @@ Finished work and superseded priorities are in git history and the owning guides
 ## Where to continue (2026-12-24)
 
 The TV and phone app (`marquee-tv`) plays films,
-series, music and pictures, and games of Mega Drive, NES, SNES, GBC, N64, GameCube, Xbox 360,
-PS1, PS2 and PS3, all checked in the Android emulator only. Next, in this order:
+series, music and pictures, and games of every console but PS4, PS5, PS Vita and 3DS, all
+checked in the Android emulator only. Next, in this order:
 
 1. **"Watch next"** on Android TV's own home screen: carry on with a film or the next
    episode without opening Marquee first.
-2. **Consoles not tried in the app yet:** Dreamcast, PSP, DS, Saturn, Wii U, Switch, first
-   Xbox, Neo Geo. State per console: [private screen](HEADLESS_STREAMING.md#consoles-on-a-tv-or-phone).
-3. **Loose ends of games in the app:**
-   - more consoles started from the TV (only Mega Drive was);
-   - a save surviving "End game";
-   - changing the disc of a PS1 game from the phone (F8 is on the keyboard only);
-   - GameCube: L, B and the C-stick in a game that uses them;
-   - stream settings, messages and the waiting picture in the app's design. A game that
-     stops while starting can show "Failed to start RTSP handshake" instead of the reason;
-   - the computer's name instead of its address.
-4. **Loose ends of films in the app,** built but not tried: picture subtitles (Blu-ray,
+2. **Loose ends of games in the app:** PS Vita and 3DS from a device; a whole race or level
+   on the consoles added last. State per console:
+   [private screen](HEADLESS_STREAMING.md#consoles-on-a-tv-or-phone).
+3. **Loose ends of films in the app,** built but not tried: picture subtitles (Blu-ray,
    DVD), subtitles written by AI, and finding the intro in a real series (so far only
    generated episodes).
-5. **Extras:** trailers, a slideshow and videos in Pictures, lyrics, wide pictures for games.
-6. **Later:** music folders used in place (ML2), translated subtitles from a local model,
+4. **Extras:** trailers, a slideshow and videos in Pictures, lyrics, wide pictures for games.
+5. **Later:** music folders used in place (ML2), translated subtitles from a local model,
    correcting a wrong film match (ML7), one page per story (ML8).
+6. **Dubbing by AI** (owner's idea, 2026-12-24): a film, series or other recording in
+   another language, spoken by a local model. It builds on what is there or planned:
+   subtitles written from speech, then their translation, then a voice over the original
+   music and noises. First as an extra sound track made beforehand; then while watching,
+   a few minutes ahead of the player. To find out: which local models speak well enough,
+   one voice per person, and whether the graphics card keeps up.
 
 **Beside it, on the owner's Intel MacBook** (2026-12-24): an iPhone app in its own
 repository, from moonlight-ios, with the same
@@ -68,7 +67,8 @@ check goes past the menus with input; `gameplay` in the registry means controlle
 for a while, not completed, and play checks do not judge sound by themselves.
 
 - **Multi-disc PS1** games are one entry; F8 changes discs, and there is no
-  automatic change ([PS1](PS1.md#multi-disc-games)). Open: a game's own disc
+  automatic change ([PS1](PS1.md#multi-disc-games)). In the app, "Change disc" in the
+  game's menu presses it. Open: a game's own disc
   prompt reached; other disc systems.
 - **The Last Guardian** plays with sound through the
   [audio-patched build](../catalog/source-builds/shadps4/README.md). Open: the

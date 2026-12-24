@@ -6,6 +6,7 @@
   ],
   "binary": "AppRun",
   "config_subdir": "xemu",
+  "gamepad": true,
   "requirement": "Original Xbox emulator. Library Play boots an Xbox disc image (XISO) with the owner's MCPX boot ROM, flash BIOS and hard disk image, placed from the BIOS inbox. Keyboard drives controller 1 (A B X Y keys, Enter, arrows; E S D F stick, W and O triggers). With a gamepad, assign it to port 1 in xemu's input settings.",
   "firmware": [
     {

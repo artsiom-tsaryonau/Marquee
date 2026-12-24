@@ -203,13 +203,15 @@ async fn accept(listener: TcpListener, tls: TlsAcceptor, socket: PathBuf) {
 }
 
 /// Answer a device that asks the home network where Marquee is, so that nobody has to
-/// type an address on a TV. It says only that Marquee is here; pairing comes after.
+/// type an address on a TV. It says only that Marquee is here and on which computer;
+/// pairing comes after.
 async fn answer_searches(port: u16, asked_on: u16) {
     // Without this port, a taken one for example, the address can still be typed.
     let Ok(socket) = tokio::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, asked_on)).await else {
         return;
     };
-    let answer = serde_json::json!({"app": "marquee", "port": port}).to_string();
+    let answer =
+        serde_json::json!({"app": "marquee", "port": port, "name": computer_name()}).to_string();
     let mut question = [0; 16];
     loop {
         match socket.recv_from(&mut question).await {
@@ -221,6 +223,21 @@ async fn answer_searches(port: u16, asked_on: u16) {
             Ok(_) => {}
             Err(_) => tokio::time::sleep(Duration::from_millis(200)).await,
         }
+    }
+}
+
+/// What the owner calls this computer, without the network's ending.
+fn computer_name() -> String {
+    let mut name = [0u8; 256];
+    // SAFETY: the buffer is ours, and its last byte stays zero whatever happens.
+    unsafe {
+        libc::gethostname(name.as_mut_ptr().cast(), name.len() - 1);
+    }
+    let end = name.iter().position(|b| *b == 0).unwrap_or(0);
+    let name = String::from_utf8_lossy(&name[..end]);
+    match name.split('.').next().unwrap_or_default() {
+        "" | "localhost" => "Your computer".to_string(),
+        name => name.to_string(),
     }
 }
 
@@ -312,7 +329,7 @@ fn handle(core: &Arc<Core>, mut request: Request) {
     }
     let reply = match (request.method(), path) {
         (Method::Get, "/hello") => Reply::ok(serde_json::json!({
-            "app": "marquee", "version": env!("CARGO_PKG_VERSION"),
+            "app": "marquee", "version": env!("CARGO_PKG_VERSION"), "name": computer_name(),
         })),
         (Method::Post, "/pair") => server::body(&mut request).and_then(|body| {
             let text = |name| body.get(name).and_then(|v| v.as_str()).unwrap_or_default();
@@ -795,7 +812,11 @@ mod tests {
             })
             .unwrap();
         let answer: Value = serde_json::from_slice(&answer[..length]).unwrap();
-        assert_eq!(answer, json!({"app": "marquee", "port": port}));
+        assert_eq!(
+            answer,
+            json!({"app": "marquee", "port": port, "name": computer_name()})
+        );
+        assert!(!computer_name().is_empty() && !computer_name().contains('.'));
     }
 
     #[test]

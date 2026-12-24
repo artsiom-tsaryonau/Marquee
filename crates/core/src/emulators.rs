@@ -133,12 +133,24 @@ fn apply_settings(def: &EmulatorDef, home: &Path) {
 /// Write the entry's seed files under `home` unless they already exist, then
 /// re-apply its enforced settings.
 pub fn seed_config(def: &EmulatorDef, home: &Path) {
+    // Flycast and others make only the last folder of the path their saves go to.
+    for folder in [None, Some("data")] {
+        if let Some(folder) = seed_base(home, folder) {
+            let _ = fs::create_dir_all(folder);
+        }
+    }
+    crate::pads::after_stream(&def.id, home);
     write_seeds(def, home);
     write_seed_sections(def, home);
     apply_settings(def, home);
     match def.id.as_str() {
         "rmg" => add_controller(&home.join("RMG/mupen64plus.cfg"), crate::pads::rmg),
         "dolphin" => add_controller(&home.join("dolphin-emu/GCPadNew.ini"), crate::pads::dolphin),
+        "melonds" => add_controller(&home.join("melonDS/melonDS.toml"), crate::pads::melonds),
+        "cemu" => add_controller(
+            &home.join("Cemu/controllerProfiles/controller0.xml"),
+            crate::pads::cemu,
+        ),
         _ => {}
     }
 }

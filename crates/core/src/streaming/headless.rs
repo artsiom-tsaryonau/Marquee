@@ -830,8 +830,8 @@ impl Core {
             return self.start_stream_session(data, plan, None);
         }
         self.before_launch(&plan.edition_id)?;
-        let extra = crate::runners::emulator_for_runner(&plan.runner_id)
-            .map(|emulator| emulator.stream_args)
+        let (emulator, extra) = crate::runners::emulator_for_runner(&plan.runner_id)
+            .map(|emulator| (emulator.id, emulator.stream_args))
             .unwrap_or_default();
         let game = self.with_db(|db| {
             crate::sessions::prepare(
@@ -843,6 +843,13 @@ impl Core {
                 Some(&self.paths.data_dir),
             )
         })?;
+        if let Some(home) = game
+            .argv
+            .iter()
+            .find_map(|a| a.strip_prefix("XDG_CONFIG_HOME="))
+        {
+            crate::pads::for_stream(&emulator, Path::new(home))?;
+        }
         let log = self.paths.data_dir.join("logs/launch/streamed.log");
         let mut child = stage::start(data, screen, &game.argv, game.xdg_config.as_deref(), &log)?;
         let started = std::time::Instant::now();
@@ -967,6 +974,13 @@ impl Core {
             finish_stream_row(&self.db_arc(), self.hub(), row, error)?;
         }
         Ok(())
+    }
+}
+
+impl Core {
+    /// Whether the game on the private screen still runs. The stream goes on without it.
+    pub(crate) fn streamed_game_runs(&self) -> Result<bool> {
+        playing(&stage::lease(&self.streaming_connection()?.data_dir))
     }
 }
 

@@ -6,6 +6,7 @@
   ],
   "binary": "AppRun",
   "config_subdir": "eden",
+  "gamepad": true,
   "requirement": "Nintendo Switch emulator (yuzu lineage), from the project's own server (its GitHub releases are blocked). Needs the owner's prod.keys/title.keys and a firmware dump installed into its NAND. Library Play runs .nsp/.xci; updates and DLC (.nsp) go in eden/external-content in Marquee's Eden folder, which Eden loads at every boot.",
   "download": {
     "url": "https://stable.eden-emu.dev/v0.2.1/Eden-Linux-v0.2.1-amd64-clang-pgo.AppImage",

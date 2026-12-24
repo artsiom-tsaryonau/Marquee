@@ -49,18 +49,37 @@ emulator takes that controller without setup: `"gamepad": true` in
 | PCSX2 (PS2) | Works: Soulcalibur II into an Arcade fight with arrows, ✕ and START. Sticks not checked |
 | RPCS3 (PS3) | Works: Journey, walking and turning the camera with the sticks |
 | RMG (N64) | Works: Ocarina of Time, walking, Z, R, C-up, A and START. The C buttons are the right stick, Z the left trigger |
-| Dolphin (GameCube) | Works: Metroid Prime, walking, shooting, free look, map and pause. The C-stick had nothing to show yet |
-| All others | Not tried |
+| Dolphin (GameCube) | Works: Metroid Prime, walking, shooting, free look, map and pause; from the TV with a controller also B, L with the stick, and the C-stick on the map |
+| Flycast (Dreamcast) | Works: Vanishing Point driven with R. Steering with the stick not checked |
+| PPSSPP (PSP) | Works: Persona 3 Portable, ✕, ○, START and arrows. The stick did nothing in its menus; not checked in play |
+| melonDS (DS) | Works: Pokémon Platinum with buttons, and the finger as the pen on the lower screen |
+| Ymir (Saturn) | Works: Daytona USA through its menus, with sound. No race driven |
+| FinalBurn Neo (Neo Geo) | Works: Metal Slug 5, COIN, START and all four buttons |
+| Cemu (Wii U) | Works: Super Smash Bros., menus with the stick and A. The finger is the pen; not checked |
+| Eden (Switch) | Breath of the Wild starts and shows its opening; walking not reached yet |
+| xemu (Xbox) | Works: Forza Motorsport, menus to choosing a car. No race driven |
+| All others (PS4, PS5, PS Vita, 3DS, Windows) | Not tried |
 
 To add one: play it once from the phone, set the emulator's controller settings if
 needed, add the console's buttons to `TouchPad.kt` in the app, then set the flag.
 
-How the controller reaches each emulator: Mesen through its seeded settings; PS1 and
-PS2 through lines added beside the keyboard ones in `[Pad1]` (`crates/core/src/pads.rs`),
-unless that section already has a controller; N64 and GameCube the same way, key and
-button in one line (a layout with a controller chosen by hand stays); Xenia by itself. RPCS3 takes one device
-per player, so its entry has `stream_args`, added only when a game is streamed: they
-choose the input profile `marquee-stream`, and local Play keeps the owner's own.
+How the controller reaches each emulator (`crates/core/src/pads.rs`, unless said otherwise):
+
+- **By itself:** Xenia, PPSSPP, Flycast, Ymir.
+- **Beside the keyboard, in settings both kinds of play share:** Mesen, DuckStation, PCSX2,
+  N64, GameCube, Cemu. A layout with a controller chosen by hand stays as it is.
+- **Only while streamed**, because the emulator takes one device per player: RPCS3 through
+  `stream_args` in its entry, which choose the input profile `marquee-stream`; Eden and
+  xemu through settings that `for_stream` writes and the next start puts back
+  (`*.before-stream`); FinalBurn Neo through a second settings folder in its `AppRun`.
+- melonDS reads raw joystick numbers; the first settings file has them.
+
+Every controller arrives as the same Xbox pad, whatever the owner holds. The device
+announces it as soon as the picture connects, because many emulators look for
+controllers only when they start.
+
+Sound: Ymir's SDL knows only ALSA, so a streamed game gets an ALSA setup of its own that
+leads to the private sound output. Its plug-in comes from the streaming container.
 
 **"Port 47984 is in use by another program"** can appear although nothing listens
 there: the ports lie in the range Linux hands to outgoing connections, and one of

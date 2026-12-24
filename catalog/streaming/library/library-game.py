@@ -3,11 +3,13 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import shutil
 import signal
 import time
 
 # How long Marquee gets to start the game.
 PATIENCE = 60
+ALSA = Path('/usr/lib64/alsa-lib/libasound_module_pcm_pulse.so')
 
 
 def describe(environment):
@@ -46,6 +48,9 @@ def main():
     if not (runtime / described['display']).is_socket():
         raise RuntimeError('Private Wolf display is unavailable')
     signal.signal(signal.SIGTERM, lambda *_: exit(0))
+    # A game may still have the old file loaded, so that one is replaced and not written to.
+    shutil.copy(ALSA, runtime / 'alsa-pulse.new')
+    (runtime / 'alsa-pulse.new').replace(runtime / 'alsa-pulse.so')
     screen = runtime / 'screen.json'
     new = runtime / 'screen.new'
     new.write_text(json.dumps(described))

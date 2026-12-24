@@ -6,6 +6,7 @@
   ],
   "binary": "AppRun",
   "config_subdir": "ppsspp",
+  "gamepad": true,
   "requirement": "PSP emulator. Library Play runs .iso/.cso/.chd disc images and .pbp files; no BIOS. A PSN .pkg is converted to an ISO first (pkg2zip). Saves and settings stay in Marquee's PPSSPP folder.",
   "download": {
     "url": "https://github.com/hrydgard/ppsspp/releases/download/v1.20.4/PPSSPP-v1.20.4-anylinux-x86_64.AppImage",

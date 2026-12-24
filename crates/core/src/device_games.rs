@@ -91,6 +91,8 @@ struct Game {
     /// Whether its emulator is installed and takes a device's controller. The others are
     /// for looking at.
     streams: bool,
+    /// More than one can be changed while playing.
+    discs: u32,
 }
 
 /// `None` for a command that is not about games.
@@ -149,7 +151,7 @@ impl Core {
             })?,
             None => None,
         };
-        Ok(json!({ "here": next.is_none(), "next": name }))
+        Ok(json!({ "here": next.is_none(), "next": name, "running": self.streamed_game_runs()? }))
     }
 
     fn device_game_list(&self) -> Result<Vec<Game>> {
@@ -198,6 +200,7 @@ impl Core {
                     favorite: e.favorite,
                     last_played_at: e.last_played_at,
                     playtime_seconds: e.playtime_seconds,
+                    discs: e.disc_count,
                 }
             })
             .collect())

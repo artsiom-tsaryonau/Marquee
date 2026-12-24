@@ -86,5 +86,11 @@ fi
 # game has a controller in here.
 if [[ -n ${MARQUEE_STAGE:-} ]] && compgen -G "$MARQUEE_STAGE/pads/event*" >/dev/null; then
     forward+=(-joy)
+    # The controls it saved for a game would win over that, and they are the keyboard's.
+    if [[ -n $rom ]]; then
+        mkdir -p "$data/pads"
+        touch "$data/pads/${name%.*}.ini"
+        args+=(--volume "$data/pads/${name%.*}.ini:$data/work/config/games/${name%.*}.ini:rw")
+    fi
 fi
 exec podman "${args[@]}" "$image" fbneo -integerscale "${forward[@]}"

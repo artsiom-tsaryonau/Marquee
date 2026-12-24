@@ -1,5 +1,7 @@
 ARG BASE_IMAGE
 FROM ${BASE_IMAGE}
+# For games that know only ALSA; library-game.py hands it to them.
+RUN dnf -y install --setopt=install_weak_deps=False alsa-plugins-pulseaudio && dnf clean all
 COPY library-entrypoint.py library-game.py /opt/marquee-wolf/
 RUN chmod 644 /opt/marquee-wolf/library-entrypoint.py /opt/marquee-wolf/library-game.py
 LABEL io.marquee.integration="library-stream-v1"

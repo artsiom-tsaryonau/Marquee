@@ -7,6 +7,7 @@
   ],
   "binary": "AppRun",
   "config_subdir": "melonDS",
+  "gamepad": true,
   "launch": [
     "{rom}"
   ],

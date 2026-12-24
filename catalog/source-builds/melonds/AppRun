@@ -96,6 +96,19 @@ Left = 16777234
 Up = 16777235
 Right = 16777236
 Down = 16777237
+[Instance0.Joystick]
+A = 1
+B = 0
+X = 3
+Y = 2
+L = 4
+R = 5
+Start = 7
+Select = 6
+Left = 1114376
+Up = 17891585
+Right = 65794
+Down = 16843012
 TOML
 fi
 exec podman "${args[@]}" "$image" melonDS "${forward[@]}"

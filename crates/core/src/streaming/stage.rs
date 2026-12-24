@@ -112,7 +112,7 @@ fn command(
     let mut variables = vec![
         ("PULSE_SINK", screen.sink.clone()),
         ("SDL_AUDIODRIVER", "pulseaudio".into()),
-        ("SDL_AUDIO_DRIVER", "pulseaudio".into()),
+        ("SDL_AUDIO_DRIVER", "pulseaudio,alsa".into()),
         // There is no udev to ask about these controllers.
         ("SDL_JOYSTICK_DISABLE_UDEV", "1".into()),
         ("SDL_JOYSTICK_HIDAPI", "0".into()),
@@ -131,6 +131,7 @@ fn command(
         argv.extend(game.iter().cloned());
         return argv;
     }
+    variables.push(("ALSA_CONFIG_PATH", path(&runtime.join("alsa.conf"))));
     // `/dev/input` becomes the folder of streamed controllers, which are links into the
     // real one below it.
     argv.extend(["bwrap", "--dev-bind", "/", "/", "--bind"].map(String::from));
@@ -149,6 +150,15 @@ fn command(
     argv
 }
 
+/// ALSA's way to the private sound output: this computer's own would be PipeWire, which is
+/// hidden from the game. The plug-in comes from Wolf's container.
+fn alsa(runtime: &Path) -> String {
+    format!(
+        "pcm_type.pulse.lib \"{}\"\npcm.default {{\n    type pulse\n    hint.description \"Marquee\"\n}}\n",
+        runtime.join("alsa-pulse.so").display()
+    )
+}
+
 /// Starts the game, which holds the lease from here on.
 pub(super) fn start(
     data: &Path,
@@ -163,6 +173,7 @@ pub(super) fn start(
         .ok_or_else(|| err("This session has no runtime folder (XDG_RUNTIME_DIR)"))?;
     fs::create_dir_all(runtime.join("pads/all"))?;
     fs::write(runtime.join("stage.py"), HELPER)?;
+    fs::write(runtime.join("alsa.conf"), alsa(&runtime))?;
     let lease = File::create(lease(data))?;
     lease
         .try_lock()
