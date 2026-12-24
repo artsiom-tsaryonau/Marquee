@@ -282,6 +282,24 @@ Needs Node 22+, pnpm (`corepack enable pnpm`), and Rust for the desktop/CLI. On 
 ./scripts/run.sh dev              # explicit browser development with hot reload
 ```
 
+### On a Mac
+
+The library, the browser version, films, music and sharing with your other computers.
+Emulators that Marquee builds or downloads and the private screen need Linux. Checked for
+Intel Macs by the compiler only (2026-12-24), not yet run on one.
+
+```bash
+xcode-select --install                          # Apple's compiler; then Rust from rustup.rs and Node 22+
+corepack enable pnpm
+git clone https://github.com/artsiom-tsaryonau/Marquee.git && cd Marquee
+(cd apps/desktop && pnpm install && pnpm build)  # the pages
+cargo build --release --locked -p marquee-cli -p marquee-manager
+./target/release/marquee run web                 # opens Marquee in the browser
+```
+
+`brew install ffmpeg` lets it read and convert films. To move a game or film between two
+computers, see [local transfers](docs/TORRENTS.md#in-the-app).
+
 Desktop rendering automatically uses an accelerated shared-memory transport on NVIDIA/Wayland. `MARQUEE_RENDERER=software ./scripts/run.sh desktop` retains the compatibility fallback. See [rendering modes, production launch and live benchmark results](docs/DESKTOP_RENDERING.md).
 
 CLI (same core; use `--data-dir` for an isolated database):

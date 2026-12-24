@@ -39,25 +39,32 @@ fn read<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
     }
     Ok(serde_json::from_reader(file.take(32 * 1024 * 1024 + 1))?)
 }
-fn rename(source: &Path, destination: &Path) -> Result<()> {
+/// Renames, but never over something that is already there.
+pub(crate) fn rename_new(source: &Path, destination: &Path) -> std::io::Result<()> {
     use std::os::unix::ffi::OsStrExt;
-    let a = std::ffi::CString::new(source.as_os_str().as_bytes())
-        .map_err(|_| error("Invalid source"))?;
-    let b = std::ffi::CString::new(destination.as_os_str().as_bytes())
-        .map_err(|_| error("Invalid destination"))?;
-    // SAFETY: valid NUL-terminated paths. NOREPLACE never overwrites another tree.
-    if unsafe {
+    let path = |p: &Path| std::ffi::CString::new(p.as_os_str().as_bytes());
+    let (from, to) = (path(source)?, path(destination)?);
+    // SAFETY: valid NUL-terminated paths.
+    #[cfg(target_os = "linux")]
+    let failed = unsafe {
         libc::renameat2(
             libc::AT_FDCWD,
-            a.as_ptr(),
+            from.as_ptr(),
             libc::AT_FDCWD,
-            b.as_ptr(),
+            to.as_ptr(),
             libc::RENAME_NOREPLACE,
         )
-    } != 0
-    {
-        return Err(std::io::Error::last_os_error().into());
+    };
+    // SAFETY: valid NUL-terminated paths.
+    #[cfg(target_os = "macos")]
+    let failed = unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_EXCL) };
+    if failed != 0 {
+        return Err(std::io::Error::last_os_error());
     }
+    Ok(())
+}
+fn rename(source: &Path, destination: &Path) -> Result<()> {
+    rename_new(source, destination)?;
     sync(source.parent().unwrap())?;
     sync(destination.parent().unwrap())
 }

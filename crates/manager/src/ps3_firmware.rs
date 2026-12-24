@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+#[cfg(target_os = "linux")]
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -758,8 +759,10 @@ impl Host {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
+        #[cfg(target_os = "linux")]
         let owner = std::process::id();
         // SAFETY: only async-signal-safe syscalls run between fork and exec.
+        #[cfg(target_os = "linux")]
         unsafe {
             command.pre_exec(move || {
                 if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) != 0
@@ -826,25 +829,8 @@ impl Host {
         if flash_path(data).is_dir() {
             fs::remove_dir(flash_path(data))?;
         }
-        // Linux no-replace promotion closes the race with another first install.
-        use std::os::unix::ffi::OsStrExt;
-        let from = std::ffi::CString::new(staged_flash.as_os_str().as_bytes())
-            .map_err(|_| error("FIRMWARE_PATH", "Invalid firmware path"))?;
-        let to = std::ffi::CString::new(flash_path(data).as_os_str().as_bytes())
-            .map_err(|_| error("FIRMWARE_PATH", "Invalid firmware path"))?;
-        // SAFETY: pointers are valid NUL-terminated paths; RENAME_NOREPLACE never overwrites a destination.
-        if unsafe {
-            libc::renameat2(
-                libc::AT_FDCWD,
-                from.as_ptr(),
-                libc::AT_FDCWD,
-                to.as_ptr(),
-                libc::RENAME_NOREPLACE,
-            )
-        } != 0
-        {
-            return Err(std::io::Error::last_os_error().into());
-        }
+        // Never over another first install that finished in the meantime.
+        crate::relocation::rename_new(&staged_flash, &flash_path(data))?;
         File::open(flash_path(data).parent().unwrap())?.sync_all()?;
         job.state = "installed".into();
         job.message = "Firmware installed and output fingerprint recorded. Game compatibility is not yet tested".into();

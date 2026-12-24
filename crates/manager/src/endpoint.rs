@@ -69,24 +69,36 @@ impl Drop for Lock {
     }
 }
 
-pub fn same_user(stream: &std::os::unix::net::UnixStream) -> Result<()> {
-    use std::os::fd::AsRawFd;
+/// Who is at the other end of a local socket.
+#[cfg(target_os = "linux")]
+fn peer(socket: libc::c_int) -> Option<libc::uid_t> {
     let mut credentials: libc::ucred = unsafe { std::mem::zeroed() };
     let mut len = std::mem::size_of::<libc::ucred>() as libc::socklen_t;
     // SAFETY: valid socket descriptor and writable ucred/length buffers.
     let result = unsafe {
         libc::getsockopt(
-            stream.as_raw_fd(),
+            socket,
             libc::SOL_SOCKET,
             libc::SO_PEERCRED,
             &mut credentials as *mut _ as *mut libc::c_void,
             &mut len,
         )
     };
-    if result != 0
-        || len as usize != std::mem::size_of::<libc::ucred>()
-        || credentials.uid != unsafe { libc::geteuid() }
-    {
+    (result == 0 && len as usize == std::mem::size_of::<libc::ucred>()).then_some(credentials.uid)
+}
+
+/// Who is at the other end of a local socket, asked the way macOS and the BSDs answer.
+#[cfg(not(target_os = "linux"))]
+fn peer(socket: libc::c_int) -> Option<libc::uid_t> {
+    let (mut user, mut group) = (0, 0);
+    // SAFETY: valid socket descriptor and writable identifiers.
+    (unsafe { libc::getpeereid(socket, &mut user, &mut group) } == 0).then_some(user)
+}
+
+pub fn same_user(stream: &std::os::unix::net::UnixStream) -> Result<()> {
+    use std::os::fd::AsRawFd;
+    // SAFETY: a valid socket descriptor.
+    if peer(stream.as_raw_fd()) != Some(unsafe { libc::geteuid() }) {
         return Err(AppError::new(
             "MANAGER_PEER",
             "Manager connection requires the same local user",

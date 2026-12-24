@@ -20,6 +20,8 @@ release_binary() {
     process.stdin.on("end", () => process.stdout.write(JSON.parse(input).target_directory + "/release/marquee-desktop"));
   ')
 }
+# GNU and macOS name the same facts differently.
+facts() { stat -c '%n|%y|%s' "$@" 2>/dev/null || stat -f '%N|%m|%z' "$@"; }
 # One build for every surface: the app, `marquee` (which serves the web UI) and
 # the manager come from the same source, with the same UI in apps/desktop/dist.
 build_release() {
@@ -27,7 +29,7 @@ build_release() {
   (cd "$root" && cargo build --release --locked -p marquee-cli -p marquee-manager)
   local built_binary
   built_binary="$(release_binary)"
-  stat -c '%n|%y|%s' "$built_binary" "$(dirname "$built_binary")/marquee-manager" "$(dirname "$built_binary")/marquee" > "$(dirname "$built_binary")/.marquee-release-stamp"
+  facts "$built_binary" "$(dirname "$built_binary")/marquee-manager" "$(dirname "$built_binary")/marquee" > "$(dirname "$built_binary")/.marquee-release-stamp"
 }
 ensure_release() {
   binary="$(release_binary)"
@@ -38,14 +40,14 @@ ensure_release() {
     # A shared receipt records a successful build of all three programs. Cargo
     # may legitimately reuse an older unchanged manager; comparing their ages
     # alone would rebuild forever. Detect manual rebuilds/replacements instead.
-    if [[ ! -f "$build_stamp" ]] || [[ "$(stat -c '%n|%y|%s' "$binary" "$(dirname "$binary")/marquee-manager" "$(dirname "$binary")/marquee")" != "$(cat "$build_stamp")" ]]; then rebuild=1; fi
+    if [[ ! -f "$build_stamp" ]] || [[ "$(facts "$binary" "$(dirname "$binary")/marquee-manager" "$(dirname "$binary")/marquee")" != "$(cat "$build_stamp")" ]]; then rebuild=1; fi
   fi
   if [[ $rebuild == 0 ]]; then
     # Directory mtimes also catch removed inputs; prune build outputs so merely
     # running Vite/pnpm does not invalidate the production executable.
     changed="$(cd "$root" && find apps/desktop crates catalog Cargo.toml Cargo.lock \
       -type d \( -name node_modules -o -name dist -o -name target -o -name gen \) -prune \
-      -o -newer "$build_stamp" -print -quit)"
+      -o -newer "$build_stamp" -print | sed -n 1p)"
     if [[ -n $changed ]]; then rebuild=1; fi
   fi
   if [[ $rebuild == 1 ]]; then build_release; fi
