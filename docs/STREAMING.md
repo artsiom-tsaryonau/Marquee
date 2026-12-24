@@ -252,10 +252,10 @@ streamed keyboard/controller support, game audio, saves or reconnect acceptance.
 
 ### ST2b progress — 2026-10-24
 
-The [Sonic game pilot contract](STREAMING_GAME_PILOT.md) now composes the managed
-Wolf and BlastEm images through native `streaming game-pilot-build`. It runs the
-emulator directly in Wolf's private Wayland/audio session, mounts one game
-read-only, and keeps test configuration/saves separate. The owner confirmed real
+The Sonic pilot composed the managed Wolf and BlastEm images (since replaced by the
+[private screen](HEADLESS_STREAMING.md) for every installed emulator). It ran the
+emulator directly in Wolf's private Wayland/audio session, mounted one game
+read-only, and kept test configuration/saves separate. The owner confirmed real
 game video, audio and forwarded keyboard controls. **ST2b launch passed.**
 
 ST2c remains open: the first attempted viewer close also ended the game, so it
@@ -270,7 +270,7 @@ below confirmed focus/key release, mouse release and explicit disconnect paths.
 Physical controller, the OS window-close button and automatic focus return remain
 pending. The earlier ambiguous close is not relabelled as a retained session.
 The pilot remains operator-driven, not
-ST3 lifecycle/UI. See the [evidence and limitations](STREAMING_GAME_PILOT.md#live-evidence).
+ST3 lifecycle/UI.
 
 Owner clarification, 2026-10-24: no physical controller is available yet; it has
 not been purchased. Defer that acceptance gate until hardware is available.

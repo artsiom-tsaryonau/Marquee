@@ -366,6 +366,21 @@ impl Core {
         Ok(artwork::finish(report, sink))
     }
 
+    /// What any start of a game needs done first, here or on a private screen.
+    pub(crate) fn before_launch(&self, edition_id: &str) -> Result<()> {
+        self.prepare_ps3_launch(edition_id)?;
+        // Hands-off setup: pick up any BIOS dropped into the inbox folder.
+        let inbox = self
+            .with_db(|db| db.get_setting("bios_inbox"))
+            .ok()
+            .flatten();
+        let imported = bios::import_inbox(&self.paths, inbox.as_deref());
+        if !imported.added.is_empty() {
+            let _ = self.refresh_runners();
+        }
+        Ok(())
+    }
+
     pub fn launch(
         &self,
         edition_id: &str,
@@ -381,16 +396,7 @@ impl Core {
                 "End the streamed game before starting a local game",
             ));
         }
-        self.prepare_ps3_launch(edition_id)?;
-        // Hands-off setup: pick up any BIOS dropped into the inbox folder.
-        let inbox = self
-            .with_db(|db| db.get_setting("bios_inbox"))
-            .ok()
-            .flatten();
-        let imported = bios::import_inbox(&self.paths, inbox.as_deref());
-        if !imported.added.is_empty() {
-            let _ = self.refresh_runners();
-        }
+        self.before_launch(edition_id)?;
         sessions::launch(
             Arc::clone(&self.db),
             edition_id,

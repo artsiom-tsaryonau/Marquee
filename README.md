@@ -21,13 +21,18 @@ browser UI share one Rust core and library.
   release review, and automatic enrichment after supported imports.
 - **Game media:** linked soundtracks, a music player, image/video collections and
   reviewed YouTube/yt-dlp workflows.
-- **Headless streaming:** private display/audio through Wolf and a managed viewer.
-  Library Stream launches begin with BlastEm and Xenia; other runners need their
-  own adapters and acceptance. Streamed saves are separate from local profiles.
+- **Films, series, music and pictures:** your own folders with posters, descriptions,
+  resume, audio tracks and subtitles, including subtitles written by a local AI model;
+  conversion only when the player needs it.
+- **Private screen:** a game can run without a window or sound on the desktop and be
+  streamed, with the same settings and saves as local Play.
+- **TVs and phones:** a companion Android app (its own repository, GPL-3.0) pairs with a
+  code and shows the library. Films, music and pictures play there directly; Mega Drive,
+  NES and SNES games are streamed, with touch buttons laid out like the console's.
 
 Steam has read-only inventory and launches through its official client. Direct
 Epic/GOG installation, game package transfer between PCs (export and import work)
-and library-wide streaming remain unfinished. Compatibility is
+and controllers for most streamed consoles remain unfinished. Compatibility is
 per title ([what has run](#what-has-run)); PS5 is experimental and most PS5
 games are untested. See the [roadmap](docs/ROADMAP.md) and [documentation index](docs/README.md).
 
@@ -40,8 +45,8 @@ games are untested. See the [roadmap](docs/ROADMAP.md) and [documentation index]
 It does not mean the game was finished, that sound was listened to or that
 it runs without stutter. Results are from one Fedora PC with an NVIDIA RTX
 5090; per-game notes are in [the registry](catalog/compat.json).
-An upstream compatibility report can still say a game does not start.
-Gran Turismo Sport 1.69 races on Marquee's patched shadPS4.
+Uncharted 4 (PS4) and PRAGMATA (PS5) are still listed as not starting in the
+emulators' public reports (checked 2026-12-24); both play here on patched builds.
 
 | Platform | Game | Playable |
 | --- | --- | --- |
@@ -165,8 +170,9 @@ behave like one console you just play.
   XISO, PS4 packages unpacked for recomps (with a fixed LibOrbisPkg).
 - **Films and series.** Your own folders, played or converted on the fly, with an
   optional neural upscaler.
-- **Streaming.** Games can run on a private virtual display and stream to Moonlight,
-  so the same library plays on another screen.
+- **Streaming.** Any installed emulator can run on a private screen and stream to
+  Moonlight or the TV and phone app, and a game moves from one screen to another.
+  Which consoles take a controller there: [private screen](docs/HEADLESS_STREAMING.md).
 
 ## Technologies and tools
 
@@ -177,8 +183,8 @@ behave like one console you just play.
 | Data and jobs | **SQLite / rusqlite**, JSON manifests, SHA-256, **librqbit**, **unrar-rs** | Library/job state, verified preparation receipts and torrent transport |
 | Builds and isolation | **Cargo**, **Node.js**, **pnpm**, rootless **Podman** | Application builds, selected source-built runtimes and isolated streaming hosts |
 | Streaming host | **Wolf**, **GStreamer**, **gst-wayland-display**, **PulseAudio** | Private virtual desktops, game audio, video encoding and transport |
-| Graphics bridge | **Wayland**, **Gamescope**, **XWayland**, **SDL**, **Vulkan**, NVIDIA **NVENC** | Native/private display paths, X11 emulator compatibility and hardware-assisted streaming where supported |
-| Streaming client | **Moonlight Qt** | Managed reference viewer: video/audio playback and forwarded keyboard/mouse/controller input; physical-controller acceptance is still pending |
+| Graphics bridge | **Wayland**, **Gamescope**, **bubblewrap**, **XWayland**, **SDL**, **Vulkan**, NVIDIA **NVENC** | Native/private display paths, X11 emulator compatibility and hardware-assisted streaming where supported |
+| Streaming client | **Moonlight Qt** | Managed reference viewer: video/audio playback and forwarded keyboard/mouse/controller input. The TV and phone app builds on **Moonlight for Android** |
 | Discovery | **Quiver** app-list conventions | Imported discovery data and reviewed native-port recipes. Upstream Quiver uses **C# / .NET / Avalonia**; Marquee does not embed its application |
 | Artwork and facts | **libretro-database / thumbnails**, **TheGamesDB**, **SteamGridDB**, **ScreenScraper** | Cached artwork and metadata, with provider-specific keys, matching and release review |
 | Soundtracks and video | **yt-dlp**, **FFmpeg**, browser/native media playback | YouTube discovery, reviewed import experiments and supported media preparation; durable acquisition coverage remains incomplete |
@@ -187,8 +193,8 @@ behave like one console you just play.
 
 **Sunshine and Apollo are planned alternative streaming hosts**, not currently
 active Marquee backends. Wolf supplies the implemented Linux private-display
-path; Moonlight is the receiving client. **Jellyfin** is a planned optional media
-connector; Marquee's own hosted media-library direction is tracked separately.
+path; Moonlight is the receiving client. **Jellyfin** is not needed:
+Marquee has its own film, series and music library and serves it to paired devices.
 See [streaming roles](docs/STREAMING.md#project-roles-and-backend-choice),
 [Quiver integration](docs/QUIVER_INTEGRATION.md) and [media hosting](docs/MEDIA_LIBRARY.md).
 
@@ -201,9 +207,9 @@ separate levels of support. The current emulator names and roles are:
 | --- | --- | --- |
 | PlayStation / PlayStation 2 | **DuckStation / PCSX2** | Library launch adapters |
 | PlayStation 3 | **RPCS3** | Library Play of disc ISOs and installed packages. Gameplay checks include God of War III and inFAMOUS 2 on the patched `rpcs3-fixed` build |
-| Xbox 360 | **Xenia Canary** | Verified ISO launch; initial native headless adapter |
-| Genesis / Mega Drive | **BlastEm** | Library launch and initial native headless adapter |
-| NES, SNES, GB, GBC, PC Engine | **Mesen** | Library launch adapters; NES/SNES local acceptance recorded |
+| Xbox 360 | **Xenia Canary** | Verified ISO launch |
+| Genesis / Mega Drive | **BlastEm** | Library launch; streams to a TV or phone |
+| NES, SNES, GB, GBC, PC Engine | **Mesen** | Library launch adapters; NES and SNES stream to a TV or phone |
 | GB / GBC; GBA tool | **mGBA** | Alternative GB/GBC runner and managed source-build tool; no general GBA library adapter yet |
 | Nintendo DS / Nintendo 64 | **melonDS / Rosalie's Mupen GUI (RMG)** | Library launch adapters |
 | Dreamcast / Neo Geo | **Flycast / FinalBurn Neo (FBNeo)** | Library launch adapters; firmware and matching game-set requirements apply |
@@ -261,8 +267,9 @@ exclusive workflow with receipt verification, interruption recovery and rollback
 `streaming build`, `runtime-status`, `probe` and `rollback` manage a pinned local
 source build with software/NVIDIA checks and image receipts. ST2 Fedora-to-itself
 passed 2026-10-24 (synthetic stream and Sonic/BlastEm in Wolf's virtual desktop,
-keyboard/mouse, saves, disconnect/reconnect). Library-owned headless launch is available for BlastEm and Xenia. First-run
-host setup UI, an embedded receiver and a second-device gate remain open.
+keyboard/mouse, saves, disconnect/reconnect). Every
+installed emulator except Flatpaks can use the [private screen](docs/HEADLESS_STREAMING.md).
+First-run host setup UI and an embedded receiver remain open.
 See [source reuse, commands and gates](docs/STREAMING.md).
 
 Needs Node 22+, pnpm (`corepack enable pnpm`), and Rust for the desktop/CLI. On Fedora, install WebKit and the other Tauri devel packages first:
@@ -313,6 +320,7 @@ Before pushing, run `scripts/check.sh` (there is no hosted CI). It formats and t
 apps/desktop/   Svelte 5 + TypeScript + Vite UI and Tauri 2 shell
 crates/core/    library DB/receipt import, scan, launch/session adapters, command layer, events, web server
 crates/manager/ hidden preparation worker, private socket/client, jobs/receipts and ownership migration
+crates/torrent/ torrent transport
 crates/media/   shared bounded archive/CUE/ISO helpers, catalogue and errors
 crates/cli/     `marquee` diagnostics over the same core
 catalog/        system/emulator/port descriptors, source builds and streaming recipes

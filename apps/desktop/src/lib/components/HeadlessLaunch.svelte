@@ -39,7 +39,7 @@
 
 {#if status?.supported}
   <div class="headless-launch">
-    <button class="btn glass" data-nav disabled={disabled || busy || status.busy || (!!status.game_running && !activeHere)} title={status.game_running && !activeHere ? 'Another streamed game is running. Stop it in Streaming before launching this game.' : status.reason ?? 'Private virtual display with separate persistent streaming saves. Closing the viewer keeps the game running.'} onclick={stream}>
+    <button class="btn glass" data-nav disabled={disabled || busy || status.busy || (!!status.game_running && !activeHere)} title={status.game_running && !activeHere ? 'Another streamed game is running. Stop it in Streaming before launching this game.' : status.reason ?? 'Runs on a private screen, with the same settings and saves as Play. Closing the viewer keeps the game running.'} onclick={stream}>
       <Icon name="monitor" size={18}/>{busy || status.busy ? 'Preparing stream…' : activeHere ? 'Reconnect stream' : status.ready ? 'Stream' : 'Streaming setup'}
     </button>
     {#if activeHere}<button class="btn glass" data-nav disabled={busy} onclick={() => { if (confirmStop) { confirmStop=false; void act(()=>app.api.headlessStop()); } else confirmStop=true; }}>{confirmStop ? 'Confirm stop game' : 'Stop stream'}</button>{#if confirmStop}<button class="btn glass" data-nav onclick={() => confirmStop=false}>Cancel</button>{/if}{/if}

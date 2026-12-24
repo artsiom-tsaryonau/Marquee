@@ -362,6 +362,10 @@ pub struct EmulatorDef {
     /// The keys Marquee's default setup gives a game, shown beside Play.
     #[serde(default)]
     pub keyboard: Option<String>,
+    /// Takes the controller of a TV or phone without any setup; checked with a game.
+    /// Games of the others are not offered there.
+    #[serde(default)]
+    pub gamepad: bool,
     /// Arguments that start a game, with `{rom}` standing for the image path and
     /// `{folder}` for the name of the folder holding it.
     /// Used by systems that run through this emulator (`kind` = `emulator`).

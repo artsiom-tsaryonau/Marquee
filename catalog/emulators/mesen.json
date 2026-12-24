@@ -11,6 +11,7 @@
   ],
   "binary": "Mesen",
   "config_subdir": "Mesen2",
+  "gamepad": true,
   "launch": [
     "--preferences.autoHideMenu=true",
     "{rom}"

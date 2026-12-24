@@ -1,10 +1,12 @@
-//! Library-owned private-display launches. No arbitrary command manifests or desktop capture.
+//! Library games on a private screen: Wolf's container, which owns the screen and the
+//! stream, and the session of the game that `stage` puts on it. No desktop capture.
+use super::stage;
 use crate::db::now_rfc3339;
 use crate::error::{AppError, Result};
 use crate::model::{CoreEvent, Session, SessionState};
-use crate::sessions::EventSink;
+use crate::sessions::{EventSink, ProcessIdentity, STOP_GRACE};
 use crate::source_builds::{run, valid_image};
-use crate::{runners, Core};
+use crate::Core;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -18,8 +20,6 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 pub(crate) const APP: &str = "Marquee library game";
-const XENIA_REVISION: &str = "451f915566d57436555c6eb4ee77bb4717eb01de";
-const XENIA_SHA256: &str = "b96b2723b0af55b5c4d837916e12035f172fe9ebbab2e90ba6c64f2f21fd5d8b";
 const FILES: &[(&str, &[u8])] = &[
     (
         "Containerfile",
@@ -33,49 +33,28 @@ const FILES: &[(&str, &[u8])] = &[
         "library-game.py",
         include_bytes!("../../../../catalog/streaming/library/library-game.py"),
     ),
-    (
-        "game.py",
-        include_bytes!("../../../../catalog/streaming/sonic/game.py"),
-    ),
 ];
 #[derive(Default)]
 pub struct State {
     pub busy: bool,
     pub error: Option<AppError>,
 }
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// What was asked for, to tell the same request from another one.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Plan {
-    schema_version: u8,
-    launch_id: String,
-    #[serde(default)]
-    process_lease: bool,
     edition_id: String,
     runner_id: String,
-    adapter: String,
-    title: String,
     source: PathBuf,
     size: u64,
     mtime: i64,
     serial: Option<String>,
 }
-impl Plan {
-    fn same_input(&self, other: &Self) -> bool {
-        self.schema_version == other.schema_version
-            && self.edition_id == other.edition_id
-            && self.runner_id == other.runner_id
-            && self.adapter == other.adapter
-            && self.source == other.source
-            && self.size == other.size
-            && self.mtime == other.mtime
-            && self.serial == other.serial
-    }
-}
 #[derive(Serialize, Deserialize)]
 struct Owner {
     library: String,
-    edition_id: String,
-    runner_id: String,
-    plan: String,
+    /// Names this start on the container's label.
+    launch: String,
+    plan: Plan,
     /// Started for a TV or phone: the ports are open to the home network, for callers
     /// with this certificate.
     #[serde(default)]
@@ -91,12 +70,7 @@ enum Screen {
     Device,
 }
 
-/// Systems with an emulator prepared for the private screen (`headless_plan`).
-pub(crate) fn has_adapter(system: &str) -> bool {
-    matches!(system, "genesis" | "xbox360")
-}
-
-fn err(message: &str) -> AppError {
+pub(super) fn err(message: &str) -> AppError {
     AppError::new("HEADLESS", message)
 }
 
@@ -207,7 +181,8 @@ fn owner(data: &Path) -> Result<Option<Owner>> {
     if !path.exists() {
         return Ok(None);
     }
-    Ok(Some(serde_json::from_value(read_json(&path)?)?))
+    // One from before a change of this format belongs to no running container.
+    Ok(serde_json::from_value(read_json(&path)?).ok())
 }
 fn owned(core: &Core, data: &Path, container: &Value) -> Result<Owner> {
     let owner =
@@ -216,7 +191,7 @@ fn owned(core: &Core, data: &Path, container: &Value) -> Result<Owner> {
     if owner.library != key(core)
         || labels["io.marquee.integration"] != "library-stream-v1"
         || labels["io.marquee.headless.owner"] != owner.library
-        || labels["io.marquee.headless.plan"] != owner.plan
+        || labels["io.marquee.headless.plan"] != owner.launch
     {
         return Err(err(
             "This streaming host belongs to another library or runtime",
@@ -228,19 +203,6 @@ fn owned(core: &Core, data: &Path, container: &Value) -> Result<Owner> {
 fn watching() -> &'static Mutex<HashSet<String>> {
     static WATCHING: std::sync::OnceLock<Mutex<HashSet<String>>> = std::sync::OnceLock::new();
     WATCHING.get_or_init(|| Mutex::new(HashSet::new()))
-}
-
-fn process_lease(data: &Path, library: &str, plan: &Plan) -> PathBuf {
-    let profile = root(data)
-        .join("profiles")
-        .join(library)
-        .join(&plan.adapter)
-        .join(&plan.edition_id);
-    if plan.process_lease {
-        profile.join(format!("playing-{}.lock", plan.launch_id))
-    } else {
-        profile.join("writer.lock")
-    }
 }
 
 fn playing(lease: &Path) -> Result<bool> {
@@ -338,127 +300,20 @@ fn spawn_stream_watch(
     });
 }
 
-fn digest_image(receipt: &Value) -> Result<String> {
-    let image = receipt["image"].as_str().unwrap_or_default();
-    if !valid_image(image) {
-        return Err(err(
-            "The private-display base image receipt is incompatible",
-        ));
-    }
-    Ok(image.into())
-}
-
-fn library_base(data: &Path) -> Result<Option<String>> {
-    let path = root(data).join("base.json");
-    if !path.exists() {
-        return Ok(None);
-    }
-    let receipt = read_json(&path)?;
-    if receipt["schema_version"] != 1 {
-        return Err(err("The library streaming base receipt is incompatible"));
-    }
-    Ok(Some(digest_image(&receipt)?))
-}
-
-fn sonic_pilot_image(data: &Path) -> Result<Option<String>> {
-    let path = data.join("streaming/sonic-pilot/current.json");
-    if !path.exists() {
-        return Ok(None);
-    }
-    let receipt = read_json(&path)?;
-    if receipt["schema_version"] != 1 {
-        return Ok(None);
-    }
-    Ok(digest_image(&receipt).ok())
-}
-
 fn wolf_image(data: &Path) -> Result<Option<String>> {
     Ok(super::runtime::status(data)?
         .map(|receipt| receipt.image)
         .filter(|image| valid_image(image)))
 }
 
-fn xenia_pilot_image(data: &Path) -> Result<String> {
-    let receipt = read_json(&data.join("streaming/xenia-pilot/current.json")).map_err(|_| {
-        err("Build the reviewed private-display runtime first; see Streaming setup")
-    })?;
-    if receipt["xenia_revision"] != XENIA_REVISION || receipt["xenia_sha256"] != XENIA_SHA256 {
-        return Err(err(
-            "The private-display base image receipt is incompatible",
-        ));
-    }
-    digest_image(&receipt)
+fn base_image(data: &Path) -> Result<String> {
+    wolf_image(data)?
+        .filter(|image| output(Command::new("podman").args(["image", "exists", image])).is_ok())
+        .ok_or_else(|| err("Prepare the streaming runtime first, on the Streaming page"))
 }
 
-#[derive(Debug, PartialEq)]
-enum Base {
-    Ready(String),
-    ComposeBlastem,
-}
-
-fn adapter_base(data: &Path, adapter: &str, program: &Path) -> Result<Base> {
-    resolve_base(data, adapter, program, |image| {
-        output(Command::new("podman").args(["image", "exists", image])).is_ok()
-    })
-}
-
-fn resolve_base(
-    data: &Path,
-    adapter: &str,
-    program: &Path,
-    installed: impl Fn(&str) -> bool,
-) -> Result<Base> {
-    if adapter == "xenia" {
-        let image = xenia_pilot_image(data)?;
-        if installed(&image) {
-            return Ok(Base::Ready(image));
-        }
-        return Err(err(
-            "Rebuild the Xenia pilot image in the selected streaming folder",
-        ));
-    }
-    if let Some(image) = sonic_pilot_image(data)?.filter(|image| installed(image)) {
-        return Ok(Base::Ready(image));
-    }
-    if wolf_image(data)?.is_some_and(|image| installed(&image))
-        && super::game_pilot::emulator_image(program).is_ok_and(|image| installed(&image))
-    {
-        return Ok(Base::ComposeBlastem);
-    }
-    if let Ok(image) = xenia_pilot_image(data) {
-        if installed(&image) {
-            return Ok(Base::Ready(image));
-        }
-    }
-    // Older installs may retain only the composed library image. Early receipts
-    // could point to a plain Wolf image, so check its emulator before reuse.
-    if let Some(image) = library_base(data)?.filter(|image| installed(image)) {
-        output(Command::new("podman").args([
-            "run",
-            "--rm",
-            "--pull=never",
-            "--network=none",
-            "--entrypoint",
-            "/opt/blastem/blastem",
-            &image,
-            "-v",
-        ]))?;
-        return Ok(Base::Ready(image));
-    }
-    Err(err(
-        "Build the managed Wolf host and the reviewed BlastEm emulator before streaming Genesis",
-    ))
-}
-
-fn build(data: &Path, adapter: &str, program: &Path) -> Result<String> {
-    let base = match adapter_base(data, adapter, program)? {
-        Base::Ready(image) => image,
-        Base::ComposeBlastem => digest_image(&super::game_pilot::build(
-            data,
-            program,
-            &AtomicBool::new(false),
-        )?)?,
-    };
+fn build(data: &Path) -> Result<String> {
+    let base = base_image(data)?;
     let mut hash = Sha256::new();
     hash.update(base.as_bytes());
     for (name, bytes) in FILES {
@@ -467,7 +322,7 @@ fn build(data: &Path, adapter: &str, program: &Path) -> Result<String> {
         hash.update(bytes);
     }
     let hash = format!("{:x}", hash.finalize());
-    let receipt_path = root(data).join(format!("image-{adapter}.json"));
+    let receipt_path = root(data).join("image.json");
     if let Ok(receipt) = read_json(&receipt_path) {
         if receipt["recipe"] == hash {
             if let Some(image) = receipt["image"].as_str().filter(|v| valid_image(v)) {
@@ -546,64 +401,21 @@ impl Core {
             if !media.available || media.skip_reason.is_some() {
                 return Err(err("Review the game files before streaming"));
             }
-            let list = runners::snapshot(db)?;
-            let legacy = db.get_setting("selected_runner_id")?;
-            let selected = db
-                .get_setting(&format!("selected_runner.{}", edition.system))?
-                .or_else(|| {
-                    runners::selection_for(&list, legacy.as_deref(), &edition.system)
-                        .filter(|id| list.iter().any(|r| r.id == *id && r.available))
-                        .map(str::to_owned)
-                });
-            let profile = db.profile_runner(id)?;
-            let runner = runners::resolve(
-                &list,
-                &edition.system,
-                profile.as_deref(),
-                selected.as_deref(),
-            )?;
-            let adapter = match (edition.system.as_str(), runner.id.as_str()) {
-                ("genesis", "runner.blastem.marquee") => "blastem",
-                ("xbox360", "runner.xenia.marquee") => "xenia",
-                _ => {
-                    return Err(err(
-                        "The selected emulator has no private-display adapter yet",
-                    ))
-                }
-            };
-            if !crate::emulators::config(db, adapter)?.args.is_empty() {
+            let runner = crate::sessions::runner_for(db, id, &edition.system, &media)?;
+            if runner.command.iter().any(|part| part.ends_with("flatpak")) {
                 return Err(err(
-                    "Custom emulator arguments need a separate reviewed streaming profile",
+                    "A Flatpak emulator cannot be streamed; choose Marquee's own for this game",
                 ));
             }
-            let metadata = fs::symlink_metadata(&media.path)?;
-            if !metadata.is_file() || metadata.file_type().is_symlink() {
-                return Err(err("Choose a regular game file for headless streaming"));
-            }
-            if adapter == "blastem" && !(512..=16 * 1024 * 1024).contains(&metadata.len()) {
-                return Err(err(
-                    "The Genesis adapter accepts cartridges from 512 bytes to 16 MiB",
-                ));
-            }
+            let metadata = fs::metadata(&media.path)?;
             let mtime = metadata
                 .modified()?
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_err(|_| err("The game modification time is unsupported"))?
                 .as_secs() as i64;
-            if adapter == "xenia" {
-                let identity = marquee_media::xbox360::inspect(&media.path)?;
-                if media.serial.as_deref() != Some(identity.title_id.as_str()) {
-                    return Err(err("Disc identity changed; rescan before streaming"));
-                }
-            }
             Ok(Plan {
-                schema_version: 1,
-                launch_id: uuid::Uuid::new_v4().to_string(),
-                process_lease: true,
                 edition_id: id.into(),
-                runner_id: runner.id.clone(),
-                adapter: adapter.into(),
-                title: edition.display_title.unwrap_or(edition.scan_title),
+                runner_id: runner.id,
                 source: media.path,
                 size: metadata.len(),
                 mtime,
@@ -650,15 +462,7 @@ impl Core {
         let supported = plan.as_ref().is_none_or(|p| p.is_ok());
         let c = self.headless_connection();
         let setup = c.as_ref().map_err(|e| e.clone()).and_then(|c| {
-            let adapter = plan
-                .as_ref()
-                .and_then(|result| result.as_ref().ok())
-                .map_or("blastem", |plan| plan.adapter.as_str());
-            adapter_base(
-                &c.data_dir,
-                adapter,
-                &crate::emulators::program_dir(&self.paths, "blastem"),
-            )?;
+            base_image(&c.data_dir)?;
             if super::receiver::status(&c.data_dir)?.is_none() {
                 return Err(err("Install the streaming viewer in Streaming setup"));
             }
@@ -684,7 +488,7 @@ impl Core {
                 }) {
                     Ok(Some((info, o))) if info["State"]["Running"] == true => {
                         host_running = true;
-                        active = Some(o.edition_id);
+                        active = Some(o.plan.edition_id);
                         match super::wolf::WolfClient::new(&c.socket)?.inspect() {
                             Ok(host) => {
                                 game_running = !host.sessions.is_empty();
@@ -750,16 +554,19 @@ impl Core {
                     state.busy = false;
                     state.error = error;
                 };
-                match (core.start_headless(plan, screen), screen) {
-                    (Ok((data, plan)), Screen::Here) => {
-                        finish(core.track_stream_start(&data, &plan).err());
-                    }
-                    (Ok((data, plan)), Screen::Device) => {
-                        // The game starts when the device connects, so let it.
-                        finish(None);
-                        let _ = core.track_stream_start(&data, &plan);
-                    }
-                    (Err(error), _) => finish(Some(error)),
+                let data = match core.start_headless(&plan, screen) {
+                    Ok(data) => data,
+                    Err(error) => return finish(Some(error)),
+                };
+                if screen == Screen::Device {
+                    // The screen is there once the device connects, so let it.
+                    finish(None);
+                }
+                if let Err(error) = core.put_on_screen(&data, &plan, screen) {
+                    stage::close(&data);
+                    finish(Some(error));
+                } else if screen == Screen::Here {
+                    finish(None);
                 }
             })
         {
@@ -768,8 +575,8 @@ impl Core {
         }
         Ok(())
     }
-    /// Returns the game's folder and plan, to follow the session from its start.
-    fn start_headless(&self, plan: Plan, screen: Screen) -> Result<(PathBuf, Plan)> {
+    /// Starts the host, or finds it running for the same game. Returns its folder.
+    fn start_headless(&self, plan: &Plan, screen: Screen) -> Result<PathBuf> {
         let c = self.headless_connection()?;
         let devices = match screen {
             Screen::Here => None,
@@ -792,40 +599,33 @@ impl Core {
             let o = owned(self, &c.data_dir, &info)?;
             if info["State"]["Running"] == true {
                 let host = super::wolf::WolfClient::new(&c.socket)?.inspect()?;
-                if o.edition_id == plan.edition_id && o.runner_id == plan.runner_id {
-                    let old: Plan = serde_json::from_value(read_json(
-                        &root(&c.data_dir)
-                            .join("launches")
-                            .join(&o.plan)
-                            .join("launch.json"),
-                    )?)?;
+                if o.plan == *plan {
                     // A host for this computer alone is closed to the network, and one from
                     // before a device was removed does not know the new certificate.
                     let reachable = screen == Screen::Here || o.devices == devices;
-                    if plan.same_input(&old) && !reachable && !host.sessions.is_empty() {
+                    if !reachable && !host.sessions.is_empty() {
                         return Err(err(
                             "This game is already running for another screen; end it there first",
                         ));
                     }
-                    if plan.same_input(&old) && reachable {
+                    if reachable {
                         let app = host
                             .apps
                             .iter()
                             .find(|a| a.title == APP)
                             .ok_or_else(|| err("Owned streaming app is missing"))?;
-                        if screen == Screen::Device {
-                            return Ok((c.data_dir, old));
+                        if screen == Screen::Device
+                            || viewer["running"] == true && viewer["app_id"] == app.id
+                        {
+                            return Ok(c.data_dir);
                         }
                         if viewer["running"] == true {
-                            if viewer["app_id"] == app.id {
-                                return Ok((c.data_dir, old));
-                            }
                             return Err(err(
                                 "Close the other viewer before reconnecting this game",
                             ));
                         }
                         self.streaming_open_viewer(app.id.clone())?;
-                        return Ok((c.data_dir, old));
+                        return Ok(c.data_dir);
                     }
                 }
                 if viewer["running"] == true {
@@ -838,6 +638,7 @@ impl Core {
                         "End the running streamed game before switching games or emulators",
                     ));
                 }
+                self.close_streamed_game(&c.data_dir)?;
                 output(Command::new("podman").args(["stop", "--time", "10", &name(&c.data_dir)]))?;
                 self.complete_stream_sessions(None)?;
             } else {
@@ -854,35 +655,13 @@ impl Core {
                 "Close the current viewer before starting a headless host",
             ));
         }
-        let image = build(
-            &c.data_dir,
-            &plan.adapter,
-            &crate::emulators::program_dir(&self.paths, "blastem"),
-        )?;
-        // Revalidate after image preparation, before any runtime publication.
-        let fresh = self.headless_plan(&plan.edition_id)?;
-        if fresh.runner_id != plan.runner_id
-            || fresh.source != plan.source
-            || fresh.size != plan.size
-            || fresh.mtime != plan.mtime
-            || fresh.serial != plan.serial
-        {
+        let image = build(&c.data_dir)?;
+        if self.headless_plan(&plan.edition_id)? != *plan {
             return Err(err(
                 "The game or selected emulator changed while preparing streaming; try again",
             ));
         }
-        let plan_id = uuid::Uuid::new_v4().to_string();
-        let manifest = root(&c.data_dir)
-            .join("launches")
-            .join(&plan_id)
-            .join("launch.json");
-        write_json(&manifest, &plan)?;
-        let profile = root(&c.data_dir)
-            .join("profiles")
-            .join(key(self))
-            .join(&plan.adapter)
-            .join(&plan.edition_id);
-        fs::create_dir_all(&profile)?;
+        let launch = uuid::Uuid::new_v4().to_string();
         let state = c.data_dir.join("streaming/wolf/state");
         if !state.join("config.toml").is_file() {
             return Err(err("Set up and pair the private Wolf host first"));
@@ -910,28 +689,13 @@ impl Core {
             .arg(format!("io.marquee.headless.owner={}", key(self)));
         command
             .arg("--label")
-            .arg(format!("io.marquee.headless.plan={plan_id}"));
-        for (source, target, mode) in [
-            (&state, "/state", "rw"),
-            (&manifest, "/launch.json", "ro"),
-            (&profile, "/profile", "rw"),
-            (
-                &plan.source,
-                if plan.adapter == "xenia" {
-                    "/games/game.iso"
-                } else {
-                    "/games/game.md"
-                },
-                "ro",
-            ),
-        ] {
-            if source.to_string_lossy().contains([':', ',']) {
-                return Err(err("Streaming mount paths cannot contain ':' or ','"));
-            }
-            command
-                .arg("--volume")
-                .arg(format!("{}:{target}:{mode}", source.display()));
+            .arg(format!("io.marquee.headless.plan={launch}"));
+        if state.to_string_lossy().contains([':', ',']) {
+            return Err(err("The streaming folder's path cannot contain ':' or ','"));
         }
+        command
+            .arg("--volume")
+            .arg(format!("{}:/state:rw", state.display()));
         for var in ["WOLF_RENDER_NODE", "WOLF_ENCODER_NODE"] {
             command
                 .arg("--env")
@@ -942,8 +706,8 @@ impl Core {
             command
                 .arg("--env")
                 .arg(format!("MARQUEE_DEVICES={certificate}"));
-            // Their controllers become virtual ones of this computer, which the game finds
-            // where all are. Mouse, keyboard and touch stay inside the private display.
+            // Their controllers become virtual ones of this computer, where the game finds
+            // them. Mouse, keyboard and touch stay inside the private display.
             let pads = Path::new("/dev/uinput");
             if fs::OpenOptions::new().write(true).open(pads).is_ok() {
                 command.args(["--device=/dev/uinput", "--volume=/dev/input:/dev/input:ro"]);
@@ -971,12 +735,12 @@ impl Core {
             &root(&c.data_dir).join("owner.json"),
             &Owner {
                 library: key(self),
-                edition_id: plan.edition_id.clone(),
-                runner_id: plan.runner_id.clone(),
-                plan: plan_id,
+                launch,
+                plan: plan.clone(),
                 devices: devices.clone(),
             },
         )?;
+        stage::close(&c.data_dir);
         output(&mut command)?;
         for _ in 0..60 {
             if let Ok(host) = super::wolf::WolfClient::new(&c.socket)?.inspect() {
@@ -984,7 +748,7 @@ impl Core {
                     if screen == Screen::Here {
                         self.streaming_open_viewer(app.id)?;
                     }
-                    return Ok((c.data_dir, plan));
+                    return Ok(c.data_dir);
                 }
             }
             std::thread::sleep(Duration::from_millis(250));
@@ -1004,6 +768,7 @@ impl Core {
             if super::viewer::status(&c.data_dir)?["running"] == true {
                 super::viewer::disconnect(&c.data_dir)?;
             }
+            self.close_streamed_game(&c.data_dir)?;
             output(Command::new("podman").args(["stop", "--time", "10", &name(&c.data_dir)]))?;
         }
         self.complete_stream_sessions(None)
@@ -1027,23 +792,112 @@ impl Core {
         }
     }
 
-    fn track_stream_start(&self, data: &Path, plan: &Plan) -> Result<()> {
-        let lease = process_lease(data, &key(self), plan);
-        for _ in 0..120 {
-            if playing(&lease)? {
-                return self.start_stream_session(&plan.edition_id, &plan.runner_id, lease);
+    /// Waits for the screen, which is there once something shows it, and starts the game.
+    fn put_on_screen(self: &Arc<Self>, data: &Path, plan: &Plan, on: Screen) -> Result<()> {
+        let seconds = match on {
+            Screen::Here => 30,
+            Screen::Device => 120,
+        };
+        for tick in 0..seconds * 4 {
+            if playing(&stage::lease(data))? {
+                return self.start_stream_session(data, plan, None);
+            }
+            if let Some(screen) = stage::screen(data)? {
+                return self.start_streamed(data, plan, &screen);
+            }
+            // The host may have been stopped meanwhile.
+            if tick % 8 == 7 && container(data)?.is_none() {
+                return Ok(());
             }
             std::thread::sleep(Duration::from_millis(250));
         }
-        Err(err("The emulator did not start within 30 seconds. Check the viewer and reconnect to retry."))
+        match on {
+            Screen::Here => Err(err(
+                "The viewer did not open the game's screen within 30 seconds; reconnect to retry",
+            )),
+            Screen::Device => Ok(()),
+        }
+    }
+
+    fn start_streamed(
+        self: &Arc<Self>,
+        data: &Path,
+        plan: &Plan,
+        screen: &stage::Screen,
+    ) -> Result<()> {
+        let _gate = self.headless_gate.lock().unwrap_or_else(|e| e.into_inner());
+        if playing(&stage::lease(data))? {
+            return self.start_stream_session(data, plan, None);
+        }
+        self.before_launch(&plan.edition_id)?;
+        let game = self.with_db(|db| {
+            crate::sessions::prepare(
+                db,
+                &plan.edition_id,
+                &[],
+                true,
+                Some(&self.paths.pcsx2_xdg_config()),
+                Some(&self.paths.data_dir),
+            )
+        })?;
+        let log = self.paths.data_dir.join("logs/launch/streamed.log");
+        let mut child = stage::start(data, screen, &game.argv, game.xdg_config.as_deref(), &log)?;
+        let started = std::time::Instant::now();
+        let core = Arc::clone(self);
+        let folder = data.to_path_buf();
+        let identity = ProcessIdentity::read(child.id());
+        std::thread::spawn(move || {
+            let pid = child.id();
+            let _ = child.wait();
+            stage::close(&folder);
+            let stopped = crate::sessions::take_stop(pid).is_some();
+            let early = started.elapsed().as_secs() < crate::sessions::EARLY_EXIT_SECS as u64;
+            if early && !stopped {
+                let message = crate::sessions::with_log("The game closed at once", &log);
+                let mut state = core.headless.lock().unwrap_or_else(|e| e.into_inner());
+                state.error = Some(err(&message));
+            }
+        });
+        self.start_stream_session(data, plan, identity)
+    }
+
+    /// Asks the game to close and waits for it, so that it can write its saves.
+    fn close_streamed_game(&self, data: &Path) -> Result<()> {
+        let lease = stage::lease(data);
+        if !playing(&lease)? {
+            return Ok(());
+        }
+        let identity = self.with_db(|db| {
+            let sessions = db.list_sessions()?;
+            let Some(row) = sessions
+                .iter()
+                .find(|row| row.state == "running" && row.mode == "stream")
+            else {
+                return Ok(None);
+            };
+            Ok(db
+                .session_process(&row.id)?
+                .and_then(|raw| serde_json::from_str::<ProcessIdentity>(&raw).ok()))
+        })?;
+        let Some(identity) = identity else {
+            return Ok(());
+        };
+        crate::sessions::stop_process(identity, false, STOP_GRACE);
+        let until = std::time::Instant::now() + STOP_GRACE + Duration::from_secs(1);
+        while playing(&lease)? && std::time::Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        Ok(())
     }
 
     fn start_stream_session(
         &self,
-        edition_id: &str,
-        runner_id: &str,
-        lease: PathBuf,
+        data: &Path,
+        plan: &Plan,
+        identity: Option<ProcessIdentity>,
     ) -> Result<()> {
+        let (edition_id, runner_id) = (plan.edition_id.as_str(), plan.runner_id.as_str());
+        let lease = stage::lease(data);
         let sessions = self.with_db(crate::sessions::list)?;
         if let Some(existing) = sessions.iter().find(|session| {
             session.state == SessionState::Running
@@ -1071,7 +925,11 @@ impl Core {
                 &started,
                 "running",
                 "stream",
-            )
+            )?;
+            match &identity {
+                Some(identity) => db.bind_process(&session_id, &serde_json::to_string(identity)?),
+                None => Ok(()),
+            }
         })?;
         let session = Session {
             id: session_id.clone(),
@@ -1112,22 +970,15 @@ impl Core {
 // Receipts and profile locks live in the configured streaming directory.
 fn recovered_lease(core: &Core, row: &crate::db::SessionRow) -> Result<Option<PathBuf>> {
     let data = core.streaming_connection()?.data_dir;
-    let Some(owner) = owner(&data)?.filter(|owner| {
+    let ours = owner(&data)?.is_some_and(|owner| {
         owner.library == key(core)
-            && owner.edition_id == row.edition_id
-            && owner.runner_id == row.runner_id
-    }) else {
-        return Ok(None);
-    };
-    let manifest = root(&data)
-        .join("launches")
-        .join(owner.plan)
-        .join("launch.json");
-    let plan: Plan = serde_json::from_value(read_json(&manifest)?)?;
-    if plan.edition_id != row.edition_id || plan.runner_id != row.runner_id {
+            && owner.plan.edition_id == row.edition_id
+            && owner.plan.runner_id == row.runner_id
+    });
+    if !ours {
         return Ok(None);
     }
-    let lease = process_lease(&data, &owner.library, &plan);
+    let lease = stage::lease(&data);
     Ok(playing(&lease)?.then_some(lease))
 }
 
@@ -1209,29 +1060,30 @@ mod tests {
         .unwrap();
         let id = core.snapshot().unwrap().editions[0].id.clone();
         let plan = core.headless_plan(&id).unwrap();
-        assert_eq!(plan.adapter, "xenia");
         assert_eq!(plan.source, iso);
-        let mut renamed = plan.clone();
-        renamed.title = "New display title".into();
-        renamed.launch_id = "new-request".into();
-        assert!(plan.same_input(&renamed));
-        renamed.runner_id = "another-runner".into();
-        assert!(!plan.same_input(&renamed));
         assert_eq!(plan.serial.as_deref(), Some("53450841"));
-        core.with_db(|db| {
-            db.set_setting(
-                &crate::emulators::config_key("xenia"),
-                r#"{"args":["--config=/outside"]}"#,
-            )
-        })
-        .unwrap();
+        assert_eq!(core.headless_plan(&id).unwrap(), plan);
+        // The host's own Flatpaks cannot be put into the sandbox.
+        let runner = |command: &str| {
+            core.with_db(|db| {
+                db.upsert_runner(
+                    "runner.xenia.marquee",
+                    "emulator",
+                    "Xenia",
+                    &[command.into()],
+                    crate::model::BiosState::Unverified,
+                    None,
+                    "marquee",
+                )
+            })
+        };
+        runner("/usr/bin/flatpak").unwrap();
         assert!(core
             .headless_plan(&id)
             .unwrap_err()
             .message
-            .contains("Custom emulator arguments"));
-        core.with_db(|db| db.set_setting(&crate::emulators::config_key("xenia"), "{}"))
-            .unwrap();
+            .contains("Flatpak"));
+        runner("/usr/bin/true").unwrap();
         fs::write(&iso, b"damaged").unwrap();
         assert!(core.headless_plan(&id).is_err());
         assert_eq!(
@@ -1250,9 +1102,8 @@ mod tests {
             &root(&data).join("owner.json"),
             &Owner {
                 library: key(&core),
-                edition_id: "game".into(),
-                runner_id: "runner".into(),
-                plan: "plan".into(),
+                launch: "plan".into(),
+                plan: plan("game"),
                 devices: None,
             },
         )
@@ -1266,44 +1117,23 @@ mod tests {
         wrong["Config"]["Labels"]["io.marquee.headless.plan"] = json!("another-plan");
         assert!(owned(&core, &data, &wrong).is_err());
     }
-    fn sha(digit: char) -> String {
-        format!("sha256:{}", digit.to_string().repeat(64))
+    fn plan(edition: &str) -> Plan {
+        Plan {
+            edition_id: edition.into(),
+            runner_id: "runner.fake".into(),
+            source: "/fixture.md".into(),
+            size: 512,
+            mtime: 0,
+            serial: None,
+        }
     }
 
     #[test]
-    fn genesis_and_xenia_use_adapter_capable_bases() {
+    fn a_receipt_from_before_this_format_owns_nothing() {
         let temp = tempfile::tempdir().unwrap();
-        let data = temp.path();
-        assert!(resolve_base(data, "blastem", data, |_| true).is_err());
-        write_json(&data.join("streaming/wolf/current.json"), &json!({
-            "schema_version":1,"image":sha('d'),"wolf_revision":"w","compositor_revision":"c",
-            "recipe_sha256":"r","built_at":"","baseline_probe":null,"license_inventory":"","live_streaming_verified":false
-        })).unwrap();
-        assert!(resolve_base(data, "blastem", data, |_| true).is_err());
-        fs::write(data.join("image-id"), sha('e')).unwrap();
-        write_json(&data.join("source-build.json"), &json!({"image":sha('e'),
-            "repository":"https://github.com/libretro/blastem","commit":"ab743653ed110eeb7b1fe64d00cc5f9279c2bfec","recipe":"blastem-standalone-sdl-v1"})).unwrap();
-        assert_eq!(
-            resolve_base(data, "blastem", data, |_| true).unwrap(),
-            Base::ComposeBlastem
-        );
-        write_json(
-            &data.join("streaming/sonic-pilot/current.json"),
-            &json!({"schema_version":1,"image":sha('a')}),
-        )
-        .unwrap();
-        assert_eq!(
-            resolve_base(data, "blastem", data, |_| true).unwrap(),
-            Base::Ready(sha('a'))
-        );
-        assert!(resolve_base(data, "xenia", data, |_| true).is_err());
-        write_json(&data.join("streaming/xenia-pilot/current.json"), &json!({"image":sha('b'), "xenia_revision": XENIA_REVISION, "xenia_sha256": XENIA_SHA256})).unwrap();
-        assert_eq!(
-            resolve_base(data, "xenia", data, |_| true).unwrap(),
-            Base::Ready(sha('b'))
-        );
-        assert!(resolve_base(data, "blastem", data, |_| false).is_err());
-        assert!(resolve_base(data, "xenia", data, |_| false).is_err());
+        let old = json!({"library":"l","edition_id":"game","runner_id":"runner","plan":"plan"});
+        write_json(&root(temp.path()).join("owner.json"), &old).unwrap();
+        assert!(owner(temp.path()).unwrap().is_none());
     }
 
     #[test]
@@ -1388,25 +1218,18 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let core = Arc::new(Core::open_isolated(Some(temp.path().join("library")), true).unwrap());
         let data = temp.path().join("stream");
-        let plan: Plan = serde_json::from_value(json!({
-            "schema_version":1, "launch_id":"launch", "process_lease":true,
-            "edition_id":"edition", "runner_id":"runner.fake", "adapter":"blastem",
-            "title":"Game", "source":"/fixture.md", "size":512, "mtime":0, "serial":null
-        }))
-        .unwrap();
-        write_json(&root(&data).join("launches/test/launch.json"), &plan).unwrap();
+        let plan = plan("edition");
         write_json(
             &root(&data).join("owner.json"),
             &Owner {
                 library: key(&core),
-                edition_id: plan.edition_id.clone(),
-                runner_id: plan.runner_id.clone(),
-                plan: "test".into(),
+                launch: "test".into(),
+                plan: plan.clone(),
                 devices: None,
             },
         )
         .unwrap();
-        let lease = process_lease(&data, &key(&core), &plan);
+        let lease = stage::lease(&data);
         fs::create_dir_all(lease.parent().unwrap()).unwrap();
         let holder = fs::File::create(&lease).unwrap();
         holder.lock().unwrap();
@@ -1416,7 +1239,7 @@ mod tests {
             db.insert_session_with_mode("session", "edition", "runner.fake", &now_rfc3339(), "running", "stream")
         }).unwrap();
         recover_stream(&core).unwrap();
-        core.track_stream_start(&data, &plan).unwrap();
+        core.put_on_screen(&data, &plan, Screen::Device).unwrap();
         let rows = core.with_db(|db| db.list_sessions()).unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].state, "running");

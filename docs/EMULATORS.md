@@ -67,8 +67,8 @@ installation/opening is not game installation or compatibility acceptance.
 
 ## Current catalogue and integration boundary
 
-Streaming update, 2026-10-24: the [Sonic pilot](STREAMING_GAME_PILOT.md) runs the
-managed BlastEm build directly inside Wolf's private Wayland/audio session. The
+Streaming: every installed emulator can run on a [private screen](HEADLESS_STREAMING.md)
+since 2026-12-24. The first pilot, 2026-10-24, ran the managed BlastEm build directly inside Wolf's private Wayland/audio session. The
 owner confirmed streamed video/audio/keyboard play and state restoration. Controlled
 receiver-loss/reconnect retained the same game/session, followed by normal game
 exit. [Owned-viewer tests](STREAMING_VIEWER.md) also confirmed focus/key release,

@@ -12,7 +12,7 @@ use base64::Engine;
 use rusqlite::OptionalExtension;
 use serde::Serialize;
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, MutexGuard};
 use std::time::{Duration, Instant};
@@ -88,7 +88,8 @@ struct Game {
     favorite: bool,
     last_played_at: Option<String>,
     playtime_seconds: i64,
-    /// Whether it can run on the private screen. The others are for looking at.
+    /// Whether its emulator is installed and takes a device's controller. The others are
+    /// for looking at.
     streams: bool,
 }
 
@@ -153,6 +154,19 @@ impl Core {
 
     fn device_game_list(&self) -> Result<Vec<Game>> {
         let snapshot = self.snapshot()?;
+        let ready: HashSet<String> = snapshot
+            .editions
+            .iter()
+            .map(|e| &e.system)
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .filter(|system| {
+                crate::runners::pick_for_system(&snapshot.runners, system)
+                    .and_then(|runner| crate::runners::emulator_for_runner(&runner.id))
+                    .is_some_and(|emulator| emulator.gamepad)
+            })
+            .cloned()
+            .collect();
         let names: HashMap<_, _> = snapshot
             .systems
             .into_iter()
@@ -165,7 +179,7 @@ impl Core {
             .map(|e| {
                 let info = e.info;
                 Game {
-                    streams: crate::streaming::headless::has_adapter(&e.system),
+                    streams: ready.contains(&e.system),
                     console: e.system.clone(),
                     system: names.get(&e.system).cloned().unwrap_or(e.system),
                     cover: e
@@ -280,7 +294,7 @@ mod tests {
         assert_eq!(games.len(), 1);
         assert_eq!(games[0].title, "Sonic");
         assert_eq!(games[0].console, "genesis");
-        assert!(games[0].streams);
+        assert!(!games[0].streams, "no emulator is installed");
         let text = serde_json::to_string(&games).unwrap();
         assert!(!text.contains(temp.path().to_str().unwrap()), "{text}");
     }

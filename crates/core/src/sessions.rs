@@ -46,6 +46,168 @@ pub(crate) fn row_to_session(row: SessionRow) -> Result<Session> {
     })
 }
 
+/// A game's command, with its emulator's settings in place.
+pub(crate) struct Prepared {
+    pub runner: crate::Runner,
+    pub argv: Vec<String>,
+    pub xdg_config: Option<std::path::PathBuf>,
+    pub system: String,
+    pub game_file: std::path::PathBuf,
+}
+
+/// The emulator this game starts with.
+pub(crate) fn runner_for(
+    db: &Db,
+    edition_id: &str,
+    system: &str,
+    media: &crate::model::MediaFile,
+) -> Result<crate::Runner> {
+    let runners = runners::snapshot(db)?;
+    // The stored selection is a hint for one emulator family; only honour it
+    // when it matches this title's system, so a PS2 pin cannot hijack a PS1
+    // launch (and vice versa).
+    let legacy = db.get_setting("selected_runner_id")?;
+    let selected = db
+        .get_setting(&format!("selected_runner.{system}"))?
+        .or_else(|| {
+            runners::selection_for(&runners, legacy.as_deref(), system)
+                .filter(|id| runners.iter().any(|r| r.id == *id && r.available))
+                .map(str::to_owned)
+        });
+    let profile = db.profile_runner(edition_id)?;
+    // A runner made for this title beats the system-wide choice, never the
+    // owner's choice for this game.
+    let titled = media
+        .serial
+        .as_deref()
+        .and_then(|serial| runners::for_title(&runners, system, serial))
+        .map(str::to_owned);
+    let selected = titled.or(selected);
+    let runner = runners::resolve(&runners, system, profile.as_deref(), selected.as_deref())?;
+    runners::require_launchable(runner)?;
+    Ok(runner.clone())
+}
+
+/// Everything before the start, for a game on this screen and one that is streamed.
+pub(crate) fn prepare(
+    db: &Db,
+    edition_id: &str,
+    extra_args: &[String],
+    fullscreen: bool,
+    xdg_config: Option<&Path>,
+    data_dir: Option<&Path>,
+) -> Result<Prepared> {
+    let edition = db
+        .edition_by_id(edition_id)?
+        .ok_or_else(|| AppError::new("MEDIA_MISSING", "title is not in the library"))?;
+    let system = edition.system.clone();
+    let media = library::find_media_for_edition(db, edition_id)?
+        .ok_or_else(|| AppError::new("MEDIA_MISSING", "no disc is attached to this title"))?;
+    if !media.available {
+        return Err(AppError::new(
+            "MEDIA_MISSING",
+            media
+                .skip_reason
+                .clone()
+                .unwrap_or_else(|| format!("disc file is missing: {}", path_display(&media.path))),
+        )
+        .with_context(json!({ "path": path_display(&media.path) })));
+    }
+    // A `.bin` track is never ingested on its own — it belongs to a `.cue`
+    // pair, and the `.cue` is the entry that imports and launches. So any row
+    // carrying a skip reason here is genuinely unsupported.
+    if media.skip_reason.is_some() {
+        return Err(AppError::new(
+            "MEDIA_MISSING",
+            media
+                .skip_reason
+                .clone()
+                .unwrap_or_else(|| "This media cannot be launched".into()),
+        ));
+    }
+    if system == "xbox360" {
+        let identity = marquee_media::xbox360::inspect(&media.path)?;
+        if media.serial.as_deref() != Some(identity.title_id.as_str()) {
+            return Err(AppError::new(
+                "MEDIA_CHANGED",
+                "Xbox 360 disc identity changed. Rescan before launching.",
+            ));
+        }
+    }
+    let runner = runner_for(db, edition_id, &system, &media)?;
+    // A multi-disc game starts from its playlist, whichever disc was asked for.
+    let mut image = media.path.clone();
+    let mut disc_set = false;
+    if runner.kind == RunnerKind::Duckstation {
+        if let Some(data_dir) = data_dir {
+            if let Some(discs) = crate::library::disc_set(db, edition_id)? {
+                image = crate::discs::write_playlist(data_dir, &discs)?;
+                disc_set = true;
+            }
+        }
+    }
+    let mut argv = runners::launch_argv(&runner, &image, extra_args, fullscreen)?;
+    // Both shadPS4 builds Marquee sets up share one data folder.
+    if system == "ps4" && runner.source == "marquee" && runner.id.contains("shadps4") {
+        if let (Some(data), Some(serial)) = (data_dir, media.serial.as_deref()) {
+            let ignore_update = crate::game_version::prepare(
+                db,
+                edition_id,
+                &media.path,
+                serial,
+                &data.join("shadps4/xdg-data/shadPS4"),
+                &data.join("shadps4/versions"),
+            )?;
+            if ignore_update {
+                argv.insert(
+                    runner.command.len(),
+                    crate::game_version::IGNORE_UPDATE_ARG.into(),
+                );
+            }
+        }
+    }
+    let isolate = runners::uses_marquee_prefix(&runner);
+    // Pair the game with a BIOS of its own region. Best effort: no match,
+    // no settings file yet, or any error simply leaves PCSX2's own choice.
+    if isolate && runner.kind == RunnerKind::Pcsx2 {
+        if let Some(home) = xdg_config {
+            let _ = crate::bios::select_for_pcsx2(home, media.region.as_deref());
+        }
+    }
+    // Marquee's DuckStation carries its own XDG_CONFIG_HOME in the command
+    // (`env XDG_CONFIG_HOME=… <program>`); skip its first-run wizard there.
+    if runner.kind == RunnerKind::Duckstation && runner.source == "marquee" {
+        if let Some(home) = runner
+            .command
+            .iter()
+            .find_map(|a| a.strip_prefix("XDG_CONFIG_HOME="))
+        {
+            let _ = crate::profiles::prepare(Path::new(home));
+            if disc_set {
+                let _ = crate::bios::duckstation_disc_controls(Path::new(home));
+            }
+        }
+    }
+    // Generic catalogue emulators: write the entry's seed files (first-run
+    // wizard suppression) into the config folder the command points at.
+    if runner.kind == RunnerKind::Emulator && runner.source == "marquee" {
+        let home = runner
+            .command
+            .iter()
+            .find_map(|a| a.strip_prefix("XDG_CONFIG_HOME="));
+        if let (Some(home), Some(def)) = (home, runners::emulator_for_runner(&runner.id)) {
+            crate::emulators::seed_config(&def, Path::new(home));
+        }
+    }
+    Ok(Prepared {
+        argv,
+        xdg_config: xdg_config.filter(|_| isolate).map(Path::to_path_buf),
+        system,
+        game_file: media.path.clone(),
+        runner,
+    })
+}
+
 pub fn launch(
     db: Arc<Mutex<Db>>,
     edition_id: &str,
@@ -55,114 +217,36 @@ pub fn launch(
     data_dir: Option<&Path>,
     lease: Arc<crate::instance::InstanceLock>,
 ) -> Result<Session> {
-    let (session, argv, runner_kind, isolate, system, game_file) = {
+    let (session, prepared) = {
         let db = db.lock().unwrap_or_else(|e| e.into_inner());
         if db.running_session()?.is_some() || crate::port_sessions::has_running(&db.conn)? {
             return Err(AppError::new("LAUNCH_BUSY", "a game is already running"));
         }
-        let edition = db
-            .edition_by_id(edition_id)?
-            .ok_or_else(|| AppError::new("MEDIA_MISSING", "title is not in the library"))?;
-        let system = edition.system.clone();
-        let media = library::find_media_for_edition(&db, edition_id)?
-            .ok_or_else(|| AppError::new("MEDIA_MISSING", "no disc is attached to this title"))?;
-        if !media.available {
-            return Err(AppError::new(
-                "MEDIA_MISSING",
-                media.skip_reason.clone().unwrap_or_else(|| {
-                    format!("disc file is missing: {}", path_display(&media.path))
-                }),
-            )
-            .with_context(json!({ "path": path_display(&media.path) })));
-        }
-        // A `.bin` track is never ingested on its own — it belongs to a `.cue`
-        // pair, and the `.cue` is the entry that imports and launches. So any row
-        // carrying a skip reason here is genuinely unsupported.
-        if media.skip_reason.is_some() {
-            return Err(AppError::new(
-                "MEDIA_MISSING",
-                media
-                    .skip_reason
-                    .clone()
-                    .unwrap_or_else(|| "This media cannot be launched".into()),
-            ));
-        }
-        if system == "xbox360" {
-            let identity = marquee_media::xbox360::inspect(&media.path)?;
-            if media.serial.as_deref() != Some(identity.title_id.as_str()) {
-                return Err(AppError::new(
-                    "MEDIA_CHANGED",
-                    "Xbox 360 disc identity changed. Rescan before launching.",
-                ));
-            }
-        }
-        let runners = runners::snapshot(&db)?;
-        // The stored selection is a hint for one emulator family; only honour it
-        // when it matches this title's system, so a PS2 pin cannot hijack a PS1
-        // launch (and vice versa).
-        let legacy = db.get_setting("selected_runner_id")?;
-        let selected = db
-            .get_setting(&format!("selected_runner.{system}"))?
-            .or_else(|| {
-                runners::selection_for(&runners, legacy.as_deref(), &system)
-                    .filter(|id| runners.iter().any(|r| r.id == *id && r.available))
-                    .map(str::to_owned)
-            });
-        let profile = db.profile_runner(edition_id)?;
-        // A runner made for this title beats the system-wide choice, never the
-        // owner's choice for this game.
-        let titled = media
-            .serial
-            .as_deref()
-            .and_then(|serial| runners::for_title(&runners, &system, serial))
-            .map(str::to_owned);
-        let selected = titled.or(selected);
-        let runner =
-            runners::resolve(&runners, &system, profile.as_deref(), selected.as_deref())?.clone();
-        runners::require_launchable(&runner)?;
         // MARQUEE_DISPLAY_MODE overrides the saved mode for one launch (play checks).
         let mode = std::env::var("MARQUEE_DISPLAY_MODE")
             .ok()
             .or(db.get_setting("display_mode")?);
-        let fullscreen = mode.as_deref() == Some("fullscreen");
-        // A multi-disc game starts from its playlist, whichever disc was asked for.
-        let mut image = media.path.clone();
-        let mut disc_set = false;
-        if runner.kind == RunnerKind::Duckstation {
-            if let Some(data_dir) = data_dir {
-                if let Some(discs) = crate::library::disc_set(&db, edition_id)? {
-                    image = crate::discs::write_playlist(data_dir, &discs)?;
-                    disc_set = true;
-                }
-            }
-        }
-        let mut argv = runners::launch_argv(&runner, &image, extra_args, fullscreen)?;
-        // Both shadPS4 builds Marquee sets up share one data folder.
-        if system == "ps4" && runner.source == "marquee" && runner.id.contains("shadps4") {
-            if let (Some(data), Some(serial)) = (data_dir, media.serial.as_deref()) {
-                let ignore_update = crate::game_version::prepare(
-                    &db,
-                    edition_id,
-                    &media.path,
-                    serial,
-                    &data.join("shadps4/xdg-data/shadPS4"),
-                    &data.join("shadps4/versions"),
-                )?;
-                if ignore_update {
-                    argv.insert(
-                        runner.command.len(),
-                        crate::game_version::IGNORE_UPDATE_ARG.into(),
-                    );
-                }
-            }
-        }
+        let prepared = prepare(
+            &db,
+            edition_id,
+            extra_args,
+            mode.as_deref() == Some("fullscreen"),
+            xdg_config.as_deref(),
+            data_dir,
+        )?;
         let session_id = Uuid::new_v4().to_string();
         let started = now_rfc3339();
-        db.insert_session(&session_id, edition_id, &runner.id, &started, "running")?;
+        db.insert_session(
+            &session_id,
+            edition_id,
+            &prepared.runner.id,
+            &started,
+            "running",
+        )?;
         let session = Session {
             id: session_id,
             edition_id: edition_id.to_string(),
-            runner_id: runner.id.clone(),
+            runner_id: prepared.runner.id.clone(),
             started_at: started,
             ended_at: None,
             duration_seconds: None,
@@ -172,48 +256,16 @@ pub fn launch(
             port_id: None,
             mode: "local".into(),
         };
-        let isolate = runners::uses_marquee_prefix(&runner);
-        // Pair the game with a BIOS of its own region. Best effort: no match,
-        // no settings file yet, or any error simply leaves PCSX2's own choice.
-        if isolate && runner.kind == RunnerKind::Pcsx2 {
-            if let Some(home) = xdg_config.as_deref() {
-                let _ = crate::bios::select_for_pcsx2(home, media.region.as_deref());
-            }
-        }
-        // Marquee's DuckStation carries its own XDG_CONFIG_HOME in the command
-        // (`env XDG_CONFIG_HOME=… <program>`); skip its first-run wizard there.
-        if runner.kind == RunnerKind::Duckstation && runner.source == "marquee" {
-            if let Some(home) = runner
-                .command
-                .iter()
-                .find_map(|a| a.strip_prefix("XDG_CONFIG_HOME="))
-            {
-                let _ = crate::profiles::prepare(Path::new(home));
-                if disc_set {
-                    let _ = crate::bios::duckstation_disc_controls(Path::new(home));
-                }
-            }
-        }
-        // Generic catalogue emulators: write the entry's seed files (first-run
-        // wizard suppression) into the config folder the command points at.
-        if runner.kind == RunnerKind::Emulator && runner.source == "marquee" {
-            let home = runner
-                .command
-                .iter()
-                .find_map(|a| a.strip_prefix("XDG_CONFIG_HOME="));
-            if let (Some(home), Some(def)) = (home, runners::emulator_for_runner(&runner.id)) {
-                crate::emulators::seed_config(&def, Path::new(home));
-            }
-        }
-        (
-            session,
-            argv,
-            runner.kind,
-            isolate,
-            system,
-            media.path.clone(),
-        )
+        (session, prepared)
     };
+    let Prepared {
+        runner,
+        argv,
+        xdg_config,
+        system,
+        game_file,
+    } = prepared;
+    let runner_kind = runner.kind;
 
     sink.emit(crate::model::CoreEvent::SessionStarted {
         session: session.clone(),
@@ -225,11 +277,7 @@ pub fn launch(
     let log = data_dir
         .filter(|_| matches!(system.as_str(), "windows" | "renpy" | "ps5"))
         .map(|data| data.join("logs/launch").join(format!("{edition_id}.log")));
-    let child = spawn(
-        &argv,
-        if isolate { xdg_config.as_deref() } else { None },
-        log.as_deref(),
-    );
+    let child = spawn(&argv, xdg_config.as_deref(), log.as_deref());
     match child {
         Ok(mut child) => {
             let identity = ProcessIdentity::read(child.id());
@@ -310,7 +358,7 @@ pub fn launch(
 }
 
 /// A failure message with the last line the game printed and where the rest is.
-fn with_log(error: &str, log: &Path) -> String {
+pub(crate) fn with_log(error: &str, log: &Path) -> String {
     use std::io::{Read, Seek, SeekFrom};
     let mut tail = Vec::new();
     if let Ok(mut file) = std::fs::File::open(log) {

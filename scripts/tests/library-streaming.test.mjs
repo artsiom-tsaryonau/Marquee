@@ -40,29 +40,44 @@ with tempfile.TemporaryDirectory() as d:
   assert.equal(r.status,0,r.stderr);
 });
 
-test('stream launch manifests cannot inject shell commands or arbitrary executable argv',()=>{
+test('the container keeps its screen for as long as the game holds its lock',()=>{
+ const r=spawnSync('python3',['-c',`
+import fcntl,runpy,tempfile,threading,time
+from pathlib import Path
+game=runpy.run_path('catalog/streaming/library/library-game.py')
+told=game['describe']({'WAYLAND_DISPLAY':'wayland-1','PULSE_SINK':'sink','GAMESCOPE_WIDTH':'1280','GAMESCOPE_HEIGHT':'0'})
+assert told=={'display':'wayland-1','sink':'sink','width':1280,'height':1080,'refresh':60}
+with tempfile.TemporaryDirectory() as d:
+ screen,lease=Path(d)/'screen.json',Path(d)/'game.lock'
+ screen.write_text('{}')
+ def waiting(patience=5):
+  t=threading.Thread(target=game['wait'],args=(screen,lease,patience,0.01)); t.start(); return t
+ t=waiting(0.05); t.join(2); assert not t.is_alive(),'no game came'
+ with lease.open('a') as held:
+  fcntl.flock(held,fcntl.LOCK_EX)
+  t=waiting(0.05); time.sleep(0.2); assert t.is_alive()
+  screen.unlink(); time.sleep(0.1); assert t.is_alive(),'a running game keeps it'
+ t.join(2); assert not t.is_alive(),'the game ended'
+ t=waiting(); t.join(2); assert not t.is_alive(),'the invitation was taken back'
+`],{encoding:'utf8'});
+ assert.equal(r.status,0,r.stderr);
+});
+
+test('a streamed game finds the streamed controllers and no others',()=>{
  const r=spawnSync('python3',['-c',`
 import runpy,tempfile
 from pathlib import Path
-from unittest.mock import patch
-launcher=runpy.run_path('catalog/streaming/library/library-game.py')['launch']
-template=runpy.run_path('catalog/streaming/xenia/xenia-game.py')
-blastem=runpy.run_path('catalog/streaming/sonic/game.py')
+stage=runpy.run_path('catalog/streaming/library/stage.py')
+def device(name,handlers): return 'I: Bus=0003\\nN: Name="%s"\\nH: Handlers=%s \\n'%(name,handlers)
+text='\\n'.join([device('Keychron  Keychron Link ','event4 js0'),device('Wolf X-Box One (virtual) pad','event22 js1'),
+ device('Wolf mouse (virtual)','mouse2 event23'),device('Video Bus','kbd event8')])
+wanted=stage['streamed'](text)
+assert wanted=={'event22'},wanted
 with tempfile.TemporaryDirectory() as d:
- root=Path(d);(root/'config').mkdir()
- with patch('runpy.run_path',return_value=template):
-  args,env=launcher({'schema_version':1,'adapter':'xenia','argv':['/bin/sh','-c','touch /bad']},root)
- assert '--target=/games/game.iso' in args and '/bin/sh' not in args
- assert 'DISPLAY' not in env and env['SDL_VIDEODRIVER']=='wayland'
- sample='save_path $USERDATA/blastem/$ROMNAME\\nscreenshot_path $HOME\\nvgm_path $HOME\\n\\t\\tl ui.load_state'
- with patch('runpy.run_path',return_value=blastem),patch.object(Path,'read_text',return_value=sample):
-  args,env=launcher({'schema_version':1,'adapter':'blastem'},root)
- assert env['HOME']==str(root)
- assert (root/'.config/blastem/blastem.cfg').exists()
- assert args[-1]=='/games/game.md'
- try:launcher({'schema_version':1,'adapter':'arbitrary'},root)
- except RuntimeError:pass
- else:raise AssertionError('Unknown adapter accepted')
+ pads=Path(d); (pads/'all').mkdir(); (pads/'all/event22').write_text('pad'); (pads/'event9').symlink_to('all/event9')
+ assert stage['link'](pads,wanted)
+ assert [p.name for p in pads.glob('event*')]==['event22'] and (pads/'event22').read_text()=='pad'
+ assert not stage['link'](pads,set()) and not list(pads.glob('event*'))
 `],{encoding:'utf8'});
  assert.equal(r.status,0,r.stderr);
 });

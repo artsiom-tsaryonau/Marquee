@@ -1,10 +1,24 @@
 # Marquee roadmap
 
-Updated 2026-11-29. This document owns product priority and open work.
+Updated 2026-12-24. This document owns product priority and open work.
 Per-game results live only in the compatibility registry,
 [`catalog/compat.json`](../catalog/compat.json) (`marquee compat` joins it with
 the library). Task-level status lives in the [feature plan](FEATURE_PLAN.md#tracker).
 Finished work and superseded priorities are in git history and the owning guides.
+
+## Where to continue (2026-12-24)
+
+1. **Games on the TV and phone app.** NES, SNES and Mega Drive work in the Android
+   emulator. The numbered next steps are in row ML9 of the
+   [media library plan](MEDIA_LIBRARY.md#delivery-and-acceptance), the state per console
+   in [private screen](HEADLESS_STREAMING.md#consoles-on-a-tv-or-phone). First: SELECT and
+   SNES X/Y in Mesen, then the Xbox 360 controller.
+2. **PlayStation 4 and 5: paused** until the owner says so. `kytyps5-fixed` revision 8
+   (ASTRO BOT past its opening) is in the working tree, not committed. Before committing:
+   run PRAGMATA again and measure Demon's Souls. Then: The Order: 1886 without its own
+   emulator, a newer shadPS4, Ghost of Tsushima, Gran Turismo Sport.
+3. **Later:** music folders used in place (ML2), translated subtitles from a local model,
+   correcting a wrong film match (ML7), one page per story (ML8).
 
 ## Product decision
 
@@ -360,10 +374,9 @@ their result goes to the registry or the owning guide.
   controller acceptance also waits for hardware.
 - **Films, and one TV app for games, films and music** (owner, 2026-12-23):
   films play on this PC, with posters, popular titles and subtitles. The app for
-  TVs and phones shows films, series, music and pictures and plays Mega Drive games
-  with touch buttons (2026-12-24, Android emulator); a game moves from one screen to
-  the other. Next: more consoles, NES first. Rows ML3 and ML7
-  to ML9 in the
+  TVs and phones shows films, series, music and pictures and plays Mega Drive, NES and
+  SNES games with touch buttons (2026-12-24, Android emulator); a game moves from one
+  screen to the other. Next steps: rows ML7 to ML9 in the
   [media library plan](MEDIA_LIBRARY.md#delivery-and-acceptance).
 - **Everything else not listed above:** soundtrack downloads and hosted media,
   metadata enrichment, Quiver catalogue search, remaining ports, the normalized

@@ -35,7 +35,7 @@
       "checked": "2026-12-13",
       "runner": "shadps4-ngs2",
       "note": "1.00, on Marquee's patched build (revision 11), with precise readbacks. Arcade single race on Dragon Trail in the right colours (no more red tint since revision 6); menus with the 3D car in the showroom; idle showcase. Revision 6 also fixed the texture cache bugs that faulted the card and once froze the PC. Some showcase shots show a darker top-left quarter. Races start (revisions 8 and 9, 2026-12-09/10: 6 of 6 scripted tries drove into the race with sound, a 5-minute race to the final lap on revision 9; before, the game hung on the pre-race screen after Start waiting for stopped menu-music voices). Revision 7 fixed a boot stall. A rare dark screen at the second intro clip (video player never ending the clip) is fixed in revision 11. 60 fps in menus; about 35 fps in a race on revision 10 (27 on revision 9). 1.00 offline offers Arcade Mode only. Update 1.69 (revision 13; pick the version on the game's page) boots to a menu with Campaign and drove an Arcade race; menus, showroom, dealership and car previews render (revision 14), except a green wash in the outdoor colour preview. Revision 15 (2026-12-13): the race runs at full speed (it was 0.41 of real time with 63 job threads), 23-49 fps at Northern Isle; getting a new car pauses about 6 s. Cross (N) confirms, R2 (O) accelerates. Sound recorded, not listened to.",
-      "upstream": "shadPS4's Linux report: nothing (does not start)."
+      "upstream": "Checked 2026-12-24: shadPS4's Linux report moved to in-game this month, below 10 FPS with texture errors; its Windows report still says nothing runs."
     },
     {
       "system": "ps4",
@@ -44,7 +44,7 @@
       "checked": "2026-12-03",
       "note": "Moved to Marquee's patched shadPS4 2026-12-03: New Game, save prompt (Enter), Sarah prologue walking. 60 FPS. Seeded 2-second assert patch, precise readbacks, pipeline cache.",
       "runner": "shadps4-ngs2",
-      "upstream": "shadPS4's Linux report says nothing runs (updated 2026-09-02).",
+      "upstream": "Checked 2026-12-24: shadPS4's Linux report says nothing runs, Windows reaches menus; one comment (2026-09-02) says it works with precise readbacks.",
       "title": "The Last of Us Remastered"
     },
     {
@@ -849,7 +849,7 @@
       "checked": "2026-12-10",
       "runner": "kytyps5",
       "note": "Official KytyPS5 2026-11-26-61db2f8, hidden check: Story, new game, character select, first level; walked, attacked, defeated enemies and scored. 60 fps by the window title. Sound recorded (not listened to). The title screen times out into the intro. Unpacked from a debug (unencrypted) package. Online features are unavailable (no network). Saving and loading across restarts not checked. 2026-12-02: no longer passes the title screen on either build, with the hidden driver or a real keyboard. The emulator gets the keys, but the game never opens a pad (no PadOpen call in the emulator log; Guilty Gear opens one). 2026-12-03: cause found and fixed in catalog/source-builds/kytyps5-fixed (user-service-init.patch): the game polls the user service before initialising it, and the emulator's early login left it unable to seat the player (\"Couldn't assign user 1000 to player slot!\"). Through Play on that build: Press any button, Story, New Game, character select, intro, fighting in the first level at 60 fps. 2026-12-10: saves work across a restart (a new story writes /savedata0/GameSave.sav; Music Volume set to 65 was still 65 after restarting); Continue needs a finished episode, which was not reached. Skipping the intro video with a key closed the emulator 3 of 7 times (the game closes the video player while its audio thread still polls it); fixed in kytyps5-fixed revision 5 (8 of 8 skips reached the menu). Sound recorded again after the launcher's private sound server stopped finding AirPlay outputs (2026-12-10).",
-      "upstream": "No KytyPS5 report found on 2026-11-29.",
+      "upstream": "No KytyPS5 report found on 2026-12-24.",
       "title": "Teenage Mutant Ninja Turtles: Shredder's Revenge"
     },
     {
@@ -859,7 +859,7 @@
       "checked": "2026-11-29",
       "runner": "kytyps5",
       "note": "Official KytyPS5 2026-11-26-61db2f8, hidden check: title, offline notice, guide pop-ups, then the first-run tutorial fight (Sol Badguy against Ky Kiske): moved and attacked, damaged the opponent and reached the next lesson. 60 fps by the window title. Sound recorded (not listened to). Network Mode needs PlayStation Network and was not used. Not checked: a Versus or Arcade match, saving across a restart, a longer session. Stutter not measured. 2026-12-02: on the RE Engine build (PRAGMATA's, pull request 1495) it also reaches the tutorial fight with keys and a right picture, but at about 34 fps against 60 on official at the same point (both measured that day, hidden checks), so it stays on official. 2026-12-03: same tutorial fight on catalog/source-builds/kytyps5-fixed through Play: 59-60 fps, as on the release.",
-      "upstream": "No KytyPS5 report found on 2026-11-29.",
+      "upstream": "No KytyPS5 report found on 2026-12-24.",
       "title": "Guilty Gear -Strive-"
     },
     {
@@ -870,7 +870,7 @@
       "checked": "2026-12-03",
       "runner": "kytyps5",
       "note": "Needs the local build from catalog/source-builds/kytyps5-fixed (official 61db2f8 with Marquee's patch: the release skips one of the game's compute clears and hangs while loading, Xid 109). Through normal Play on that build: title, intro, and walking in the first corridor and the lobby after it; 12-15 fps there since revision 4 (10-12 before), limited by CPU waits on the GPU and draw recording, not the card. Two of three hidden runs reached the title (the third loaded fully but missed the timed check; no Xid). Analytics consent declined. Saves, sound heard and later areas not checked.",
-      "upstream": "KytyPS5 issue 292 (2026-08-24, Windows, older build): does not boot. PR 1495 names the game."
+      "upstream": "Checked 2026-12-24: KytyPS5 issue 292 (Windows, 2026-08-24) says it does not boot. PR 1495, still open, names the game."
     },
     {
       "system": "ps1",
@@ -1006,6 +1006,7 @@
       "status": "gameplay",
       "checked": "2026-12-10",
       "runner": "shadps4-ngs2",
+      "upstream": "Checked 2026-12-24: shadPS4's Linux and Windows reports say nothing runs; the newest comment (2026-10-03) crashes after the language menu.",
       "note": "Base 1.00 on Marquee's patched shadPS4 (revision 12) with precise readbacks: the opening boat chase (drove and steered), the crash into the sea and swimming underwater, with sound. The save-slot window at New Game needs a mouse click. Menu backgrounds show blocky colours. Cross is N, R2 is O. Only the opening was played.",
       "title": "Uncharted 4: A Thief's End"
     },

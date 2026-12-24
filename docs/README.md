@@ -51,7 +51,7 @@ and console-recipe gates are open.
 | [Web and Wayland UX review, 2 December](UX_AUDIT_2026-12-02.md) | Screenshot/source findings, game-page task order, mobile labels, layout schematic and remaining live acceptance |
 | [Soundtracks](SOUNDTRACKS.md), [YouTube OST](YOUTUBE_OST.md) | Game OST tab, local player, storage/media access and companion acquisition notes |
 | [Media library](MEDIA_LIBRARY.md) | Global Music destination, local game extras and remote-media roadmap |
-| [Streaming viewer](STREAMING_VIEWER.md), [streaming game pilot](STREAMING_GAME_PILOT.md) | Owned receiver lifetime and Sonic/ST2 keyboard-mouse contract |
+| [Private screen](HEADLESS_STREAMING.md), [streaming viewer](STREAMING_VIEWER.md) | How a streamed game runs and which consoles work on a TV or phone; the viewer on this computer |
 | [Archive preparation](INTAKE.md) | Implemented persistent ZIP/7z/RAR preparation, CLI/API/UI, recovery evidence and legacy intake |
 | [Torrents](TORRENTS.md) | Current embedded transport, history, private/public policy and remaining limits |
 | [Purple](PURPLE.md) | Narrow managed recipe and unverified game compatibility |

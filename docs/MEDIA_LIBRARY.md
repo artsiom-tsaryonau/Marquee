@@ -266,7 +266,7 @@ second catalogue or acquisition manager.
 | ML5 | Session and output controls | Show where music plays; separate queues by playback session; explicit transfer/control of an authorized session, with pause/reconnect behavior tested and no accidental host playback |
 | ML7 | Films and series | Done 2026-12-23: own folders, conversion, resume, Enhance, posters, descriptions, episode names, trailers, popular titles, audio tracks, subtitles (text, pictures, written by AI), sharing between your own devices. Next: correcting a wrong match; translated subtitles; sharing episodes and subtitle files |
 | ML8 | One page per story | A game's page shows its trailer, soundtrack and the films or series based on it, and the film's page links back |
-| ML9 | One app for TVs and phones: games, films, music, pictures (owner, 2026-12-23) | In progress in its own GPL-3.0 repository, `marquee-tv`, a fork of moonlight-android. One design of our own for both: tabs at the bottom on a phone, at the top with remote selection on a TV. Works in the Android emulator (2026-12-24): finding and pairing the computer, home, films, series, playing and seeking, music with a bar that stays, pictures, and games: Sonic 2 started on the phone with our own touch buttons, continued on the TV in the same level, and ended from there. Touch buttons follow the console and give way to a real controller. Next: **more consoles** (NES, then one general way for the rest); an Xbox 360 game; player buttons and stream settings in the same design; subtitles and converted films. The emulators are the acceptance: no test on a real TV or phone is planned (owner, 2026-12-24). Speaking Jellyfin's protocol, for TVs without Android, stays the alternative: from its behaviour and public API, no GPL-2.0 code copied |
+| ML9 | One app for TVs and phones: games, films, music, pictures (owner, 2026-12-23) | In progress in its own GPL-3.0 repository, `marquee-tv`, a fork of moonlight-android. One design of our own for both: tabs at the bottom on a phone, at the top with remote selection on a TV. Works in the Android emulator (2026-12-24): finding and pairing the computer, home, films, series, playing and seeking, music with a bar that stays, pictures, and games: Sonic 2 started on the phone with our own touch buttons, continued on the TV in the same level, and ended from there. Touch buttons follow the console and give way to a real controller. Since then every installed emulator can run on the private screen, NES and SNES games play with their own touch buttons (red B A, coloured diamond), and the emulator's menu bar no longer shows. **Continue here:** 1. SELECT and SNES X/Y in Mesen's settings, then a GB, GBC and PC Engine game; 2. an Xbox 360 game (Sonic Adventure): sticks and triggers, then `gamepad` in `catalog/emulators/xenia.json`; 3. controller settings for N64 (RMG) and GameCube (Dolphin), with their own buttons; 4. NES and SNES on the TV, and a save surviving End game; 5. player buttons, stream settings, messages and the waiting picture in the same design; the computer's name instead of its address; 6. subtitles and converted films. The emulators are the acceptance: no test on a real TV or phone is planned (owner, 2026-12-24). Speaking Jellyfin's protocol, for TVs without Android, stays the alternative: from its behaviour and public API, no GPL-2.0 code copied |
 | ML6 | Optional providers and expansion | Jellyfin adapter, reviewed acquisition jobs and additional media types only after their own interoperability, format and resource limits pass |
 
 Metadata and artwork improve recognition; they never gate local Play. Follow
@@ -298,8 +298,9 @@ It is off until **Settings → Local sharing → TV and phone** turns it on.
 
 The game runs on this computer's private screen
 ([headless streaming](HEADLESS_STREAMING.md)) and the device receives it as a
-Moonlight stream. So far Mega Drive and Xbox 360 games have a prepared emulator;
-the others are in the list to look at.
+Moonlight stream, with the same settings and saves as local Play. Mega Drive, NES, SNES,
+GB, GBC and PC Engine games can be started; the others are in the list to look at
+([state per console](HEADLESS_STREAMING.md#consoles-on-a-tv-or-phone)).
 
 - **No second pairing.** All paired devices share one certificate for the streaming
   host, handed over on the encrypted connection (`game_key`). Removing a device makes
@@ -310,7 +311,7 @@ the others are in the list to look at.
 - **Open ports.** While such a game runs, 47984, 47989 and 48010 (TCP) and 47999,
   48100 and 48200 (UDP) listen on the home network, for that certificate only.
 - **Controllers.** A device's controller, or its touch buttons, becomes a virtual Xbox
-  controller of this computer: the container gets `/dev/uinput` and reads `/dev/input`.
+  controller of this computer: the container gets `/dev/uinput`.
   Other programs here can see that controller too. Mouse, keyboard and touch stay
   inside the private screen; Wolf's test stream, which would make a mouse and keyboard
   for the whole computer, is left out of this host. Other joysticks are hidden from the

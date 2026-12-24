@@ -66,7 +66,7 @@
     </section>{/if}
     <section class="glass-panel panel">
       <h2 tabindex="-1" id="library-streams-heading">Headless library games</h2>
-      <p>Choose Stream beside Play for supported Genesis/BlastEm and Xbox 360/Xenia games. Games render on a private virtual display and keep separate streaming saves. Closing the viewer keeps the game running.</p>
+      <p>Choose Stream beside Play. The game runs on a private screen with the same settings and saves as Play. Closing the viewer keeps it running.</p>
       {#if snapshot.headless?.busy}<p role="status">Preparing the headless host…</p>{/if}
       {#if snapshot.headless?.reason}<p class="hint">{snapshot.headless.reason}</p>{/if}
       {#if snapshot.headless?.error}<p class="error" role="alert">{snapshot.headless.error.message}</p>{/if}
@@ -122,7 +122,7 @@
       <div class="games">{#each snapshot.host?.apps ?? [] as game (game.id)}
         <article class="glass-panel panel"><h3>{game.title}</h3><button class="btn primary" data-nav disabled={occupied || !snapshot.receiver_installed} onclick={() => { music.pauseForGame(); void controls.act(() => app.api.streamingOpenViewer(game.id)); }}>Open viewer</button></article>
       {:else}<p class="hint">{snapshot.host ? 'No games are configured on this host.' : 'Connect a local host to see its games.'}</p>{/each}</div>
-      <p class="hint">Library Stream launches publish one selected game on the owned host. Other configured host apps remain available on external hosts. Additional emulator adapters and physical controller testing remain open.</p>
+      <p class="hint">One game runs at a time on Marquee's own host. Apps of other hosts stay available. Not every emulator is set up for a controller yet.</p>
     </section>
     <section class="glass-panel panel"><h2 tabindex="-1" id="host-sessions-heading">Host sessions</h2><p class="hint">End game stops its host session and may lose unsaved progress. Use Close viewer to disconnect instead.</p>
       {#each snapshot.host?.sessions ?? [] as session (session.session_id)}

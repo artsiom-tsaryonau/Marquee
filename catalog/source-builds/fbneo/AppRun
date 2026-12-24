@@ -39,7 +39,15 @@ if [[ -n ${XDG_RUNTIME_DIR:-} && -d $XDG_RUNTIME_DIR ]]; then
     mkdir -p "$cache/runtime-v2/pulse"
     chmod 700 "$cache/runtime-v2" "$cache/runtime-v2/pulse"
     args+=(--volume "$cache/runtime-v2:$XDG_RUNTIME_DIR:rw")
-    for socket in "${WAYLAND_DISPLAY:-wayland-0}" pulse/native pipewire-0; do
+    sockets=("${WAYLAND_DISPLAY:-wayland-0}" pulse/native pipewire-0)
+    # Streamed: the private screen's sound and controllers, and nothing of the desktop.
+    if [[ -n ${MARQUEE_STAGE:-} ]]; then
+        sockets=()
+        args+=(--env PULSE_SINK --env SDL_AUDIODRIVER --env SDL_JOYSTICK_DISABLE_UDEV
+            --volume "$MARQUEE_STAGE/pulse/native:$XDG_RUNTIME_DIR/pulse/native"
+            --volume "$MARQUEE_STAGE/pads:/dev/input:ro" --volume /dev/input:/dev/input/all:ro)
+    fi
+    for socket in "${sockets[@]}"; do
         if [[ -S $XDG_RUNTIME_DIR/$socket ]]; then
             args+=(--volume "$XDG_RUNTIME_DIR/$socket:$XDG_RUNTIME_DIR/$socket:ro")
         fi
@@ -74,6 +82,9 @@ if [[ -n $rom ]]; then
 else
     forward+=(-menu)
 fi
-# No -joy: it maps every control to a gamepad, which leaves the keyboard dead,
-# and this container is not given the host's input devices.
+# -joy maps every control to a gamepad, which leaves the keyboard dead. Only a streamed
+# game has a controller in here.
+if [[ -n ${MARQUEE_STAGE:-} ]] && compgen -G "$MARQUEE_STAGE/pads/event*" >/dev/null; then
+    forward+=(-joy)
+fi
 exec podman "${args[@]}" "$image" fbneo -integerscale "${forward[@]}"

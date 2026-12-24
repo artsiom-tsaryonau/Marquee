@@ -266,11 +266,6 @@ enum StreamingCmd {
     ViewerStatus,
     /// Disconnect only Marquee's owned reference viewer; leave the game running
     DisconnectViewer,
-    /// Compose the explicit Sonic acceptance image from reviewed local Wolf/BlastEm builds
-    GamePilotBuild {
-        #[arg(long)]
-        blastem_dir: PathBuf,
-    },
     /// Install the checksum-pinned optional Moonlight reference receiver; no window is opened
     ReceiverInstall,
     /// Read the managed reference receiver receipt without opening the library
@@ -692,7 +687,6 @@ fn streaming(
             | StreamingCmd::View { .. }
             | StreamingCmd::ViewerStatus
             | StreamingCmd::DisconnectViewer
-            | StreamingCmd::GamePilotBuild { .. }
             | StreamingCmd::ReceiverInstall
             | StreamingCmd::ReceiverStatus
             | StreamingCmd::RuntimeStatus
@@ -713,13 +707,6 @@ fn streaming(
             StreamingCmd::ViewerStatus => marquee_core::streaming::viewer::status(&paths.data_dir)?,
             StreamingCmd::DisconnectViewer => {
                 marquee_core::streaming::viewer::disconnect(&paths.data_dir)?
-            }
-            StreamingCmd::GamePilotBuild { blastem_dir } => {
-                marquee_core::streaming::game_pilot::build(
-                    &paths.data_dir,
-                    blastem_dir,
-                    &std::sync::atomic::AtomicBool::new(false),
-                )?
             }
             StreamingCmd::ReceiverInstall => {
                 serde_json::to_value(marquee_core::streaming::receiver::install(
@@ -768,7 +755,6 @@ fn streaming(
         | StreamingCmd::View { .. }
         | StreamingCmd::ViewerStatus
         | StreamingCmd::DisconnectViewer
-        | StreamingCmd::GamePilotBuild { .. }
         | StreamingCmd::ReceiverInstall
         | StreamingCmd::ReceiverStatus
         | StreamingCmd::RuntimeStatus

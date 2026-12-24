@@ -13,5 +13,5 @@ export function streamingOverview(state: StreamingState, runtime: RuntimeStatus 
   if (!runtime) return { title: 'Streaming status needs checking', text: 'Refresh to check the managed runtime before starting setup.', action: 'refresh', label: 'Check status' };
   if (runtime.error) return { title: 'Streaming runtime needs attention', text: 'Review the runtime error and diagnostics before retrying setup.', action: 'runtime-diagnostics', label: 'Review diagnostics' };
   if (!runtime.receipt) return { title: 'Prepare library streaming', text: 'Build the managed runtime used by supported library games. Advanced compatibility checks are available below.', action: 'build-runtime', label: 'Prepare runtime' };
-  return { title: 'Start a stream from your library', text: 'Open a supported Genesis/BlastEm or Xbox 360/Xenia game and choose Stream. The prepared runtime is used to start a host for that game.', action: 'library', label: 'Open game library' };
+  return { title: 'Start a stream from your library', text: 'Open a game and choose Stream. Marquee starts it on a private screen.', action: 'library', label: 'Open game library' };
 }
