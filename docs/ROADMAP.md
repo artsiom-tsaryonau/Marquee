@@ -8,26 +8,41 @@ Finished work and superseded priorities are in git history and the owning guides
 
 ## Where to continue (2026-12-24)
 
-1. **Games on the TV and phone app.** Mega Drive, NES, SNES, GBC, N64, GameCube, Xbox 360,
-   PS1, PS2 and PS3 games play in the Android emulator. The numbered next steps are in row ML9 of the
-   [media library plan](MEDIA_LIBRARY.md#delivery-and-acceptance), the state per console
-   in [private screen](HEADLESS_STREAMING.md#consoles-on-a-tv-or-phone). First: the
-   consoles not tried yet.
-2. **PlayStation 4 and 5: paused** until the owner says so. `kytyps5-fixed` revision 8
-   (ASTRO BOT past its opening) is in the working tree, not committed. Before committing:
-   run PRAGMATA again and measure Demon's Souls. Then: The Order: 1886 without its own
-   emulator, a newer shadPS4, Ghost of Tsushima, Gran Turismo Sport.
-3. **Films on the TV and phone.** Wide pictures, search, sorting and our own player (small
-   pictures while seeking, skipping intros, subtitle styles) are done; what Jellyfin has
-   and Marquee does not is listed in the same row ML9. First: the "Watch next" row.
-4. **The owner's Intel MacBook** (2026-12-24). First an iPhone app there, in its own
-   repository from moonlight-ios, with the same
-   [connection](MEDIA_LIBRARY.md#other-devices-in-the-home-network) as the Android app;
-   Xcode 26 is the last for Intel. The MacBook has none of this PC's games, so it can also
-   test [local transfers](TORRENTS.md) and films between two computers. The code is
-   prepared for macOS but was never built there: [steps](../README.md#on-a-mac).
-5. **Later:** music folders used in place (ML2), translated subtitles from a local model,
+The TV and phone app (`marquee-tv`) plays films,
+series, music and pictures, and games of Mega Drive, NES, SNES, GBC, N64, GameCube, Xbox 360,
+PS1, PS2 and PS3, all checked in the Android emulator only. Next, in this order:
+
+1. **"Watch next"** on Android TV's own home screen: carry on with a film or the next
+   episode without opening Marquee first.
+2. **Consoles not tried in the app yet:** Dreamcast, PSP, DS, Saturn, Wii U, Switch, first
+   Xbox, Neo Geo. State per console: [private screen](HEADLESS_STREAMING.md#consoles-on-a-tv-or-phone).
+3. **Loose ends of games in the app:**
+   - more consoles started from the TV (only Mega Drive was);
+   - a save surviving "End game";
+   - changing the disc of a PS1 game from the phone (F8 is on the keyboard only);
+   - GameCube: L, B and the C-stick in a game that uses them;
+   - stream settings, messages and the waiting picture in the app's design. A game that
+     stops while starting can show "Failed to start RTSP handshake" instead of the reason;
+   - the computer's name instead of its address.
+4. **Loose ends of films in the app,** built but not tried: picture subtitles (Blu-ray,
+   DVD), subtitles written by AI, and finding the intro in a real series (so far only
+   generated episodes).
+5. **Extras:** trailers, a slideshow and videos in Pictures, lyrics, wide pictures for games.
+6. **Later:** music folders used in place (ML2), translated subtitles from a local model,
    correcting a wrong film match (ML7), one page per story (ML8).
+
+**Beside it, on the owner's Intel MacBook** (2026-12-24): an iPhone app in its own
+repository, from moonlight-ios, with the same
+[connection](MEDIA_LIBRARY.md#other-devices-in-the-home-network) as the Android app; Xcode
+26 is the last for Intel. The MacBook has none of this PC's games, so it can also test
+[local transfers](TORRENTS.md) and films between two computers. The code is prepared for
+macOS but was never built there: [steps](../README.md#on-a-mac). Known gap: reading and
+converting films calls the `timeout` command, which macOS does not have.
+
+**PlayStation 4 and 5: paused** until the owner says so. `kytyps5-fixed` revision 8
+(ASTRO BOT past its opening) is in the working tree, not committed. Before committing: run
+PRAGMATA again and measure Demon's Souls. Then: The Order: 1886 without its own emulator, a
+newer shadPS4, Ghost of Tsushima, Gran Turismo Sport.
 
 ## Product decision
 
@@ -385,8 +400,7 @@ their result goes to the registry or the owning guide.
   films play on this PC, with posters, popular titles and subtitles. The app for
   TVs and phones shows films, series, music and pictures and plays console
   games up to Xbox 360 and PS3 with touch buttons (2026-12-24, Android emulator); a game moves from one
-  screen to the other. Next steps: rows ML7 to ML9 in the
-  [media library plan](MEDIA_LIBRARY.md#delivery-and-acceptance).
+  screen to the other. Next steps: [where to continue](#where-to-continue-2026-12-24).
 - **Everything else not listed above:** soundtrack downloads and hosted media,
   metadata enrichment, Quiver catalogue search, remaining ports, the normalized
   identity model, and the manager's live-provider and packaging gates.
