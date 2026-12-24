@@ -460,7 +460,7 @@ the address `127.0.0.1:47830`.
 | --- | --- | --- |
 | M0 | Done | `./check.sh` exited 0: simulator unit test passed, `generic/platform=iOS` with `CODE_SIGNING_ALLOWED=NO` built. Device app links Receiver.framework dynamically in Frameworks/, mpv symbols in Marquee.debug.dylib, both arm64, Receiver exports only Objective-C class symbols. Launched on iPhone 17 Pro simulator, iOS 26.3. Not tested on a phone. |
 | M1 | Done | `./check.sh` exited 0: 18 simulator tests against a fake TLS server (wrong and expired code, changed certificate refused with no request and no token sent, removed device, new address with the same fingerprint), unsigned iPhone build succeeded. In the iPhone 17 Pro simulator, iOS 26.3: paired with the owner's server, and connected again by itself after the app was closed and restarted. Not tested on a phone; the local network permission question was not seen in the simulator. |
-| M2 | Not started | |
+| M2 | Done | `./check.sh` exited 0: 34 simulator tests, unsigned iPhone build succeeded. iPhone 17 Pro simulator, iOS 26.3, owner's server, read only: Home, Films, Music, Pictures, Games, Search and Settings, upright and landscape. iPhone 16e simulator with a stand-in server: film and series pages, mark as watched, picture viewer, server stopped, device removed, changed certificate. As on Android, films with `available: false` are hidden. The owner's server has no films, so film pages were not seen with real ones. Scrolling and memory on long lists were not measured. Not tested on a phone. |
 | M3 | Not started | |
 | M4 | Not started | |
 | M5 | Not started | |
