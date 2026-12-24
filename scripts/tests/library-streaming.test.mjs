@@ -15,7 +15,21 @@ with tempfile.TemporaryDirectory() as d:
  assert result['paired_clients']==[{'client_cert':'test'}]
  assert result['profiles'][0]['apps']==[entry['APP']]
  assert p.with_suffix('.before-library.toml').exists()
+ entry['configure'](p,'QUJD')
+ shared=tomllib.loads(p.read_text())['paired_clients']
+ assert shared[0]=={'client_cert':'test'} and shared[1]['app_state_folder']=='marquee-devices'
+ assert '\\nQUJD\\n' in shared[1]['client_cert']
+ with_test=p.read_text()
+ test={'title':'Marquee streaming test','runner':{'type':'process','run_cmd':'/bin/sleep 2147483647'}}
+ data=tomllib.loads(with_test); data['profiles'][0]['apps'].insert(0,test)
+ p.write_text('\\n'.join(__import__('json').dumps(k)+' = '+entry['inline'](v) for k,v in data.items()))
+ entry['configure'](p,'REVG')
+ assert tomllib.loads(p.read_text())['profiles'][0]['apps']==[entry['APP']]
+ renewed=tomllib.loads(p.read_text())['paired_clients']
+ assert len(renewed)==2 and 'REVG' in renewed[1]['client_cert']
  entry['configure'](p)
+ assert tomllib.loads(p.read_text())['paired_clients']==[{'client_cert':'test'}]
+ assert [a['title'] for a in tomllib.loads(p.read_text())['profiles'][0]['apps']]==[test['title'],entry['APP']['title']]
  p.write_text(p.read_text().replace('/opt/marquee-wolf/library-game.py','/unrelated.py'))
  before=p.read_bytes()
  try:entry['configure'](p)

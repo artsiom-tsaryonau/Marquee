@@ -261,12 +261,12 @@ second catalogue or acquisition manager.
 | ML0 | Finish local music acceptance | Native app playback, seek, volume, pause on game launch, navigation and error behavior accepted on the actual desktop; keyboard and responsive layouts checked |
 | ML1 | Global Music library and queue | All saved albums browsable independently of games; search/filter, queue inspection/reorder and play-next; album/game links survive edits and rescans |
 | ML2 | Library folders, metadata and artwork | Reviewed folders and incremental rescans; bounded tag/art parsing, album/artist identity and explicit overrides; missing files preserved; artwork ownership/source retained |
-| ML3 | Remote hosting foundation | Done 2026-12-24 on the computer's side: [other devices](#other-devices-in-the-home-network). Next: games in the list; acceptance with a real device (ML9) |
+| ML3 | Remote hosting foundation | Done 2026-12-24 on the computer's side: [other devices](#other-devices-in-the-home-network), [games](#games-on-a-tv-or-phone) included. More consoles and polish: ML9 |
 | ML4 | Direct remote music client | Authenticated browse/search/artwork/queue and playback on a second device; seeking, offline/expired sessions and codec negotiation tested; credentials absent from logs and exported media URLs |
 | ML5 | Session and output controls | Show where music plays; separate queues by playback session; explicit transfer/control of an authorized session, with pause/reconnect behavior tested and no accidental host playback |
 | ML7 | Films and series | Done 2026-12-23: own folders, conversion, resume, Enhance, posters, descriptions, episode names, trailers, popular titles, audio tracks, subtitles (text, pictures, written by AI), sharing between your own devices. Next: correcting a wrong match; translated subtitles; sharing episodes and subtitle files |
 | ML8 | One page per story | A game's page shows its trailer, soundtrack and the films or series based on it, and the film's page links back |
-| ML9 | One app for TVs and phones: games, films, music, pictures (owner, 2026-12-23) | In progress in its own GPL-3.0 repository, `marquee-tv`, a fork of moonlight-android. One design of our own for both: tabs at the bottom on a phone, at the top with remote selection on a TV. Works in the Android emulator (2026-12-24): finding and pairing the computer, home, films, series, playing and seeking, music with a bar that stays, pictures. Phones show touch buttons in games unless a controller is connected. Next: **games in the same design** (Marquee's games with covers, one press starts the stream, instead of Moonlight's own screens); player buttons in the same design; subtitles, converted films and sound on a real TV and phone. Speaking Jellyfin's protocol, for TVs without Android, stays the alternative: from its behaviour and public API, no GPL-2.0 code copied |
+| ML9 | One app for TVs and phones: games, films, music, pictures (owner, 2026-12-23) | In progress in its own GPL-3.0 repository, `marquee-tv`, a fork of moonlight-android. One design of our own for both: tabs at the bottom on a phone, at the top with remote selection on a TV. Works in the Android emulator (2026-12-24): finding and pairing the computer, home, films, series, playing and seeking, music with a bar that stays, pictures, and games: Sonic 2 started on the phone with our own touch buttons, continued on the TV in the same level, and ended from there. Touch buttons follow the console and give way to a real controller. Next: **more consoles** (NES, then one general way for the rest); an Xbox 360 game; player buttons and stream settings in the same design; subtitles and converted films. The emulators are the acceptance: no test on a real TV or phone is planned (owner, 2026-12-24). Speaking Jellyfin's protocol, for TVs without Android, stays the alternative: from its behaviour and public API, no GPL-2.0 code copied |
 | ML6 | Optional providers and expansion | Jellyfin adapter, reviewed acquisition jobs and additional media types only after their own interoperability, format and resource limits pass |
 
 Metadata and artwork improve recognition; they never gate local Play. Follow
@@ -276,7 +276,8 @@ Marquee links rather than merging releases merely because their names match.
 
 ## Other devices in the home network
 
-`devices.rs` lets the owner's TV or phone browse and play films, music and pictures.
+`devices.rs` lets the owner's TV or phone browse and play films, music, pictures and,
+with `device_games.rs`, games.
 It is off until **Settings → Local sharing → TV and phone** turns it on.
 
 - **Encrypted.** TLS with a certificate made once on this computer
@@ -293,13 +294,35 @@ It is off until **Settings → Local sharing → TV and phone** turns it on.
 - **Home network only.** Callers from public addresses are dropped; nothing opens a
   port on the router.
 
+### Games on a TV or phone
+
+The game runs on this computer's private screen
+([headless streaming](HEADLESS_STREAMING.md)) and the device receives it as a
+Moonlight stream. So far Mega Drive and Xbox 360 games have a prepared emulator;
+the others are in the list to look at.
+
+- **No second pairing.** All paired devices share one certificate for the streaming
+  host, handed over on the encrypted connection (`game_key`). Removing a device makes
+  a new one.
+- **A game moves between screens.** The host cannot serve two receivers, so devices
+  take turns: the one that asks last gets the game, the one before leaves by itself
+  within a second or two, and the game goes on where it was.
+- **Open ports.** While such a game runs, 47984, 47989 and 48010 (TCP) and 47999,
+  48100 and 48200 (UDP) listen on the home network, for that certificate only.
+- **Controllers.** A device's controller, or its touch buttons, becomes a virtual Xbox
+  controller of this computer: the container gets `/dev/uinput` and reads `/dev/input`.
+  Other programs here can see that controller too. Mouse, keyboard and touch stay
+  inside the private screen; Wolf's test stream, which would make a mouse and keyboard
+  for the whole computer, is left out of this host. Other joysticks are hidden from the
+  game. Without write access to `/dev/uinput` only a keyboard works.
+
 The device's requests, on port 47830 (or the next free one up to 47839):
 
 | Request | Answer |
 | --- | --- |
 | `GET /hello` | `{"app":"marquee","version":…}` |
 | `POST /pair` `{"code","name"}` | `{"id","token"}` |
-| `POST /api/<command>` with `Authorization: Bearer <token>` | `films`, `film_tracks`, `film_speech`, `films_position`, `films_watched`, `music_albums`, `media_collections`, `media_position` |
+| `POST /api/<command>` with `Authorization: Bearer <token>` | `films`, `film_tracks`, `film_speech`, `films_position`, `films_watched`, `music_albums`, `media_collections`, `media_position`, `games`, `game_play`, `game_state`, `game_key`, `game_here`, `game_left`, `game_stop` |
 | `POST /api/film_url`, `music_url`, `media_url`, `art_key` | an address or key for that item |
 | `GET /film/…`, `/music/…`, `/media/…`, `/art/…` with `key=` | the bytes, with ranges; `&start=` converts a film |
 

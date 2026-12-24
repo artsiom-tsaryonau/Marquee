@@ -16,6 +16,10 @@ def launch(manifest, root):
     env.pop('DISPLAY', None); env.pop('XAUTHORITY', None)
     env.update(XDG_CONFIG_HOME=str(root / 'config'), XDG_DATA_HOME=str(root / 'data'),
                XDG_CACHE_HOME=str(root / 'cache'), SDL_AUDIODRIVER='pulseaudio')
+    # The streamed controller is this one; what else is plugged into the computer stays out.
+    # There is no udev in here to ask.
+    pad = '0x045e/0x02ea'
+    env.update(SDL_JOYSTICK_DISABLE_UDEV='1', SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT=pad)
     config = root / 'config'
     if adapter == 'xenia':
         template = runpy.run_path('/opt/marquee-wolf/xenia-game.py')

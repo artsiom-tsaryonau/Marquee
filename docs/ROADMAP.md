@@ -360,8 +360,9 @@ their result goes to the registry or the owning guide.
   controller acceptance also waits for hardware.
 - **Films, and one TV app for games, films and music** (owner, 2026-12-23):
   films play on this PC, with posters, popular titles and subtitles. The app for
-  TVs and phones shows films, series, music and pictures (2026-12-24, Android
-  emulator); next are its games screens and a real TV and phone. Rows ML3 and ML7
+  TVs and phones shows films, series, music and pictures and plays Mega Drive games
+  with touch buttons (2026-12-24, Android emulator); a game moves from one screen to
+  the other. Next: more consoles, NES first. Rows ML3 and ML7
   to ML9 in the
   [media library plan](MEDIA_LIBRARY.md#delivery-and-acceptance).
 - **Everything else not listed above:** soundtrack downloads and hosted media,

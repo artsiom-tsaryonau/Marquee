@@ -145,8 +145,8 @@ fn private_file(path: &Path, bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
-/// This computer's certificate, made once: paired devices recognise it.
-fn certificate(folder: &Path) -> Result<(Vec<u8>, Vec<u8>)> {
+/// The certificate and private key in this folder, made once.
+pub(crate) fn certificate(folder: &Path) -> Result<(Vec<u8>, Vec<u8>)> {
     let (public, private) = (folder.join("certificate.der"), folder.join("key.der"));
     if let (Ok(certificate), Ok(key)) = (fs::read(&public), fs::read(&private)) {
         return Ok((certificate, key));
@@ -339,6 +339,9 @@ fn device_command(
     if let Some(address) = server::item_url(core, secret, command, &args) {
         return Reply::ok(address?);
     }
+    if let Some(answer) = crate::device_games::command(core, secret, command, &args) {
+        return Reply::ok(answer?);
+    }
     if !ALLOWED.contains(&command) {
         return Err(AppError::new("FORBIDDEN", "Not available on this device"));
     }
@@ -385,6 +388,7 @@ impl Core {
             self.devices_start()?;
         } else {
             *self.devices_guard() = State::default();
+            self.close_device_host()?;
         }
         self.set_setting(SETTING, if on { "1" } else { "0" })?;
         self.devices_state()
@@ -466,6 +470,7 @@ impl Core {
                 .execute("DELETE FROM paired_devices WHERE id=?1", [id])?;
             Ok(())
         })?;
+        self.renew_stream_key()?;
         self.devices_state()
     }
 

@@ -1,4 +1,5 @@
 """Publish one reviewed library launch slot in the owned, paired Wolf host."""
+import base64
 import fcntl
 import json
 import math
@@ -10,12 +11,28 @@ import tomllib
 APP = {'title': 'Marquee library game', 'start_virtual_compositor': True,
        'start_audio_server': True,
        'runner': {'type': 'process', 'run_cmd': '/usr/bin/python3 /opt/marquee-wolf/library-game.py'}}
+TEST = 'Marquee streaming test'
 KNOWN = {
-    'Marquee streaming test': '/bin/sleep 2147483647',
+    TEST: '/bin/sleep 2147483647',
     'Marquee Sonic pilot': '/usr/bin/python3 /opt/marquee-wolf/game.py',
     'Marquee Vanquish pilot': '/usr/bin/python3 /opt/marquee-wolf/xenia-game.py',
     APP['title']: APP['runner']['run_cmd'],
 }
+
+
+# The owner's TV and phones, which share one certificate, are one client of the host.
+DEVICES = 'marquee-devices'
+
+
+def devices(clients, certificate):
+    """Only the certificate this start was given counts; without one they stay out."""
+    clients = [client for client in clients if client.get('app_state_folder') != DEVICES]
+    if certificate:
+        base64.b64decode(certificate, validate=True)
+        lines = [certificate[i:i + 64] for i in range(0, len(certificate), 64)]
+        pem = '\n'.join(['-----BEGIN CERTIFICATE-----', *lines, '-----END CERTIFICATE-----', ''])
+        clients.append({'client_cert': pem, 'app_state_folder': DEVICES})
+    return clients
 
 
 def inline(value):
@@ -31,7 +48,7 @@ def inline(value):
     raise RuntimeError("Unsupported value in the reviewed host configuration")
 
 
-def configure(path):
+def configure(path, certificate=''):
     text = path.read_text()
     if len(text.encode()) > 1024 * 1024:
         raise RuntimeError('Host configuration exceeds the review limit')
@@ -46,7 +63,17 @@ def configure(path):
         if app.get('runner') != {'type': 'process', 'run_cmd': KNOWN.get(app.get('title'))}:
             raise RuntimeError('Refusing to replace an unrelated host app')
     # Retire fixed game slots: their old inputs are not mounted in this host.
-    profiles[0]['apps'] = [a for a in apps if a['title'] == 'Marquee streaming test'] + [APP]
+    test = [a for a in apps if a['title'] == TEST]
+    saved = path.with_name('test-stream.json')
+    if certificate:
+        # The test stream makes a mouse and a keyboard for the whole computer, and this host
+        # may make input devices: other devices do not get it.
+        if test: saved.write_text(json.dumps(test))
+        test = []
+    elif not test and saved.exists():
+        test = json.loads(saved.read_text())
+    profiles[0]['apps'] = test + [APP]
+    data['paired_clients'] = devices(data.get('paired_clients', []), certificate)
     result = '\n'.join(json.dumps(k) + ' = ' + inline(v) for k, v in data.items()) + '\n'
     if tomllib.loads(result) != data:
         raise RuntimeError('Host configuration did not round-trip')
@@ -62,5 +89,5 @@ if __name__ == '__main__':
     os.umask(0o077)
     with Path('/state/library-host.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        configure(Path('/state/config.toml'))
+        configure(Path('/state/config.toml'), os.environ.get('MARQUEE_DEVICES', ''))
         runpy.run_path('/opt/marquee-wolf/entrypoint.py', run_name='__main__')

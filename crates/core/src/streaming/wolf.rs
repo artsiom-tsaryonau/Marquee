@@ -9,6 +9,8 @@ use std::time::Duration;
 
 pub const REVIEWED_REVISION: &str = "2d2ae0021ad812f79a966dd10e8289e0fae98ecb";
 const MAX_BODY: usize = 2 * 1024 * 1024;
+/// As in `catalog/streaming/library/library-entrypoint.py`.
+const DEVICES: &str = "marquee-devices";
 const TIMEOUT: Duration = Duration::from_secs(3);
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -151,6 +153,27 @@ impl WolfClient {
                 "pin": pin,
             })),
         )?;
+        Ok(())
+    }
+
+    /// Marquee's own devices are one client, named by the host's entrypoint.
+    pub(crate) fn unpair_devices(&self) -> Result<()> {
+        // Only here: the host's folder names are nothing to print or pass on.
+        #[derive(Deserialize)]
+        struct Paired {
+            client_id: String,
+            app_state_folder: String,
+        }
+        #[derive(Deserialize)]
+        struct Answer {
+            clients: Vec<Paired>,
+        }
+        let answer = self.request::<Answer>("GET", "/api/v1/clients", None)?;
+        for client in answer.clients {
+            if client.app_state_folder == DEVICES {
+                self.unpair(&client.client_id)?;
+            }
+        }
         Ok(())
     }
 

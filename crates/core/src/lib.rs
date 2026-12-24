@@ -12,6 +12,7 @@ mod console_pkg;
 pub mod cue;
 pub mod db;
 pub mod desktop_rendering;
+mod device_games;
 pub mod devices;
 pub mod discs;
 pub mod downloads;
@@ -106,6 +107,7 @@ pub struct Core {
     pub source_builds: source_builds::Manager,
     pub(crate) headless: Mutex<streaming::headless::State>,
     pub(crate) headless_gate: Mutex<()>,
+    pub(crate) device_turn: Mutex<device_games::Turn>,
     pub streaming_controls: Arc<streaming::controls::Manager>,
     pub(crate) storage: Mutex<storage::ScanState>,
     pub(crate) storage_moves: Mutex<storage_moves::MoveState>,
@@ -145,6 +147,7 @@ impl Core {
             source_builds: source_builds::Manager::default(),
             headless: Mutex::new(streaming::headless::State::default()),
             headless_gate: Mutex::new(()),
+            device_turn: Mutex::default(),
             streaming_controls: Arc::new(streaming::controls::Manager::default()),
             preparation: marquee_manager::Client::for_library_owner(&paths.data_dir),
             transfers: transfer::Transfers::new(&paths.data_dir),

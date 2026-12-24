@@ -17,7 +17,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-const APP: &str = "Marquee library game";
+pub(crate) const APP: &str = "Marquee library game";
 const XENIA_REVISION: &str = "451f915566d57436555c6eb4ee77bb4717eb01de";
 const XENIA_SHA256: &str = "b96b2723b0af55b5c4d837916e12035f172fe9ebbab2e90ba6c64f2f21fd5d8b";
 const FILES: &[(&str, &[u8])] = &[
@@ -76,7 +76,26 @@ struct Owner {
     edition_id: String,
     runner_id: String,
     plan: String,
+    /// Started for a TV or phone: the ports are open to the home network, for callers
+    /// with this certificate.
+    #[serde(default)]
+    devices: Option<String>,
 }
+
+/// Where the picture goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Screen {
+    /// A viewer window on this computer.
+    Here,
+    /// One of the owner's paired devices, which connects by itself.
+    Device,
+}
+
+/// Systems with an emulator prepared for the private screen (`headless_plan`).
+pub(crate) fn has_adapter(system: &str) -> bool {
+    matches!(system, "genesis" | "xbox360")
+}
+
 fn err(message: &str) -> AppError {
     AppError::new("HEADLESS", message)
 }
@@ -693,6 +712,14 @@ impl Core {
         )
     }
     pub fn headless_launch(self: &Arc<Self>, id: &str) -> Result<()> {
+        self.headless_launch_on(id, Screen::Here)
+    }
+
+    pub(crate) fn headless_launch_for_device(self: &Arc<Self>, id: &str) -> Result<()> {
+        self.headless_launch_on(id, Screen::Device)
+    }
+
+    fn headless_launch_on(self: &Arc<Self>, id: &str, screen: Screen) -> Result<()> {
         self.storage_move_ready()?;
         let _gate = self.headless_gate.lock().unwrap_or_else(|e| e.into_inner());
         self.storage_move_ready()?;
@@ -718,10 +745,22 @@ impl Core {
         if let Err(e) = std::thread::Builder::new()
             .name("marquee-headless".into())
             .spawn(move || {
-                let result = core.start_headless(plan);
-                let mut state = core.headless.lock().unwrap_or_else(|e| e.into_inner());
-                state.busy = false;
-                state.error = result.err();
+                let finish = |error: Option<AppError>| {
+                    let mut state = core.headless.lock().unwrap_or_else(|e| e.into_inner());
+                    state.busy = false;
+                    state.error = error;
+                };
+                match (core.start_headless(plan, screen), screen) {
+                    (Ok((data, plan)), Screen::Here) => {
+                        finish(core.track_stream_start(&data, &plan).err());
+                    }
+                    (Ok((data, plan)), Screen::Device) => {
+                        // The game starts when the device connects, so let it.
+                        finish(None);
+                        let _ = core.track_stream_start(&data, &plan);
+                    }
+                    (Err(error), _) => finish(Some(error)),
+                }
             })
         {
             state.busy = false;
@@ -729,8 +768,13 @@ impl Core {
         }
         Ok(())
     }
-    fn start_headless(&self, plan: Plan) -> Result<()> {
+    /// Returns the game's folder and plan, to follow the session from its start.
+    fn start_headless(&self, plan: Plan, screen: Screen) -> Result<(PathBuf, Plan)> {
         let c = self.headless_connection()?;
+        let devices = match screen {
+            Screen::Here => None,
+            Screen::Device => Some(self.device_stream_certificate()?),
+        };
         fs::create_dir_all(root(&c.data_dir))?;
         let _lease =
             crate::instance::InstanceLock::acquire(&root(&c.data_dir).join("operation.lock"))?;
@@ -740,7 +784,7 @@ impl Core {
         if info.pointer("/host/security/rootless") != Some(&json!(true)) {
             return Err(err("Headless launch requires rootless Podman"));
         }
-        if super::receiver::status(&c.data_dir)?.is_none() {
+        if screen == Screen::Here && super::receiver::status(&c.data_dir)?.is_none() {
             return Err(err("Install the reference viewer first"));
         }
         let viewer = super::viewer::status(&c.data_dir)?;
@@ -755,22 +799,33 @@ impl Core {
                             .join(&o.plan)
                             .join("launch.json"),
                     )?)?;
-                    if plan.same_input(&old) {
+                    // A host for this computer alone is closed to the network, and one from
+                    // before a device was removed does not know the new certificate.
+                    let reachable = screen == Screen::Here || o.devices == devices;
+                    if plan.same_input(&old) && !reachable && !host.sessions.is_empty() {
+                        return Err(err(
+                            "This game is already running for another screen; end it there first",
+                        ));
+                    }
+                    if plan.same_input(&old) && reachable {
                         let app = host
                             .apps
                             .iter()
                             .find(|a| a.title == APP)
                             .ok_or_else(|| err("Owned streaming app is missing"))?;
+                        if screen == Screen::Device {
+                            return Ok((c.data_dir, old));
+                        }
                         if viewer["running"] == true {
                             if viewer["app_id"] == app.id {
-                                return self.track_stream_start(&c.data_dir, &old);
+                                return Ok((c.data_dir, old));
                             }
                             return Err(err(
                                 "Close the other viewer before reconnecting this game",
                             ));
                         }
                         self.streaming_open_viewer(app.id.clone())?;
-                        return self.track_stream_start(&c.data_dir, &old);
+                        return Ok((c.data_dir, old));
                     }
                 }
                 if viewer["running"] == true {
@@ -883,6 +938,17 @@ impl Core {
                 .arg(format!("{var}={}", render.display()));
         }
         command.args(["--env", "WOLF_USE_ZERO_COPY=FALSE"]);
+        if let Some(certificate) = &devices {
+            command
+                .arg("--env")
+                .arg(format!("MARQUEE_DEVICES={certificate}"));
+            // Their controllers become virtual ones of this computer, which the game finds
+            // where all are. Mouse, keyboard and touch stay inside the private display.
+            let pads = Path::new("/dev/uinput");
+            if fs::OpenOptions::new().write(true).open(pads).is_ok() {
+                command.args(["--device=/dev/uinput", "--volume=/dev/input:/dev/input:ro"]);
+            }
+        }
         for (port, proto) in [
             (47984, "tcp"),
             (47989, "tcp"),
@@ -891,9 +957,14 @@ impl Core {
             (48100, "udp"),
             (48200, "udp"),
         ] {
+            let address = if screen == Screen::Device {
+                ""
+            } else {
+                "127.0.0.1:"
+            };
             command
                 .arg("--publish")
-                .arg(format!("127.0.0.1:{port}:{port}/{proto}"));
+                .arg(format!("{address}{port}:{port}/{proto}"));
         }
         command.arg(image);
         write_json(
@@ -903,14 +974,17 @@ impl Core {
                 edition_id: plan.edition_id.clone(),
                 runner_id: plan.runner_id.clone(),
                 plan: plan_id,
+                devices: devices.clone(),
             },
         )?;
         output(&mut command)?;
         for _ in 0..60 {
             if let Ok(host) = super::wolf::WolfClient::new(&c.socket)?.inspect() {
                 if let Some(app) = host.apps.into_iter().find(|a| a.title == APP) {
-                    self.streaming_open_viewer(app.id)?;
-                    return self.track_stream_start(&c.data_dir, &plan);
+                    if screen == Screen::Here {
+                        self.streaming_open_viewer(app.id)?;
+                    }
+                    return Ok((c.data_dir, plan));
                 }
             }
             std::thread::sleep(Duration::from_millis(250));
@@ -933,6 +1007,24 @@ impl Core {
             output(Command::new("podman").args(["stop", "--time", "10", &name(&c.data_dir)]))?;
         }
         self.complete_stream_sessions(None)
+    }
+
+    /// Devices were turned off or removed: the host for them stops, or lets nobody new
+    /// in while a game runs in it.
+    pub(crate) fn close_device_host(&self) -> Result<()> {
+        let Ok(c) = self.headless_connection() else {
+            return Ok(());
+        };
+        if !owner(&c.data_dir)?.is_some_and(|owner| owner.devices.is_some())
+            || container(&c.data_dir)?.is_none()
+        {
+            return Ok(());
+        }
+        if self.headless_active()? {
+            super::wolf::WolfClient::new(&c.socket)?.unpair_devices()
+        } else {
+            self.headless_stop()
+        }
     }
 
     fn track_stream_start(&self, data: &Path, plan: &Plan) -> Result<()> {
@@ -1161,6 +1253,7 @@ mod tests {
                 edition_id: "game".into(),
                 runner_id: "runner".into(),
                 plan: "plan".into(),
+                devices: None,
             },
         )
         .unwrap();
@@ -1309,6 +1402,7 @@ mod tests {
                 edition_id: plan.edition_id.clone(),
                 runner_id: plan.runner_id.clone(),
                 plan: "test".into(),
+                devices: None,
             },
         )
         .unwrap();
