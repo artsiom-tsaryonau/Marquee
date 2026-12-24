@@ -899,10 +899,12 @@ impl Core {
         })
     }
 
+    /// The film's own file. A browser asks only for one it can play ([`Film::direct`]);
+    /// a TV or phone tries every file, because it decodes far more by itself.
     pub fn film_open(&self, id: &str) -> Result<(File, &'static str)> {
         let source = self.film_source(id)?;
         let mime = direct(&source.path, &source.video, &source.audio)
-            .ok_or_else(|| err("This film needs conversion to play"))?;
+            .unwrap_or("application/octet-stream");
         let file = OpenOptions::new()
             .read(true)
             .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
@@ -1191,7 +1193,11 @@ pub(crate) mod tests {
         core.films_position(&film.id, 3.9).unwrap();
         assert_eq!(state(), (0.0, true));
 
-        assert!(core.film_open(&film.id).is_err());
+        // A device may get the file although a browser cannot play it.
+        assert_eq!(
+            core.film_open(&film.id).unwrap().1,
+            "application/octet-stream"
+        );
         assert!(core.film_convert(&film.id, at(99.0)).is_err());
         let mut head = [0u8; 12];
         core.film_convert(&film.id, at(1.0))

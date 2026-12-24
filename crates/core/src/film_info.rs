@@ -9,10 +9,10 @@ use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     fs,
     io::Write,
-    path::Path,
+    path::{Path, PathBuf},
     sync::Mutex,
 };
 
@@ -21,6 +21,8 @@ const SOURCE: &str = "https://v3-cinemeta.strem.io";
 const BATCH: usize = 12;
 const POPULAR: usize = 20;
 const DAY: i64 = 86_400;
+/// Series looked up before this day do not have their episodes' plots yet.
+const PLOTS_SINCE: i64 = 1_798_156_800;
 static LOOKUP: Mutex<()> = Mutex::new(());
 
 pub fn ensure_tables(db: &rusqlite::Connection) -> Result<()> {
@@ -46,6 +48,9 @@ pub struct Info {
     /// `1x02` to the episode's name.
     #[serde(default)]
     pub episodes: BTreeMap<String, String>,
+    /// What happens in an episode, by the same names.
+    #[serde(default)]
+    pub plots: BTreeMap<String, String>,
 }
 
 /// One entry per film, and one per series however many episodes it has.
@@ -126,6 +131,16 @@ fn pick<'a>(found: &'a [Value], title: &str, wanted: Option<u32>) -> Option<&'a 
         .min_by_key(|v| near(v))
 }
 
+/// One text of every episode that has it, by `1x02`.
+fn of_episodes(episodes: &[Value], text: &str) -> BTreeMap<String, String> {
+    let one = |v: &Value| {
+        let words = v[text].as_str().filter(|t| !t.is_empty())?;
+        let number = format!("{}x{:02}", v["season"].as_u64()?, v["episode"].as_u64()?);
+        Some((number, words.to_string()))
+    };
+    episodes.iter().filter_map(one).collect()
+}
+
 fn parse(value: &Value, series: bool) -> Option<Info> {
     let list = |name: &str| -> Vec<String> {
         let items = value[name].as_array().map(Vec::as_slice).unwrap_or(&[]);
@@ -156,16 +171,8 @@ fn parse(value: &Value, series: bool) -> Option<Info> {
             .filter(youtube)
             .map(str::to_string),
         poster: None,
-        episodes: episodes
-            .iter()
-            .filter_map(|v| {
-                let name = v["name"].as_str().filter(|n| !n.is_empty())?;
-                Some((
-                    format!("{}x{:02}", v["season"].as_u64()?, v["episode"].as_u64()?),
-                    name.to_string(),
-                ))
-            })
-            .collect(),
+        episodes: of_episodes(episodes, "name"),
+        plots: of_episodes(episodes, "overview"),
     })
 }
 
@@ -175,6 +182,7 @@ fn picture(bytes: &[u8]) -> Result<&'static str> {
     let extension = match reader.format() {
         Some(image::ImageFormat::Jpeg) => "jpg",
         Some(image::ImageFormat::WebP) => "webp",
+        Some(image::ImageFormat::Png) => "png",
         _ => return Err(AppError::new("NETWORK", "The poster is not a picture")),
     };
     let mut limits = image::Limits::default();
@@ -188,24 +196,90 @@ fn picture(bytes: &[u8]) -> Result<&'static str> {
     Ok(extension)
 }
 
-/// Into the covers folder, whose files both the browser and the window can show.
+/// A title's poster, kept with the other art.
 fn poster(cache: &Path, id: &str) -> Result<String> {
+    let url = format!("https://images.metahub.space/poster/medium/{id}/img");
+    Ok(keep(cache, &format!("film-{id}"), &url)?
+        .to_string_lossy()
+        .into_owned())
+}
+
+/// A picture from the catalogue, downloaded once.
+fn keep(cache: &Path, name: &str, url: &str) -> Result<PathBuf> {
     let folder = cache.join("art");
-    let file = |extension| folder.join(format!("film-{id}.{extension}"));
-    if let Some(known) = ["jpg", "webp"].map(file).into_iter().find(|f| f.is_file()) {
-        return Ok(known.to_string_lossy().into_owned());
+    let file = |extension| folder.join(format!("{name}.{extension}"));
+    if let Some(known) = ["jpg", "webp", "png"]
+        .map(file)
+        .into_iter()
+        .find(|f| f.is_file())
+    {
+        return Ok(known);
     }
-    let bytes = http::get_anonymous(&format!(
-        "https://images.metahub.space/poster/medium/{id}/img"
-    ))?;
+    let mut bytes = http::get_anonymous(url)?;
     let file = file(picture(&bytes)?);
+    if name.starts_with("logo-") {
+        bytes = trimmed(&bytes).unwrap_or(bytes);
+    }
     fs::create_dir_all(&folder)?;
     let mut staging = tempfile::NamedTempFile::new_in(&folder)?;
     staging.write_all(&bytes)?;
     staging
         .persist(&file)
         .map_err(|e| AppError::new("IO", e.to_string()))?;
-    Ok(file.to_string_lossy().into_owned())
+    Ok(file)
+}
+
+/// A logo without the empty space around it, so that it lines up with the text below.
+fn trimmed(png: &[u8]) -> Option<Vec<u8>> {
+    let logo = image::load_from_memory(png).ok()?.to_rgba8();
+    let drawn = || logo.enumerate_pixels().filter(|(_, _, p)| p.0[3] > 8);
+    let (left, right) = (drawn().map(|p| p.0).min()?, drawn().map(|p| p.0).max()?);
+    let (top, bottom) = (drawn().map(|p| p.1).min()?, drawn().map(|p| p.1).max()?);
+    let mut out = std::io::Cursor::new(Vec::new());
+    image::imageops::crop_imm(&logo, left, top, right - left + 1, bottom - top + 1)
+        .to_image()
+        .write_to(&mut out, image::ImageFormat::Png)
+        .ok()?;
+    Some(out.into_inner())
+}
+
+/// Pictures a screen asks for only when it shows them: `back-tt0133093` fills the screen,
+/// `logo-tt0133093` is the title as drawn for the film, and `still-tt0903747-3-11` is
+/// from episode 11 of season 3.
+fn scene(name: &str) -> Option<String> {
+    let (kind, rest) = name.split_once('-')?;
+    let mut parts = rest.split('-');
+    let id = imdb(&serde_json::json!({ "id": parts.next()? }))?;
+    let mut number = || parts.next()?.parse::<u16>().ok();
+    let url = match kind {
+        "back" => format!("https://images.metahub.space/background/medium/{id}/img"),
+        "logo" => format!("https://images.metahub.space/logo/medium/{id}/img"),
+        "still" => format!(
+            "https://episodes.metahub.space/{id}/{}/{}/w780.jpg",
+            number()?,
+            number()?
+        ),
+        _ => return None,
+    };
+    parts.next().is_none().then_some(url)
+}
+
+/// The file of such a picture. One that does not exist is not asked for again until
+/// Marquee starts the next time.
+pub(crate) fn scene_file(cache: &Path, name: &str) -> Option<PathBuf> {
+    static MISSING: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+    let missing = || MISSING.lock().unwrap_or_else(|e| e.into_inner());
+    let url = scene(name).filter(|_| !missing().contains(name))?;
+    match keep(cache, name, &url) {
+        Ok(file) => Some(file),
+        Err(e) => {
+            // Without a connection it may well exist.
+            if e.code == "NOT_FOUND" {
+                missing().insert(name.into());
+            }
+            None
+        }
+    }
 }
 
 fn get(path: &str) -> Result<Value> {
@@ -304,8 +378,11 @@ impl Core {
         let known: HashMap<String, (bool, i64)> = self.with_db(|db| {
             let mut statement = db
                 .conn
-                .prepare("SELECT key,info IS NOT NULL,looked FROM film_info")?;
-            let rows = statement.query_map([], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))?;
+                .prepare("SELECT key,info IS NOT NULL,
+                 CASE WHEN key LIKE 'series:%' AND info NOT LIKE '%\"plots\":%' AND looked<?1 THEN 0 ELSE looked END
+                 FROM film_info")?;
+            let rows =
+                statement.query_map([PLOTS_SINCE], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))?;
             Ok(rows.collect::<rusqlite::Result<_>>()?)
         })?;
         let now = now();
@@ -430,17 +507,55 @@ mod tests {
         let info = parse(
             &json!({"id":"tt0303461","name":"Firefly","releaseInfo":"2002–2003","description":"Crew.",
                 "genres":["Sci-Fi"],"cast":null,"imdbRating":"8.9","trailers":[{"source":"\"><script>"}],
-                "videos":[{"season":1,"episode":2,"name":"Bushwhacked"},{"season":1,"episode":3,"name":""}]}),
+                "videos":[{"season":1,"episode":2,"name":"Bushwhacked","overview":"A drifting ship."},{"season":1,"episode":3,"name":""}]}),
             true,
         )
         .unwrap();
         assert_eq!((info.year, info.trailer), (Some(2002), None));
         assert_eq!(info.episodes.len(), 1);
         assert_eq!(info.episodes["1x02"], "Bushwhacked");
+        assert_eq!(info.plots["1x02"], "A drifting ship.");
     }
 
     #[test]
-    fn posters_are_jpeg_or_webp() {
+    fn only_the_catalogues_own_pictures_are_fetched() {
+        for (name, end) in [
+            ("back-tt0133093", Some("/background/medium/tt0133093/img")),
+            ("logo-tt0133093", Some("/logo/medium/tt0133093/img")),
+            ("still-tt0903747-3-11", Some("/tt0903747/3/11/w780.jpg")),
+            ("still-tt0903747-3", None),
+            ("back-tt0133093-1", None),
+            ("back-../x", None),
+            ("film-tt0133093.webp", None),
+        ] {
+            let url = scene(name);
+            assert_eq!(url.is_some(), end.is_some(), "{name}");
+            assert!(end.is_none_or(|end| url.unwrap().ends_with(end)));
+        }
+        let cache = tempfile::tempdir().unwrap();
+        fs::create_dir(cache.path().join("art")).unwrap();
+        let known = cache.path().join("art/back-tt0133093.jpg");
+        fs::write(&known, "x").unwrap();
+        assert_eq!(scene_file(cache.path(), "back-tt0133093"), Some(known));
+    }
+
+    #[test]
+    fn a_logo_loses_its_empty_border() {
+        let mut logo = image::RgbaImage::new(20, 10);
+        logo.put_pixel(4, 3, image::Rgba([255; 4]));
+        logo.put_pixel(9, 5, image::Rgba([255; 4]));
+        let png = |logo: image::RgbaImage| {
+            let mut out = std::io::Cursor::new(Vec::new());
+            logo.write_to(&mut out, image::ImageFormat::Png).unwrap();
+            out.into_inner()
+        };
+        let small = image::load_from_memory(&trimmed(&png(logo)).unwrap()).unwrap();
+        assert_eq!((small.width(), small.height()), (6, 3));
+        assert!(trimmed(&png(image::RgbaImage::new(4, 4))).is_none());
+    }
+
+    #[test]
+    fn posters_are_pictures() {
         let bytes = |format| {
             let mut out = std::io::Cursor::new(Vec::new());
             image::DynamicImage::new_rgb8(4, 6)
@@ -450,7 +565,7 @@ mod tests {
         };
         assert_eq!(picture(&bytes(image::ImageFormat::Jpeg)).unwrap(), "jpg");
         assert_eq!(picture(&bytes(image::ImageFormat::WebP)).unwrap(), "webp");
-        assert!(picture(&bytes(image::ImageFormat::Png)).is_err());
+        assert_eq!(picture(&bytes(image::ImageFormat::Png)).unwrap(), "png");
         assert!(picture(b"<html>").is_err());
     }
 

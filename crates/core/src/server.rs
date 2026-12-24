@@ -589,7 +589,11 @@ pub(crate) fn serve_item(
 fn serve_art(core: &Core, req: Request, name: &str) {
     let local = core.paths.cache_dir.join("art").join(name);
     let instance = core.paths.data_dir.join("cache/art").join(name);
-    let file = if local.is_file() { local } else { instance };
+    let file = [local, instance]
+        .into_iter()
+        .find(|f| f.is_file())
+        .or_else(|| crate::film_info::scene_file(&core.paths.cache_dir, name))
+        .unwrap_or_default();
     match fs::read(&file) {
         Ok(bytes) => respond(req, 200, mime_for(&file), bytes, true),
         Err(_) => respond(req, 404, "text/plain", b"not found".to_vec(), true),
