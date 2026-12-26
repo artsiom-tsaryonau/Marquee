@@ -310,16 +310,10 @@ impl Db {
                 // Manager-owned; the legacy library database never stored a proxy.
                 proxy: None,
             },
-            selected_runner_ids: ["ps1", "ps2", "gb", "gbc"]
-                .into_iter()
-                .filter_map(
-                    |system| match self.get_setting(&format!("selected_runner.{system}")) {
-                        Ok(Some(id)) => Some(Ok((system.to_string(), id))),
-                        Ok(None) => None,
-                        Err(e) => Some(Err(e)),
-                    },
-                )
-                .collect::<Result<_>>()?,
+            selected_runner_ids: self.conn
+                .prepare("SELECT substr(key, length('selected_runner.') + 1), value FROM settings WHERE key GLOB 'selected_runner.*'")?
+                .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .collect::<rusqlite::Result<_>>()?,
         })
     }
 

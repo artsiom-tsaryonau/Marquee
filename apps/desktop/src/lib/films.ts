@@ -10,7 +10,7 @@ export function shelves(films: Film[], query = ''): Shelf[] {
     const text = `${film.title} ${film.year ?? ''}`.toLocaleLowerCase();
     if (!words.every(word => text.includes(word))) continue;
     const series = film.episode !== null;
-    const key = series ? `series:${film.title.toLocaleLowerCase()}` : film.id;
+    const key = series ? film.info_key || `series:${film.title.toLocaleLowerCase()}` : film.id;
     const shelf = found.get(key);
     if (shelf) shelf.films.push(film);
     else found.set(key, { key, title: film.title, year: film.year, films: [film], series });
@@ -21,14 +21,26 @@ export function shelves(films: Film[], query = ''): Shelf[] {
   return [...found.values()];
 }
 
-/** Started and unfinished films. The library keeps no play dates, so by title. */
-export const unfinished = (films: Film[]) => films.filter(film => film.available && !film.watched && film.position > 30);
+function inProgress(shelf: Shelf) {
+  for (let i = shelf.films.length - 1; i >= 0; i--) {
+    const film = shelf.films[i];
+    if (film.available && !film.watched && film.position > 30) return film;
+  }
+}
 
-/** The episode to play next: the one in progress, else the first unwatched. */
+/** As on TV and phone, prefer the last started episode in episode order. */
 export const nextUp = (shelf: Shelf) =>
-  shelf.films.find(f => f.available && !f.watched && f.position > 0)
+  inProgress(shelf)
   ?? shelf.films.find(f => f.available && !f.watched)
   ?? shelf.films.find(f => f.available);
+
+/** One Continue watching card per title, matching the episode on its detail page. */
+export const unfinished = (films: Film[]) => shelves(films).flatMap(shelf => {
+  const film = nextUp(shelf);
+  if (!film || film.watched) return [];
+  const betweenEpisodes = shelf.series && shelf.films.some(f => f.available && f.watched);
+  return film.position > 30 || betweenEpisodes ? [film] : [];
+});
 
 export const episodeName = (film: Film, info?: FilmInfo) =>
   film.episode === null ? '' : info?.episodes[`${film.season}x${String(film.episode).padStart(2, '0')}`] ?? '';

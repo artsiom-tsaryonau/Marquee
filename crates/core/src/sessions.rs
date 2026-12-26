@@ -63,29 +63,38 @@ pub(crate) fn runner_for(
     media: &crate::model::MediaFile,
 ) -> Result<crate::Runner> {
     let runners = runners::snapshot(db)?;
-    // The stored selection is a hint for one emulator family; only honour it
-    // when it matches this title's system, so a PS2 pin cannot hijack a PS1
-    // launch (and vice versa).
-    let legacy = db.get_setting("selected_runner_id")?;
-    let selected = db
-        .get_setting(&format!("selected_runner.{system}"))?
+    resolve_runner(
+        &runners,
+        system,
+        db.profile_runner(edition_id)?.as_deref(),
+        media.serial.as_deref(),
+        db.get_setting(&format!("selected_runner.{system}"))?
+            .as_deref(),
+        db.get_setting("selected_runner_id")?.as_deref(),
+    )
+    .cloned()
+}
+
+/// The library already has the runners, profiles and settings in its snapshot.
+/// Resolve those with the same precedence and availability checks as a launch.
+pub(crate) fn resolve_runner<'a>(
+    runners: &'a [crate::Runner],
+    system: &str,
+    profile: Option<&str>,
+    serial: Option<&str>,
+    selected: Option<&str>,
+    legacy: Option<&str>,
+) -> Result<&'a crate::Runner> {
+    let selected = serial
+        .and_then(|serial| runners::for_title(runners, system, serial))
+        .or(selected)
         .or_else(|| {
-            runners::selection_for(&runners, legacy.as_deref(), system)
+            runners::selection_for(runners, legacy, system)
                 .filter(|id| runners.iter().any(|r| r.id == *id && r.available))
-                .map(str::to_owned)
         });
-    let profile = db.profile_runner(edition_id)?;
-    // A runner made for this title beats the system-wide choice, never the
-    // owner's choice for this game.
-    let titled = media
-        .serial
-        .as_deref()
-        .and_then(|serial| runners::for_title(&runners, system, serial))
-        .map(str::to_owned);
-    let selected = titled.or(selected);
-    let runner = runners::resolve(&runners, system, profile.as_deref(), selected.as_deref())?;
+    let runner = runners::resolve(runners, system, profile, selected)?;
     runners::require_launchable(runner)?;
-    Ok(runner.clone())
+    Ok(runner)
 }
 
 /// Everything before the start, for a game on this screen and one that is streamed.

@@ -107,21 +107,28 @@ pub(crate) fn command(
         "games" => core
             .device_game_list()
             .and_then(|games| Ok(serde_json::to_value(games)?)),
-        "game_play" => core.headless_launch_for_device(text("id")).map(|()| {
-            core.device_turn().take(secret);
-            Value::Null
-        }),
-        "game_state" => core.device_game_state(),
+        "game_play" => core
+            .headless_launch_for_device(text("id"), secret)
+            .map(|()| Value::Null),
+        "game_state" => core.device_game_state(secret),
         "game_key" => {
-            core.device_turn().still(secret, Instant::now());
-            core.device_stream_key()
+            if core.device_turn().still(secret, Instant::now()) {
+                core.device_stream_key()
+            } else {
+                Err(crate::error::AppError::new(
+                    "GAME_MOVED",
+                    "The game moved to another screen",
+                ))
+            }
         }
         "game_here" => core.device_game_here(secret),
         "game_left" => {
             core.device_turn().left(secret);
             Ok(Value::Null)
         }
-        "game_stop" => core.headless_stop().map(|()| Value::Null),
+        "game_stop" => core
+            .headless_stop_for_device(text("session_id"))
+            .map(|()| Value::Null),
         _ => return None,
     })
 }
@@ -129,6 +136,10 @@ pub(crate) fn command(
 impl Core {
     fn device_turn(&self) -> MutexGuard<'_, Turn> {
         self.device_turn.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub(crate) fn take_device_turn(&self, secret: &str) {
+        self.device_turn().take(secret);
     }
 
     /// Asked every second by the device that shows the game, so this has to be cheap.
@@ -156,19 +167,14 @@ impl Core {
 
     fn device_game_list(&self) -> Result<Vec<Game>> {
         let snapshot = self.snapshot()?;
-        let ready: HashSet<String> = snapshot
-            .editions
+        // A serial only affects selection if a runner targets it. Reuse the
+        // result for all other titles with the same system and profile.
+        let targeted: HashSet<_> = snapshot
+            .runners
             .iter()
-            .map(|e| &e.system)
-            .collect::<HashSet<_>>()
-            .into_iter()
-            .filter(|system| {
-                crate::runners::pick_for_system(&snapshot.runners, system)
-                    .and_then(|runner| crate::runners::emulator_for_runner(&runner.id))
-                    .is_some_and(|emulator| emulator.gamepad)
-            })
-            .cloned()
+            .flat_map(|runner| runner.titles.iter().map(String::as_str))
             .collect();
+        let mut ready = HashMap::new();
         let names: HashMap<_, _> = snapshot
             .systems
             .into_iter()
@@ -179,9 +185,31 @@ impl Core {
             .into_iter()
             .filter(|e| !e.missing && e.wanted.is_none() && e.disc_of.is_none())
             .map(|e| {
+                let serial = e.serial.as_deref().filter(|id| targeted.contains(id));
+                let key = (
+                    e.system.clone(),
+                    e.runner_override.clone(),
+                    serial.map(str::to_owned),
+                );
+                let streams = *ready.entry(key).or_insert_with(|| {
+                    crate::sessions::resolve_runner(
+                        &snapshot.runners,
+                        &e.system,
+                        e.runner_override.as_deref(),
+                        serial,
+                        snapshot
+                            .settings
+                            .selected_runner_ids
+                            .get(&e.system)
+                            .map(String::as_str),
+                        snapshot.settings.selected_runner_id.as_deref(),
+                    )
+                    .and_then(crate::streaming::headless::require_device_runner)
+                    .is_ok()
+                });
                 let info = e.info;
                 Game {
-                    streams: ready.contains(&e.system),
+                    streams,
                     console: e.system.clone(),
                     system: names.get(&e.system).cloned().unwrap_or(e.system),
                     cover: e
@@ -206,8 +234,8 @@ impl Core {
             .collect())
     }
 
-    fn device_game_state(&self) -> Result<Value> {
-        let status = self.headless_status(None)?;
+    fn device_game_state(&self, secret: &str) -> Result<Value> {
+        let status = self.headless_status_for(None, Some(secret))?;
         // While it starts, not answering yet is no error.
         let error = match status["busy"] == true {
             true => None,
@@ -215,9 +243,11 @@ impl Core {
                 .pointer("/error/message")
                 .or(status.get("host_error").filter(|e| !e.is_null())),
         };
+        let turn = self.device_turn();
         Ok(json!({
             "starting": status["busy"],
-            "ready": self.device_turn().free(Instant::now())
+            "session_id": status["session_id"],
+            "ready": turn.device == secret && turn.free(Instant::now())
                 && status["host_running"] == true
                 && status["busy"] == false
                 && status["app_id"].is_string(),
@@ -300,6 +330,55 @@ mod tests {
         assert!(!games[0].streams, "no emulator is installed");
         let text = serde_json::to_string(&games).unwrap();
         assert!(!text.contains(temp.path().to_str().unwrap()), "{text}");
+    }
+
+    #[test]
+    fn streams_follows_the_game_profile_and_saved_system_choice() {
+        let temp = tempfile::tempdir().unwrap();
+        let core = core(temp.path());
+        let managed = "runner.mesen.marquee";
+        let other = "runner.mgba.marquee";
+        core.with_db(|db| {
+            for id in ["a", "b"] {
+                let game = temp.path().join(format!("{id}.gb"));
+                std::fs::write(&game, b"test")?;
+                db.conn.execute("INSERT INTO editions(id,system,scan_title,imported_at) VALUES(?1,'gb',?1,'2026-01-01')", [id])?;
+                db.upsert_media(id, id, "rom", &game, 4, 1, None, None, None, None)?;
+                db.conn.execute("UPDATE editions SET media_id=?1 WHERE id=?1", [id])?;
+            }
+            db.upsert_runner(managed, "emulator", "Mesen", &["/bin/true".into()], crate::model::BiosState::Unverified, None, "marquee")?;
+            db.upsert_runner(other, "emulator", "mGBA", &[], crate::model::BiosState::Unverified, None, "marquee")?;
+            db.set_profile("b", other)
+        }).unwrap();
+        let playable = || {
+            core.device_game_list()
+                .unwrap()
+                .into_iter()
+                .filter(|g| g.streams)
+                .map(|g| g.id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(playable(), ["a"]);
+        core.with_db(|db| {
+            db.clear_profile("b")?;
+            db.set_setting("selected_runner.gb", other)?;
+            db.set_profile("b", managed)
+        })
+        .unwrap();
+        assert_eq!(playable(), ["b"]);
+        core.with_db(|db| {
+            db.upsert_runner(
+                managed,
+                "emulator",
+                "Mesen",
+                &["/bin/true".into(), "flatpak".into()],
+                crate::model::BiosState::Unverified,
+                None,
+                "marquee",
+            )
+        })
+        .unwrap();
+        assert!(playable().is_empty());
     }
 
     #[test]

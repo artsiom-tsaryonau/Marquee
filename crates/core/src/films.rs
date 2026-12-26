@@ -749,6 +749,13 @@ impl Core {
     /// Files that are gone keep their row, and with it their watch history: a
     /// disk that is not connected looks the same as a deleted film.
     pub fn films_scan(&self) -> Result<Scan> {
+        self.films_scan_with(&probe)
+    }
+
+    fn films_scan_with(
+        &self,
+        probe: &(impl Fn(&Path, &Path) -> Option<Probe> + Sync),
+    ) -> Result<Scan> {
         let (folders, mut known) = self.with_db(|db| {
             let mut statement = db.conn.prepare("SELECT path FROM film_folders")?;
             let folders = statement
@@ -844,12 +851,18 @@ impl Core {
                             continue;
                         };
                         let name = name(file.strip_prefix(folder).unwrap_or(file));
-                        save.prepare_cached(
+                        // The folder may have been forgotten while ffprobe ran. Guard
+                        // both the insert and the conflict update in the write itself.
+                        let written = save.prepare_cached(
                             "INSERT INTO film_items(id,path,folder,title,year,season,episode,size,modified,duration,width,height,video,audio,hdr,added)
-                             VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)
+                             SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16
+                             WHERE EXISTS (SELECT 1 FROM film_folders WHERE path=?3)
                              ON CONFLICT(path) DO UPDATE SET size=?8,modified=?9,duration=?10,width=?11,height=?12,video=?13,audio=?14,hdr=?15",
                         )?
                         .execute(params![Uuid::new_v4().to_string(), key.0, folder, name.title, name.year, name.season, name.episode, key.1, key.2, probe.duration, probe.width, probe.height, probe.video, probe.audio, probe.hdr, added])?;
+                        if written == 0 {
+                            continue;
+                        }
                         if paths.contains(&key.0) {
                             scan.updated += 1;
                         } else {
@@ -1154,6 +1167,26 @@ pub(crate) mod tests {
                 .unwrap();
             assert_eq!(added, 7);
         }
+    }
+
+    #[test]
+    fn forgetting_a_folder_during_a_probe_discards_the_result() {
+        let data = tempfile::tempdir().unwrap();
+        fs::create_dir_all(data.path().join("film-tools").join(FFMPEG)).unwrap();
+        let folder = tempfile::tempdir().unwrap();
+        let core = Core::open_isolated(Some(data.path().to_path_buf()), false).unwrap();
+        let path = folder.path().canonicalize().unwrap();
+        core.films_add_folder(&path).unwrap();
+        fs::write(path.join("Late.mp4"), b"film").unwrap();
+        let scan = core
+            .films_scan_with(&|_, _| {
+                core.films_remove_folder(path.to_str().unwrap()).unwrap();
+                Some(Probe::default())
+            })
+            .unwrap();
+        assert_eq!((scan.added, scan.updated, scan.unreadable), (0, 0, 0));
+        let library = core.films().unwrap();
+        assert!(library.folders.is_empty() && library.films.is_empty());
     }
 
     #[test]

@@ -319,9 +319,15 @@ the list to look at
 - **No second pairing.** All paired devices share one certificate for the streaming
   host, handed over on the encrypted connection (`game_key`). Removing a device makes
   a new one.
-- **A game moves between screens.** The host cannot serve two receivers, so devices
-  take turns: the one that asks last gets the game, the one before leaves by itself
-  within a second or two, and the game goes on where it was.
+- **A game moves between screens.** A device takes its turn only after the host
+  accepts its launch. The previous viewer then leaves and the new one sees
+  `ready` in `game_state`. A refused launch leaves the first viewer in place.
+- **End game** requires the `session_id` from the state shown when the user chose
+  to end the game. Send `{"session_id":"…"}` to `game_stop`. Reconnecting to the
+  running game keeps its ID. Starting it again gets a new ID, even on the same
+  host. Marquee rejects missing or stale IDs with `GAME_CHANGED`. Refresh the
+  state before offering another confirmation. Update the server and device
+  apps together to use this protocol.
 - **Open ports.** While such a game runs, 47984, 47989 and 48010 (TCP) and 47999,
   48100 and 48200 (UDP) listen on the home network, for that certificate only.
 - **Controllers.** A device's controller, or its touch buttons, becomes a virtual Xbox

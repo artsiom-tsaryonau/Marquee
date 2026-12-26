@@ -38,7 +38,24 @@ const FILES: &[(&str, &[u8])] = &[
 pub struct State {
     pub busy: bool,
     pub error: Option<AppError>,
+    // A refused switch belongs to the requester, not the current viewer.
+    error_device: Option<String>,
+    // Only the worker for this host and game may touch the shared screen.
+    current: Option<Launch>,
 }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Launch {
+    host: String,
+    session: String,
+}
+
+struct PreparedHost {
+    data: PathBuf,
+    launch: Launch,
+    running: bool,
+}
+
 /// What was asked for, to tell the same request from another one.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Plan {
@@ -54,11 +71,50 @@ struct Owner {
     library: String,
     /// Names this start on the container's label.
     launch: String,
+    // A host can be reused after its emulator exits. On the first play (and
+    // for receipts from older versions) its unique launch ID is sufficient.
+    #[serde(default)]
+    session: Option<String>,
     plan: Plan,
     /// Started for a TV or phone: the ports are open to the home network, for callers
     /// with this certificate.
     #[serde(default)]
     devices: Option<String>,
+}
+
+impl Owner {
+    fn identity(&self) -> Launch {
+        Launch {
+            host: self.launch.clone(),
+            session: self.session.clone().unwrap_or_else(|| self.launch.clone()),
+        }
+    }
+
+    fn reuse(&mut self, data: &Path, running: bool) -> Result<PreparedHost> {
+        if !running {
+            self.session = Some(uuid::Uuid::new_v4().to_string());
+            write_json(&root(data).join("owner.json"), self)?;
+        }
+        Ok(PreparedHost {
+            data: data.to_owned(),
+            launch: self.identity(),
+            running,
+        })
+    }
+
+    fn check_stop(&self, expected: &str) -> Result<()> {
+        if expected.is_empty() || self.session.as_ref().unwrap_or(&self.launch) != expected {
+            return Err(stale_session());
+        }
+        Ok(())
+    }
+}
+
+fn stale_session() -> AppError {
+    AppError::new(
+        "GAME_CHANGED",
+        "The game session has changed. Check the current game and try again.",
+    )
 }
 
 /// Where the picture goes.
@@ -390,8 +446,25 @@ fn render_device() -> Result<(PathBuf, bool)> {
         .next()
         .ok_or_else(|| err("No accessible render device found"))
 }
+fn require_stream_runner(runner: &crate::Runner) -> Result<()> {
+    if runner.command.iter().any(|part| part.ends_with("flatpak")) {
+        return Err(err(
+            "A Flatpak emulator cannot be streamed; choose Marquee's own for this game",
+        ));
+    }
+    Ok(())
+}
+
+pub(crate) fn require_device_runner(runner: &crate::Runner) -> Result<()> {
+    require_stream_runner(runner)?;
+    if !crate::runners::emulator_for_runner(&runner.id).is_some_and(|emulator| emulator.gamepad) {
+        return Err(err("This emulator cannot use a device controller"));
+    }
+    Ok(())
+}
+
 impl Core {
-    fn headless_plan(&self, id: &str) -> Result<Plan> {
+    fn headless_plan(&self, id: &str, screen: Screen) -> Result<Plan> {
         self.with_db(|db| {
             let edition = db
                 .edition_by_id(id)?
@@ -402,10 +475,9 @@ impl Core {
                 return Err(err("Review the game files before streaming"));
             }
             let runner = crate::sessions::runner_for(db, id, &edition.system, &media)?;
-            if runner.command.iter().any(|part| part.ends_with("flatpak")) {
-                return Err(err(
-                    "A Flatpak emulator cannot be streamed; choose Marquee's own for this game",
-                ));
+            match screen {
+                Screen::Here => require_stream_runner(&runner)?,
+                Screen::Device => require_device_runner(&runner)?,
             }
             let metadata = fs::metadata(&media.path)?;
             let mtime = metadata
@@ -454,11 +526,23 @@ impl Core {
         Ok(false)
     }
     pub fn headless_status(&self, id: Option<&str>) -> Result<Value> {
+        self.headless_status_for(id, None)
+    }
+
+    pub(crate) fn headless_status_for(
+        &self,
+        id: Option<&str>,
+        device: Option<&str>,
+    ) -> Result<Value> {
         let state = self.headless.lock().unwrap_or_else(|e| e.into_inner());
         let busy = state.busy;
-        let error = state.error.clone();
+        let error = state.error.clone().filter(|_| {
+            device.is_none()
+                || state.error_device.is_none()
+                || state.error_device.as_deref() == device
+        });
         drop(state);
-        let plan = id.map(|id| self.headless_plan(id));
+        let plan = id.map(|id| self.headless_plan(id, Screen::Here));
         let supported = plan.as_ref().is_none_or(|p| p.is_ok());
         let c = self.headless_connection();
         let setup = c.as_ref().map_err(|e| e.clone()).and_then(|c| {
@@ -478,6 +562,7 @@ impl Core {
         let mut host_running = false;
         let mut game_running = false;
         let mut active = None;
+        let mut session_id = None;
         let mut app_id = None;
         let mut host_error = None;
         if let Ok(c) = &c {
@@ -488,6 +573,7 @@ impl Core {
                 }) {
                     Ok(Some((info, o))) if info["State"]["Running"] == true => {
                         host_running = true;
+                        session_id = Some(o.identity().session);
                         active = Some(o.plan.edition_id);
                         match super::wolf::WolfClient::new(&c.socket)?.inspect() {
                             Ok(host) => {
@@ -512,18 +598,27 @@ impl Core {
             .or_else(|| setup.as_ref().err().map(|e| e.message.clone()));
         Ok(
             json!({"supported":supported,"ready":supported && setup.is_ok(),"reason":reason,"busy":busy,"error":error,
-            "host_running":host_running,"game_running":game_running,"active_edition_id":active,"app_id":app_id,"host_error":host_error}),
+            "host_running":host_running,"game_running":game_running,"active_edition_id":active,"session_id":session_id,"app_id":app_id,"host_error":host_error}),
         )
     }
     pub fn headless_launch(self: &Arc<Self>, id: &str) -> Result<()> {
-        self.headless_launch_on(id, Screen::Here)
+        self.headless_launch_on(id, None)
     }
 
-    pub(crate) fn headless_launch_for_device(self: &Arc<Self>, id: &str) -> Result<()> {
-        self.headless_launch_on(id, Screen::Device)
+    pub(crate) fn headless_launch_for_device(
+        self: &Arc<Self>,
+        id: &str,
+        device: &str,
+    ) -> Result<()> {
+        self.headless_launch_on(id, Some(device.to_owned()))
     }
 
-    fn headless_launch_on(self: &Arc<Self>, id: &str, screen: Screen) -> Result<()> {
+    fn headless_launch_on(self: &Arc<Self>, id: &str, device: Option<String>) -> Result<()> {
+        let screen = if device.is_some() {
+            Screen::Device
+        } else {
+            Screen::Here
+        };
         self.storage_move_ready()?;
         let _gate = self.headless_gate.lock().unwrap_or_else(|e| e.into_inner());
         self.storage_move_ready()?;
@@ -537,7 +632,7 @@ impl Core {
         {
             return Err(err("Close the local game before starting a stream"));
         }
-        let plan = self.headless_plan(id)?;
+        let plan = self.headless_plan(id, screen)?;
         self.headless_connection()?;
         let mut state = self.headless.lock().unwrap_or_else(|e| e.into_inner());
         if state.busy {
@@ -545,28 +640,14 @@ impl Core {
         }
         state.busy = true;
         state.error = None;
+        state.error_device = None;
         let core = Arc::clone(self);
         if let Err(e) = std::thread::Builder::new()
             .name("marquee-headless".into())
             .spawn(move || {
-                let finish = |error: Option<AppError>| {
-                    let mut state = core.headless.lock().unwrap_or_else(|e| e.into_inner());
-                    state.busy = false;
-                    state.error = error;
-                };
-                let data = match core.start_headless(&plan, screen) {
-                    Ok(data) => data,
-                    Err(error) => return finish(Some(error)),
-                };
-                if screen == Screen::Device {
-                    // The screen is there once the device connects, so let it.
-                    finish(None);
-                }
-                if let Err(error) = core.put_on_screen(&data, &plan, screen) {
-                    stage::close(&data);
-                    finish(Some(error));
-                } else if screen == Screen::Here {
-                    finish(None);
+                let prepared = core.start_headless(&plan, screen);
+                if let Some(host) = core.publish_host(prepared, device.as_deref()) {
+                    core.put_on_screen(&host, &plan, screen);
                 }
             })
         {
@@ -575,8 +656,40 @@ impl Core {
         }
         Ok(())
     }
-    /// Starts the host, or finds it running for the same game. Returns its folder.
-    fn start_headless(&self, plan: &Plan, screen: Screen) -> Result<PathBuf> {
+
+    // Setup reserves the launch slot until publication. A failed request must
+    // neither revoke a viewer's turn nor install a new screen worker.
+    fn publish_host(
+        &self,
+        result: Result<PreparedHost>,
+        device: Option<&str>,
+    ) -> Option<PreparedHost> {
+        let _gate = self.headless_gate.lock().unwrap_or_else(|e| e.into_inner());
+        let mut state = self.headless.lock().unwrap_or_else(|e| e.into_inner());
+        match result {
+            Err(error) => {
+                state.busy = false;
+                state.error = Some(error);
+                state.error_device = device.map(str::to_owned);
+                None
+            }
+            Ok(host) => {
+                state.current = Some(host.launch.clone());
+                state.error = None;
+                state.error_device = None;
+                if let Some(device) = device {
+                    self.take_device_turn(device);
+                }
+                // A device needs ready before it can connect. A reconnect
+                // must never start another process if the first one exits.
+                state.busy = device.is_none() && !host.running;
+                (!host.running).then_some(host)
+            }
+        }
+    }
+
+    /// Starts the host, or finds it running for the same game.
+    fn start_headless(&self, plan: &Plan, screen: Screen) -> Result<PreparedHost> {
         let c = self.headless_connection()?;
         let devices = match screen {
             Screen::Here => None,
@@ -594,9 +707,12 @@ impl Core {
         if screen == Screen::Here && super::receiver::status(&c.data_dir)?.is_none() {
             return Err(err("Install the reference viewer first"));
         }
+        // Serialize host reuse and teardown with screen workers and child
+        // cleanup. The potentially long image build needs only the busy slot.
+        let gate = self.headless_gate.lock().unwrap_or_else(|e| e.into_inner());
         let viewer = super::viewer::status(&c.data_dir)?;
         if let Some(info) = container(&c.data_dir)? {
-            let o = owned(self, &c.data_dir, &info)?;
+            let mut o = owned(self, &c.data_dir, &info)?;
             if info["State"]["Running"] == true {
                 let host = super::wolf::WolfClient::new(&c.socket)?.inspect()?;
                 if o.plan == *plan {
@@ -614,18 +730,29 @@ impl Core {
                             .iter()
                             .find(|a| a.title == APP)
                             .ok_or_else(|| err("Owned streaming app is missing"))?;
-                        if screen == Screen::Device
-                            || viewer["running"] == true && viewer["app_id"] == app.id
-                        {
-                            return Ok(c.data_dir);
+                        if screen == Screen::Here {
+                            if viewer["running"] == true && viewer["app_id"] != app.id {
+                                return Err(err(
+                                    "Close the other viewer before reconnecting this game",
+                                ));
+                            }
+                            if viewer["running"] != true {
+                                self.streaming_open_viewer(app.id.clone())?;
+                            }
                         }
-                        if viewer["running"] == true {
-                            return Err(err(
-                                "Close the other viewer before reconnecting this game",
-                            ));
+                        let running = playing(&stage::lease(&c.data_dir))?;
+                        if running {
+                            self.start_stream_session(&c.data_dir, plan, None)?;
+                        } else {
+                            self.complete_stream_sessions(None)?;
                         }
-                        self.streaming_open_viewer(app.id.clone())?;
-                        return Ok(c.data_dir);
+                        let prepared = o.reuse(&c.data_dir, running)?;
+                        if !running {
+                            // Retire the last child before releasing the gate, even
+                            // if its exit callback is still waiting for the lock.
+                            self.retire_screen();
+                        }
+                        return Ok(prepared);
                     }
                 }
                 if viewer["running"] == true {
@@ -638,8 +765,7 @@ impl Core {
                         "End the running streamed game before switching games or emulators",
                     ));
                 }
-                self.close_streamed_game(&c.data_dir)?;
-                output(Command::new("podman").args(["stop", "--time", "10", &name(&c.data_dir)]))?;
+                self.stop_owned_host(&c.data_dir)?;
                 self.complete_stream_sessions(None)?;
             } else {
                 self.complete_stream_sessions(Some("Streaming host is no longer running"))?;
@@ -655,8 +781,10 @@ impl Core {
                 "Close the current viewer before starting a headless host",
             ));
         }
+        self.retire_screen();
+        drop(gate);
         let image = build(&c.data_dir)?;
-        if self.headless_plan(&plan.edition_id)? != *plan {
+        if self.headless_plan(&plan.edition_id, screen)? != *plan {
             return Err(err(
                 "The game or selected emulator changed while preparing streaming; try again",
             ));
@@ -731,15 +859,14 @@ impl Core {
                 .arg(format!("{address}{port}:{port}/{proto}"));
         }
         command.arg(image);
-        write_json(
-            &root(&c.data_dir).join("owner.json"),
-            &Owner {
-                library: key(self),
-                launch,
-                plan: plan.clone(),
-                devices: devices.clone(),
-            },
-        )?;
+        let receipt = Owner {
+            library: key(self),
+            launch,
+            session: None,
+            plan: plan.clone(),
+            devices,
+        };
+        write_json(&root(&c.data_dir).join("owner.json"), &receipt)?;
         stage::close(&c.data_dir);
         output(&mut command)?;
         for _ in 0..60 {
@@ -748,7 +875,11 @@ impl Core {
                     if screen == Screen::Here {
                         self.streaming_open_viewer(app.id)?;
                     }
-                    return Ok(c.data_dir);
+                    return Ok(PreparedHost {
+                        data: c.data_dir,
+                        launch: receipt.identity(),
+                        running: false,
+                    });
                 }
             }
             std::thread::sleep(Duration::from_millis(250));
@@ -758,20 +889,55 @@ impl Core {
         ))
     }
     pub fn headless_stop(&self) -> Result<()> {
+        self.stop_headless(None)
+    }
+
+    pub(crate) fn headless_stop_for_device(&self, session: &str) -> Result<()> {
+        if session.is_empty() {
+            return Err(stale_session());
+        }
+        self.stop_headless(Some(session))
+    }
+
+    fn stop_headless(&self, expected: Option<&str>) -> Result<()> {
         let _gate = self.headless_gate.lock().unwrap_or_else(|e| e.into_inner());
         if self.headless.lock().unwrap_or_else(|e| e.into_inner()).busy {
             return Err(err("Wait for headless setup to finish before stopping it"));
         }
         let c = self.headless_connection()?;
         if let Some(info) = container(&c.data_dir)? {
-            owned(self, &c.data_dir, &info)?;
+            let receipt = owned(self, &c.data_dir, &info)?;
+            if let Some(expected) = expected {
+                receipt.check_stop(expected)?;
+            }
             if super::viewer::status(&c.data_dir)?["running"] == true {
                 super::viewer::disconnect(&c.data_dir)?;
             }
-            self.close_streamed_game(&c.data_dir)?;
-            output(Command::new("podman").args(["stop", "--time", "10", &name(&c.data_dir)]))?;
+            self.stop_owned_host(&c.data_dir)?;
+        } else if expected.is_some() {
+            return Err(stale_session());
+        } else {
+            self.retire_screen();
         }
         self.complete_stream_sessions(None)
+    }
+
+    fn retire_screen(&self) {
+        self.headless
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .current = None;
+    }
+
+    // The child reaper cannot take the gate during a stop. Finish cleanup
+    // here before another host can reuse the same screen and controllers.
+    fn stop_owned_host(&self, data: &Path) -> Result<()> {
+        self.close_streamed_game(data)?;
+        output(Command::new("podman").args(["stop", "--time", "10", &name(data)]))?;
+        self.retire_screen();
+        stage::end_containers(data);
+        stage::close(data);
+        Ok(())
     }
 
     /// Devices were turned off or removed: the host for them stops, or lets nobody new
@@ -793,42 +959,61 @@ impl Core {
     }
 
     /// Waits for the screen, which is there once something shows it, and starts the game.
-    fn put_on_screen(self: &Arc<Self>, data: &Path, plan: &Plan, on: Screen) -> Result<()> {
+    fn put_on_screen(self: &Arc<Self>, host: &PreparedHost, plan: &Plan, on: Screen) {
         let seconds = match on {
             Screen::Here => 30,
             Screen::Device => 120,
         };
-        for tick in 0..seconds * 4 {
-            if playing(&stage::lease(data))? {
-                return self.start_stream_session(data, plan, None);
+        for tick in 0..=seconds * 4 {
+            if tick > 0 {
+                std::thread::sleep(Duration::from_millis(250));
             }
-            if let Some(screen) = stage::screen(data)? {
-                return self.start_streamed(data, plan, &screen);
+            let _gate = self.headless_gate.lock().unwrap_or_else(|e| e.into_inner());
+            let state = self.headless.lock().unwrap_or_else(|e| e.into_inner());
+            if state.current.as_ref() != Some(&host.launch) {
+                return;
             }
-            // The host may have been stopped meanwhile.
-            if tick % 8 == 7 && container(data)?.is_none() {
-                return Ok(());
+            // A new launch has reserved the slot but may still be rejected.
+            if on == Screen::Device && state.busy {
+                continue;
             }
-            std::thread::sleep(Duration::from_millis(250));
-        }
-        match on {
-            Screen::Here => Err(err(
-                "The viewer did not open the game's screen within 30 seconds; reconnect to retry",
-            )),
-            Screen::Device => Ok(()),
+            drop(state);
+            let result = if tick < seconds * 4 {
+                self.try_screen(&host.data, plan, &host.launch, tick % 8 == 7)
+            } else if on == Screen::Here {
+                Err(err("The viewer did not open the game's screen within 30 seconds; reconnect to retry"))
+            } else {
+                return;
+            };
+            if matches!(result, Ok(false)) {
+                continue;
+            }
+            let mut state = self.headless.lock().unwrap_or_else(|e| e.into_inner());
+            state.busy = false;
+            if let Err(error) = result {
+                stage::close(&host.data);
+                state.error = Some(error);
+                state.error_device = None;
+            }
+            return;
         }
     }
 
-    fn start_streamed(
+    /// Called under the launch gate. False means the viewer has yet to connect.
+    fn try_screen(
         self: &Arc<Self>,
         data: &Path,
         plan: &Plan,
-        screen: &stage::Screen,
-    ) -> Result<()> {
-        let _gate = self.headless_gate.lock().unwrap_or_else(|e| e.into_inner());
+        launch: &Launch,
+        check_host: bool,
+    ) -> Result<bool> {
         if playing(&stage::lease(data))? {
-            return self.start_stream_session(data, plan, None);
+            self.start_stream_session(data, plan, None)?;
+            return Ok(true);
         }
+        let Some(screen) = stage::screen(data)? else {
+            return Ok(check_host && container(data)?.is_none());
+        };
         self.before_launch(&plan.edition_id)?;
         let (emulator, extra) = crate::runners::emulator_for_runner(&plan.runner_id)
             .map(|emulator| (emulator.id, emulator.stream_args))
@@ -853,25 +1038,38 @@ impl Core {
         let log = self.paths.data_dir.join("logs/launch/streamed.log");
         // One from before Marquee itself was closed.
         stage::end_containers(data);
-        let mut child = stage::start(data, screen, &game.argv, game.xdg_config.as_deref(), &log)?;
+        let mut child = stage::start(data, &screen, &game.argv, game.xdg_config.as_deref(), &log)?;
         let started = std::time::Instant::now();
         let core = Arc::clone(self);
         let folder = data.to_path_buf();
+        let launch = launch.clone();
         let identity = ProcessIdentity::read(child.id());
         std::thread::spawn(move || {
             let pid = child.id();
             let _ = child.wait();
             let early = started.elapsed().as_secs() < crate::sessions::EARLY_EXIT_SECS as u64;
+            let stopped = crate::sessions::take_stop(pid).is_some();
+            let _gate = core.headless_gate.lock().unwrap_or_else(|e| e.into_inner());
+            let current = core
+                .headless
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .current
+                .clone();
+            if current.as_ref() != Some(&launch) {
+                return;
+            }
             stage::end_containers(&folder);
             stage::close(&folder);
-            let stopped = crate::sessions::take_stop(pid).is_some();
             if early && !stopped {
                 let message = crate::sessions::with_log("The game closed at once", &log);
                 let mut state = core.headless.lock().unwrap_or_else(|e| e.into_inner());
                 state.error = Some(err(&message));
+                state.error_device = None;
             }
         });
-        self.start_stream_session(data, plan, identity)
+        self.start_stream_session(data, plan, identity)?;
+        Ok(true)
     }
 
     /// Asks the game to close and waits for it, so that it can write its saves.
@@ -1079,10 +1277,10 @@ mod tests {
         })
         .unwrap();
         let id = core.snapshot().unwrap().editions[0].id.clone();
-        let plan = core.headless_plan(&id).unwrap();
+        let plan = core.headless_plan(&id, Screen::Here).unwrap();
         assert_eq!(plan.source, iso);
         assert_eq!(plan.serial.as_deref(), Some("53450841"));
-        assert_eq!(core.headless_plan(&id).unwrap(), plan);
+        assert_eq!(core.headless_plan(&id, Screen::Here).unwrap(), plan);
         // The host's own Flatpaks cannot be put into the sandbox.
         let runner = |command: &str| {
             core.with_db(|db| {
@@ -1099,13 +1297,13 @@ mod tests {
         };
         runner("/usr/bin/flatpak").unwrap();
         assert!(core
-            .headless_plan(&id)
+            .headless_plan(&id, Screen::Here)
             .unwrap_err()
             .message
             .contains("Flatpak"));
         runner("/usr/bin/true").unwrap();
         fs::write(&iso, b"damaged").unwrap();
-        assert!(core.headless_plan(&id).is_err());
+        assert!(core.headless_plan(&id, Screen::Here).is_err());
         assert_eq!(
             crate::api::dispatch(&core, "headless_stop", json!({}))
                 .unwrap_err()
@@ -1123,6 +1321,7 @@ mod tests {
             &Owner {
                 library: key(&core),
                 launch: "plan".into(),
+                session: None,
                 plan: plan("game"),
                 devices: None,
             },
@@ -1146,6 +1345,120 @@ mod tests {
             mtime: 0,
             serial: None,
         }
+    }
+
+    #[test]
+    fn delayed_stop_cannot_end_a_replacement_or_a_replay() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut receipt = Owner {
+            library: "library".into(),
+            launch: "original".into(),
+            session: None,
+            plan: plan("a"),
+            devices: None,
+        };
+        let confirmed = receipt.identity().session;
+        receipt.check_stop(&confirmed).unwrap();
+        let handoff = receipt.reuse(temp.path(), true).unwrap();
+        assert_eq!(handoff.launch.session, confirmed);
+        let replay = receipt.reuse(temp.path(), false).unwrap();
+        assert_ne!(replay.launch.session, confirmed);
+        let saved = owner(temp.path()).unwrap().unwrap();
+        assert_eq!(
+            saved.check_stop(&confirmed).unwrap_err().code,
+            "GAME_CHANGED"
+        );
+        saved.check_stop(&replay.launch.session).unwrap();
+        let replacement = Owner {
+            launch: "replacement".into(),
+            plan: plan("b"),
+            session: None,
+            ..receipt
+        };
+        assert!(replacement.check_stop(&confirmed).is_err());
+        assert!(replacement.check_stop(&replay.launch.session).is_err());
+    }
+
+    #[test]
+    fn stale_worker_cannot_touch_a_new_screen_or_record_its_game() {
+        let temp = tempfile::tempdir().unwrap();
+        let core = Arc::new(Core::open_isolated(Some(temp.path().join("data")), true).unwrap());
+        let data = temp.path().join("host");
+        let prepare = |id: &str| {
+            core.publish_host(
+                Ok(PreparedHost {
+                    data: data.clone(),
+                    launch: Launch {
+                        host: id.into(),
+                        session: id.into(),
+                    },
+                    running: false,
+                }),
+                Some("tv"),
+            )
+            .unwrap()
+        };
+        let first = prepare("a");
+        let next = prepare("b");
+        let lease = stage::lease(&data);
+        fs::create_dir_all(lease.parent().unwrap()).unwrap();
+        let screen = lease.with_file_name("screen.json");
+        fs::write(&screen, b"new screen").unwrap();
+        // An old worker must not even parse or remove the replacement's screen.
+        core.put_on_screen(&first, &plan("a"), Screen::Device);
+        assert!(screen.exists());
+        assert!(core.headless.lock().unwrap().error.is_none());
+        core.with_db(|db| {
+            db.conn.execute_batch(
+                "INSERT INTO editions(id,system,scan_title,imported_at) VALUES
+                ('a','ps2','A','2026-01-01'),('b','ps2','B','2026-01-01');",
+            )?;
+            Ok(())
+        })
+        .unwrap();
+        let holder = fs::File::create(lease).unwrap();
+        holder.lock().unwrap();
+        core.put_on_screen(&first, &plan("a"), Screen::Device);
+        core.put_on_screen(&next, &plan("b"), Screen::Device);
+        let rows = core.with_db(|db| db.list_sessions()).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].edition_id, "b");
+    }
+
+    #[test]
+    fn failed_host_setup_keeps_the_existing_viewer() {
+        let temp = tempfile::tempdir().unwrap();
+        let core = Arc::new(Core::open_isolated(Some(temp.path().join("data")), true).unwrap());
+        let here = || {
+            crate::device_games::command(&core, "tv", "game_here", &json!({}))
+                .unwrap()
+                .unwrap()
+        };
+        core.take_device_turn("tv");
+        assert_eq!(here()["here"], true);
+        core.headless.lock().unwrap().busy = true;
+        assert!(core
+            .publish_host(Err(err("game already running")), Some("phone"))
+            .is_none());
+        assert_eq!(here()["here"], true);
+        assert!(here()["next"].is_null());
+        let status = |who| {
+            crate::device_games::command(&core, who, "game_state", &json!({}))
+                .unwrap()
+                .unwrap()
+        };
+        assert!(status("tv")["error"].is_null());
+        assert_eq!(status("phone")["error"], "game already running");
+    }
+
+    #[test]
+    fn device_stop_requires_a_session_even_when_idle() {
+        let temp = tempfile::tempdir().unwrap();
+        let core = Arc::new(Core::open_isolated(Some(temp.path().join("data")), true).unwrap());
+        let error = crate::device_games::command(&core, "phone", "game_stop", &json!({}))
+            .unwrap()
+            .unwrap_err();
+        assert_eq!(error.code, "GAME_CHANGED");
     }
 
     #[test]
@@ -1244,6 +1557,7 @@ mod tests {
             &Owner {
                 library: key(&core),
                 launch: "test".into(),
+                session: None,
                 plan: plan.clone(),
                 devices: None,
             },
@@ -1259,7 +1573,11 @@ mod tests {
             db.insert_session_with_mode("session", "edition", "runner.fake", &now_rfc3339(), "running", "stream")
         }).unwrap();
         recover_stream(&core).unwrap();
-        core.put_on_screen(&data, &plan, Screen::Device).unwrap();
+        let mut receipt = owner(&data).unwrap().unwrap();
+        let host = receipt.reuse(&data, true).unwrap();
+        assert_eq!(host.launch.session, "test");
+        assert!(core.publish_host(Ok(host), Some("tv")).is_none());
+        core.start_stream_session(&data, &plan, None).unwrap();
         let rows = core.with_db(|db| db.list_sessions()).unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].state, "running");

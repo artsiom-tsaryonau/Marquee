@@ -10,6 +10,7 @@ test('series share one shelf in episode order; films keep their own', () => {
   const result = shelves(list);
   assert.deepEqual(result.map(s => s.films.map(f => f.id)), [['e1', 'e2'], ['f']]);
   assert.equal(nextUp(result[0]).id, 'e2');
+  assert.deepEqual(unfinished(list).map(f => f.id), ['e2']);
   assert.equal(shelves(list, 'nothing').length, 0);
 });
 
@@ -17,6 +18,22 @@ test('an episode in progress comes before an earlier unwatched one', () => {
   const [shelf] = shelves([film({ id: 'a', season: 1, episode: 1 }), film({ id: 'b', season: 1, episode: 2, position: 90 })]);
   assert.equal(nextUp(shelf).id, 'b');
   assert.deepEqual(unfinished(shelf.films).map(f => f.id), ['b']);
+});
+
+test('Continue watching and the detail page use the same episode as TV and phone', () => {
+  for (const [first, second, available, expected, resume] of [
+    [60, 240, true, 'e2', ['e2']],
+    [0, 20, true, 'e1', []],
+    [0, 30, true, 'e1', []],
+    [60, 240, false, 'e1', ['e1']],
+  ]) {
+    const episodes = [
+      film({ id: 'e2', episode: 2, position: second, available }),
+      film({ id: 'e1', episode: 1, position: first }),
+    ];
+    assert.equal(nextUp(shelves(episodes)[0]).id, expected);
+    assert.deepEqual(unfinished(episodes).map(f => f.id), resume);
+  }
 });
 
 test('labels', () => {
