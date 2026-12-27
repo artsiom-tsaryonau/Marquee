@@ -81,10 +81,10 @@ fn is_real_dir(path: &Path) -> bool {
 }
 
 fn push(root: &Path, path: &Path, out: &mut Vec<Folder>) {
-    let Ok(root) = root.canonicalize() else {
+    let Ok(root) = marquee_platform::canonicalize(root) else {
         return;
     };
-    let Ok(path) = path.canonicalize() else {
+    let Ok(path) = marquee_platform::canonicalize(path) else {
         return;
     };
     if !path.starts_with(&root) {
@@ -100,7 +100,7 @@ fn push(root: &Path, path: &Path, out: &mut Vec<Folder>) {
         .map(|time| marquee_media::time::format_unix(time.as_secs() as i64))
         .unwrap_or_else(|| "unknown".into());
     out.push(Folder {
-        relative: relative.to_string_lossy().replace('\\', "/"),
+        relative: marquee_platform::portable(relative),
         modified_at,
     });
 }
@@ -117,7 +117,7 @@ mod tests {
         fs::write(save.join("save.bin"), b"saved").unwrap();
         let outside = root.path().join("elsewhere");
         fs::create_dir(&outside).unwrap();
-        std::os::unix::fs::symlink(&outside, root.path().join("53450841/escape")).unwrap();
+        marquee_platform::symlink(&outside, root.path().join("53450841/escape")).unwrap();
         let report = list(root.path(), "53450841").unwrap();
         assert_eq!(report.folders.len(), 1);
         assert_eq!(report.folders[0].relative, "53450841/00000001");

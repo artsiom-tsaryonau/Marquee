@@ -7,7 +7,6 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom};
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
@@ -166,7 +165,7 @@ pub(crate) fn helper(data: &Path) -> Result<PathBuf> {
             error("Could not install the verified YouTube search helper. Check your connection or use browser search.")
         }
     })?;
-    fs::set_permissions(staging.path(), fs::Permissions::from_mode(0o700))?;
+    marquee_platform::set_mode(staging.path(), 0o700)?;
     staging
         .persist_noclobber(&path)
         .map_err(|_| error("Could not publish the YouTube search helper"))?;
@@ -317,8 +316,10 @@ mod tests {
         let binary = root.path().join("helper");
         fs::write(&binary, "wrong binary").unwrap();
         assert!(verify(&binary).is_err());
-        std::os::unix::fs::symlink(&binary, root.path().join("linked")).unwrap();
-        assert!(verify(&root.path().join("linked")).is_err());
+        let linked = root.path().join("linked");
+        if marquee_platform::plant_link(&binary, &linked) {
+            assert!(verify(&linked).is_err());
+        }
     }
     #[test]
     fn linked_sources_are_idempotent_and_keep_existing_album_metadata() {
@@ -356,12 +357,14 @@ mod tests {
             .music_link_youtube("game", "file:///tmp/file", "Bad source")
             .is_err());
     }
+    // The stand-in for the helper is a shell script.
+    #[cfg(unix)]
     #[test]
     fn helper_has_a_bounded_lifecycle_and_never_downloads_media() {
         let root = tempfile::tempdir().unwrap();
         let binary = root.path().join("fixture");
         fs::write(&binary, "#!/bin/sh\nfor arg do case \"$arg\" in --skip-download) skip=1;; --no-cookies) cookies=1;; --flat-playlist) flat=1;; esac; done\n[ \"$skip$cookies$flat\" = 111 ] || exit 1\nprintf '{\"entries\":[]}'\n").unwrap();
-        fs::set_permissions(&binary, fs::Permissions::from_mode(0o700)).unwrap();
+        marquee_platform::set_mode(&binary, 0o700).unwrap();
         assert!(inspect(&binary, "ytsearch8:test", 8).unwrap()["entries"]
             .as_array()
             .unwrap()

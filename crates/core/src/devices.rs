@@ -15,13 +15,16 @@ use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::Write;
 use std::net::{IpAddr, Ipv4Addr, UdpSocket};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Arc, MutexGuard, Weak};
 use std::time::{Duration, Instant};
 use tiny_http::{Method, Request};
-use tokio::net::{TcpListener, TcpStream, UnixStream};
+use tokio::net::{TcpListener, TcpStream};
 use tokio_rustls::rustls::{self, pki_types};
 use tokio_rustls::TlsAcceptor;
+
+mod door;
+use door::Door;
 
 const PORT: u16 = 47830;
 const CODE_LIFE: Duration = Duration::from_secs(180);
@@ -69,7 +72,6 @@ struct Service {
     fingerprint: String,
     runtime: Option<tokio::runtime::Runtime>,
     http: Arc<tiny_http::Server>,
-    _socket: tempfile::TempDir,
 }
 
 impl Drop for Service {
@@ -139,10 +141,12 @@ fn new_code() -> String {
 }
 
 fn private_file(path: &Path, bytes: &[u8]) -> Result<()> {
-    use std::os::unix::fs::OpenOptionsExt;
+    use marquee_platform::OpenOptionsExt;
     let mut options = fs::OpenOptions::new();
     options.write(true).create(true).truncate(true).mode(0o600);
-    options.open(path)?.write_all(bytes)?;
+    let mut file = options.open(path)?;
+    marquee_platform::restrict(path)?;
+    file.write_all(bytes)?;
     Ok(())
 }
 
@@ -176,8 +180,8 @@ fn encryption(certificate: Vec<u8>, key: Vec<u8>) -> Result<TlsAcceptor> {
 }
 
 /// Take connections from the home network, decrypt them and pass them to the HTTP
-/// server behind `socket`. A slow or silent caller holds up nobody else.
-async fn accept(listener: TcpListener, tls: TlsAcceptor, socket: PathBuf) {
+/// server behind `door`. A slow or silent caller holds up nobody else.
+async fn accept(listener: TcpListener, tls: TlsAcceptor, door: Arc<Door>) {
     let places = Arc::new(tokio::sync::Semaphore::new(MAX_CONNECTIONS));
     loop {
         let Ok(place) = Arc::clone(&places).acquire_owned().await else {
@@ -194,10 +198,10 @@ async fn accept(listener: TcpListener, tls: TlsAcceptor, socket: PathBuf) {
         if !marquee_torrent::is_local_ip(peer.ip()) {
             continue;
         }
-        let (tls, socket) = (tls.clone(), socket.clone());
+        let (tls, door) = (tls.clone(), Arc::clone(&door));
         tokio::spawn(async move {
             let _place = place;
-            let _ = pass_on(stream, tls, &socket).await;
+            let _ = pass_on(stream, tls, &door).await;
         });
     }
 }
@@ -221,6 +225,9 @@ async fn answer_searches(port: u16, asked_on: u16) {
                 }
             }
             Ok(_) => {}
+            // Windows reports here that an earlier caller is gone (WSAECONNRESET) or that
+            // a question was too long (WSAEMSGSIZE). The next one can be fine.
+            Err(e) if cfg!(windows) && matches!(e.raw_os_error(), Some(10054 | 10040)) => {}
             Err(_) => tokio::time::sleep(Duration::from_millis(200)).await,
         }
     }
@@ -228,25 +235,19 @@ async fn answer_searches(port: u16, asked_on: u16) {
 
 /// What the owner calls this computer, without the network's ending.
 fn computer_name() -> String {
-    let mut name = [0u8; 256];
-    // SAFETY: the buffer is ours, and its last byte stays zero whatever happens.
-    unsafe {
-        libc::gethostname(name.as_mut_ptr().cast(), name.len() - 1);
-    }
-    let end = name.iter().position(|b| *b == 0).unwrap_or(0);
-    let name = String::from_utf8_lossy(&name[..end]);
+    let name = marquee_platform::computer_name();
     match name.split('.').next().unwrap_or_default() {
         "" | "localhost" => "Your computer".to_string(),
         name => name.to_string(),
     }
 }
 
-async fn pass_on(stream: TcpStream, tls: TlsAcceptor, socket: &Path) -> std::io::Result<()> {
+async fn pass_on(stream: TcpStream, tls: TlsAcceptor, door: &Door) -> std::io::Result<()> {
     let _ = stream.set_nodelay(true);
     let handshake = tokio::time::timeout(Duration::from_secs(10), tls.accept(stream));
     let mut device = handshake.await.map_err(std::io::Error::other)??;
-    let mut inside = UnixStream::connect(socket).await?;
-    tokio::io::copy_bidirectional_with_sizes(&mut device, &mut inside, 8 * 1024, 256 * 1024)
+    let mut inside = door.connect().await?;
+    tokio::io::copy_bidirectional_with_sizes(&mut device, &mut inside.stream, 8 * 1024, 256 * 1024)
         .await?;
     Ok(())
 }
@@ -257,10 +258,8 @@ fn start_service(core: &Arc<Core>) -> Result<Service> {
     let fingerprint = format!("{digest:x}");
     let tls = encryption(certificate, key)?;
 
-    let folder = tempfile::Builder::new().prefix("marquee-").tempdir()?;
-    let socket = folder.path().join("devices");
-    let http = tiny_http::Server::http_unix(&socket).map_err(|e| err(e.to_string()))?;
-    let http = Arc::new(http);
+    let (http, door) = Door::open()?;
+    let (http, door) = (Arc::new(http), Arc::new(door));
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
@@ -278,13 +277,16 @@ fn start_service(core: &Arc<Core>) -> Result<Service> {
         Err(err(format!("No free port from {PORT} to {}", PORT + 9)))
     })?;
     let port = listener.local_addr()?.port();
-    runtime.spawn(accept(listener, tls, socket));
+    runtime.spawn(accept(listener, tls, Arc::clone(&door)));
     runtime.spawn(answer_searches(port, if cfg!(test) { port } else { PORT }));
 
     // The library may close while a device is connected.
     let (server, library) = (Arc::clone(&http), Arc::downgrade(core));
     std::thread::spawn(move || {
         for request in server.incoming_requests() {
+            if !door.admits(&request) {
+                continue;
+            }
             let library = Weak::clone(&library);
             std::thread::spawn(move || {
                 if let Some(core) = library.upgrade() {
@@ -298,7 +300,6 @@ fn start_service(core: &Arc<Core>) -> Result<Service> {
         fingerprint,
         runtime: Some(runtime),
         http,
-        _socket: folder,
     })
 }
 
@@ -308,7 +309,7 @@ fn without_paths(value: &mut serde_json::Value) {
         serde_json::Value::Object(fields) => {
             fields.retain(|name, _| !matches!(name.as_str(), "folders" | "path" | "source"));
             if let Some(serde_json::Value::String(poster)) = fields.get_mut("poster") {
-                if let Some(at) = poster.rfind('/') {
+                if let Some(at) = poster.rfind(['/', '\\']) {
                     poster.drain(..=at);
                 }
             }
@@ -804,11 +805,17 @@ mod tests {
             .set_read_timeout(Some(Duration::from_millis(300)))
             .unwrap();
         let mut answer = [0; 64];
+        let mut ask = || {
+            socket.send_to(b"hello", ("127.0.0.1", port))?;
+            socket.send_to(b"marquee?", ("127.0.0.1", port))?;
+            socket.recv(&mut answer)
+        };
         let length = (0..20)
             .find_map(|_| {
-                socket.send_to(b"hello", ("127.0.0.1", port)).ok()?;
-                socket.send_to(b"marquee?", ("127.0.0.1", port)).ok()?;
-                socket.recv(&mut answer).ok()
+                // Windows says at once that nobody listens yet.
+                ask()
+                    .map_err(|_| std::thread::sleep(Duration::from_millis(100)))
+                    .ok()
             })
             .unwrap();
         let answer: Value = serde_json::from_slice(&answer[..length]).unwrap();

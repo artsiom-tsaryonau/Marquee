@@ -441,7 +441,7 @@ fn running(home: &Path) -> bool {
         return false;
     };
     let program = data.join("runners/duckstation/current");
-    let program = fs::canonicalize(&program).unwrap_or(program);
+    let program = marquee_platform::canonicalize(&program).unwrap_or(program);
     fs::read_dir("/proc").ok().is_some_and(|entries| {
         entries.flatten().any(|e| {
             e.file_name()
@@ -661,7 +661,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn symlinked_settings_and_parent_directories_are_refused() {
-        use std::os::unix::fs::symlink;
+        use marquee_platform::symlink;
         let dir = tempfile::tempdir().unwrap();
         let target = dir.path().join("original.ini");
         fs::write(&target, "untouched").unwrap();

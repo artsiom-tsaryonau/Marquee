@@ -1,6 +1,6 @@
 # One library across computers: build plan
 
-Written 2026-12-27. **Nothing here is built.** This is the plan for running
+Written 2026-12-27. **Phase 1 is built; the rest is not.** This is the plan for running
 Marquee on Windows and making the owner's computers (Windows, Linux, Mac) share
 one view of their games.
 
@@ -87,6 +87,13 @@ Each phase is finished only when its check has been run on real computers.
 | 5 | **Windows games on Windows.** Add installed folders, launch the `.exe`, identify external drives by volume ID rather than letter, show unplugged ones as "drive not connected" | A game on an external drive starts, also after its letter changes |
 | 6 | **Play elsewhere.** A streaming host on Windows, with Moonlight on the other computers. Start, reconnect and end from any paired computer | A game on this PC is played from the Mac and from Linux |
 | 7 | **Emulators on Windows** (optional). Windows builds in the emulator catalogue, one console at a time | Decided per console |
+
+Phase 1 is done on Windows 11 (2026-12-27): the programs build and their tests
+pass. What Windows offers instead of the Unix parts is in `crates/platform`; other
+crates call that and do not ask which system they run on. Tests of Linux-only features
+are left out there, each with its reason beside it. Tests of links to files are skipped
+unless Windows' Developer Mode is on. Linux and macOS are compiler-checked with these
+changes; `scripts/check.sh` still has to run on Linux.
 
 Phases 3 and 4 do not depend on Windows code and can be built and tested between
 Linux and Mac if phase 1 runs long. Phase 6 does not depend on 3 or 4.

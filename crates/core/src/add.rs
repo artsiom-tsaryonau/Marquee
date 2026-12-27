@@ -194,7 +194,7 @@ fn loose_files(path: &Path) -> Result<Vec<Entry>> {
         .enumerate()
         .map(|(index, rel)| {
             Ok(Entry {
-                raw: rel.to_string_lossy().into_owned(),
+                raw: marquee_platform::portable(&rel),
                 size: fs::metadata(base.join(&rel))?.len(),
                 index,
                 crc32: None,
@@ -208,7 +208,7 @@ impl Core {
     /// What each thing at `path` is and how it would be added. A folder that is
     /// not itself a game is looked through one level deep. Changes nothing.
     pub fn identify_add(&self, path: &Path) -> Result<Vec<Plan>> {
-        let path = fs::canonicalize(path)?;
+        let path = marquee_platform::canonicalize(path)?;
         if !path.is_dir() || is_game_folder(&path) {
             return Ok(vec![self.plan(&path)]);
         }
@@ -256,7 +256,7 @@ impl Core {
             .snapshot()?
             .roots
             .iter()
-            .filter_map(|r| fs::canonicalize(&r.path).ok())
+            .filter_map(|r| marquee_platform::canonicalize(&r.path).ok())
             .any(|root| path.starts_with(root)))
     }
 
@@ -500,7 +500,7 @@ impl Core {
     /// Add one file or game folder. Sources stay unless `delete_source` removes
     /// a verified archive. Does not rescan; call `scan` after a change.
     pub fn add_path(&self, path: &Path, options: &AddOptions) -> Result<AddReport> {
-        let path = fs::canonicalize(path)?;
+        let path = marquee_platform::canonicalize(path)?;
         // Look again: what was identified earlier may have changed.
         let plan = self.plan(&path);
         let done = |plan: Plan, changed, message: String, source_removed| AddReport {

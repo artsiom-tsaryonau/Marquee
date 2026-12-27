@@ -9,8 +9,6 @@ use super::headless::err;
 use crate::error::Result;
 use serde::Deserialize;
 use std::fs::{self, File};
-use std::os::fd::AsRawFd;
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
@@ -179,6 +177,24 @@ fn alsa(runtime: &Path) -> String {
     )
 }
 
+/// Let the game keep the lease open after this program has closed it.
+#[cfg(unix)]
+fn hand_over(command: &mut Command, lease: &File) {
+    use std::os::{fd::AsRawFd, unix::process::CommandExt};
+    let held = lease.as_raw_fd();
+    // SAFETY: only an async-signal-safe call, on a descriptor that outlives the spawn.
+    unsafe {
+        command.pre_exec(move || match libc::fcntl(held, libc::F_SETFD, 0) {
+            -1 => Err(std::io::Error::last_os_error()),
+            _ => Ok(()),
+        });
+    }
+}
+
+/// Windows never gets here: it has no gamescope, and no XDG_RUNTIME_DIR to start in.
+#[cfg(windows)]
+fn hand_over(_command: &mut Command, _lease: &File) {}
+
 /// Starts the game, which holds the lease from here on.
 pub(super) fn start(
     data: &Path,
@@ -210,19 +226,12 @@ pub(super) fn start(
         .stdout(out.try_clone()?)
         .stderr(out)
         .env_remove("DISPLAY")
-        .env("WAYLAND_DISPLAY", runtime.join(&screen.display))
-        .process_group(0);
+        .env("WAYLAND_DISPLAY", runtime.join(&screen.display));
+    marquee_platform::own_group(&mut command);
     if let Some(home) = xdg_config {
         command.env("XDG_CONFIG_HOME", home);
     }
-    let held = lease.as_raw_fd();
-    // SAFETY: only an async-signal-safe call, on a descriptor that outlives the spawn.
-    unsafe {
-        command.pre_exec(move || match libc::fcntl(held, libc::F_SETFD, 0) {
-            -1 => Err(std::io::Error::last_os_error()),
-            _ => Ok(()),
-        });
-    }
+    hand_over(&mut command, &lease);
     command.spawn().map_err(|e| {
         err(&format!(
             "Streaming needs gamescope, bubblewrap and Python on this computer: {e}"
@@ -251,6 +260,8 @@ mod tests {
         assert!(told(&good.replace("virtual_1", "")).is_err());
     }
 
+    // Paths and sockets of a Linux session.
+    #[cfg(unix)]
     #[test]
     fn a_game_reaches_neither_the_desktop_nor_its_sound_and_is_no_shell_text() {
         let session = tempfile::tempdir().unwrap();

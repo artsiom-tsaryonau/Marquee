@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/media", "crates/manager", "crates/core", "crates/torrent", "crates/cli", "apps/desktop/src-tauri"]
+members = ["crates/platform", "crates/media", "crates/manager", "crates/core", "crates/torrent", "crates/cli", "apps/desktop/src-tauri"]
 resolver = "2"
 
 [workspace.package]
@@ -8,6 +8,7 @@ license = "MIT"
 version = "0.0.0"
 
 [workspace.dependencies]
+marquee-platform = { path = "crates/platform" }
 marquee-media = { path = "crates/media" }
 marquee-manager = { path = "crates/manager" }
 marquee-core = { path = "crates/core" }

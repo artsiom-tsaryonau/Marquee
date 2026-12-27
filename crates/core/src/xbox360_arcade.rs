@@ -95,7 +95,7 @@ impl Core {
     /// some) to the library folder `out`.
     pub fn add_xbox360_arcade(&self, source: &Path, out: &Path) -> Result<Vec<ArcadeGame>> {
         let games = extract(source, out)?;
-        let out = fs::canonicalize(out)?;
+        let out = marquee_platform::canonicalize(out)?;
         let listed = self
             .with_db(|db| db.list_roots())?
             .iter()

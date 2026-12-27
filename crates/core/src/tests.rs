@@ -5,7 +5,6 @@ use crate::runners;
 use crate::{Core, NoopSink};
 use std::fs::{self, File};
 use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
@@ -69,7 +68,7 @@ fn schema_survives_reopen_and_keeps_overrides() {
 
 #[test]
 fn relocated_root_keeps_games_and_rejects_duplicate_physical_registration() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = crate::testing::tempdir();
     let original = dir.path().join("original");
     let relocated = dir.path().join("relocated");
     write_iso(
@@ -82,7 +81,7 @@ fn relocated_root_keeps_games_and_rejects_duplicate_physical_registration() {
     let edition = core.snapshot().unwrap().editions.remove(0);
     core.set_favourite(&edition.id, true).unwrap();
     fs::rename(&original, &relocated).unwrap();
-    std::os::unix::fs::symlink(&relocated, &original).unwrap();
+    marquee_platform::symlink(&relocated, &original).unwrap();
     let same = core.add_root("ps2", relocated.clone(), None).unwrap();
     assert_eq!(same.id, root.id);
     assert_eq!(same.path, original);
@@ -112,7 +111,7 @@ fn a_game_an_emulator_links_to_is_not_added_twice() {
     core.scan(Some(&root.id), None).unwrap();
     fs::create_dir_all(&library).unwrap();
     fs::rename(emulator.join("installed"), library.join("Shadow")).unwrap();
-    std::os::unix::fs::symlink(library.join("Shadow"), emulator.join("installed")).unwrap();
+    marquee_platform::symlink(library.join("Shadow"), emulator.join("installed")).unwrap();
     let moved = core.add_root("ps2", library, None).unwrap();
     assert_eq!(core.scan(Some(&moved.id), None).unwrap().added, 0);
     assert_eq!(core.snapshot().unwrap().editions.len(), 1);
@@ -544,13 +543,13 @@ fn spawn_failed_and_missing_runner_are_typed() {
         .unwrap();
     core.scan(Some(&root.id), None).unwrap();
     let edition_id = core.snapshot().unwrap().editions[0].id.clone();
-    let bad = dir.path().join("not-executable");
+    let bad = dir
+        .path()
+        .join(marquee_platform::program_name("not-executable"));
     File::create(&bad).unwrap().write_all(b"nope").unwrap();
-    let mut perm = fs::metadata(&bad).unwrap().permissions();
     // Availability checks reject mode 0644 before spawn. Use an executable
     // with an invalid binary format to exercise the actual spawn failure.
-    perm.set_mode(0o755);
-    fs::set_permissions(&bad, perm).unwrap();
+    marquee_platform::set_mode(&bad, 0o755).unwrap();
     {
         let db = core.db_arc();
         let db = db.lock().unwrap();
@@ -659,6 +658,8 @@ fn error_envelope_serializes_code() {
     assert_eq!(json["code"], "MEDIA_MISSING");
 }
 
+// Managed emulators are Linux programs, started through `env`.
+#[cfg(unix)]
 #[test]
 fn unpacked_tree_is_a_managed_runner_without_network() {
     let dir = tempfile::tempdir().unwrap();
@@ -669,9 +670,7 @@ fn unpacked_tree_is_a_managed_runner_without_network() {
         .unwrap()
         .write_all(b"#!/bin/sh\nexit 0\n")
         .unwrap();
-    let mut perm = fs::metadata(&bin).unwrap().permissions();
-    perm.set_mode(0o755);
-    fs::set_permissions(&bin, perm).unwrap();
+    marquee_platform::set_mode(&bin, 0o755).unwrap();
     let core = Core::open_isolated(Some(data), true).unwrap();
     let runners = core.install_pcsx2("auto", Arc::new(NoopSink)).unwrap();
     assert!(
@@ -753,7 +752,7 @@ fn selected_runner_changes_after_first_launch_and_mutations_emit_events() {
             "second",
             "fake",
             "Second",
-            &["/bin/true".into()],
+            &[crate::testing::harmless()],
             BiosState::LaunchTested,
             None,
             "test",
@@ -860,7 +859,7 @@ fn launcher_commands_share_persistence_validation_and_invalidation() {
     let t = tempfile::tempdir().unwrap();
     let data = t.path().join("data");
     let core = Arc::new(Core::open_isolated(Some(data.clone()), true).unwrap());
-    let config = serde_json::json!({"id":"custom.test", "name":"My app", "executable":"/bin/true", "args":[], "working_directory":null, "pinned":true});
+    let config = serde_json::json!({"id":"custom.test", "name":"My app", "executable":crate::testing::harmless(), "args":[], "working_directory":null, "pinned":true});
     let seq = core.hub().seq();
     let saved = crate::api::dispatch(
         &core,
@@ -990,7 +989,7 @@ fn ps1_and_ps2_defaults_persist_independently() {
             "test.ps1",
             "duckstation",
             "PS1",
-            &["/bin/true".into()],
+            &[crate::testing::harmless()],
             BiosState::Unverified,
             None,
             "test",
@@ -1000,7 +999,7 @@ fn ps1_and_ps2_defaults_persist_independently() {
             "test.ps2",
             "pcsx2",
             "PS2",
-            &["/bin/true".into()],
+            &[crate::testing::harmless()],
             BiosState::Unverified,
             None,
             "test",
@@ -1025,6 +1024,13 @@ fn failed_process_keeps_attempt_duration_without_crediting_play() {
     let root = core.add_root("ps2", games, None).unwrap();
     core.scan(Some(&root.id), None).unwrap();
     let id = core.snapshot().unwrap().editions[0].id.clone();
+    let command: Vec<String> = if cfg!(windows) {
+        ["cmd", "/c", "ping -n 2 127.0.0.1 >nul & exit 1"]
+    } else {
+        ["/bin/sh", "-c", "sleep 1; exit 1"]
+    }
+    .map(String::from)
+    .into();
     core.db_arc()
         .lock()
         .unwrap()
@@ -1032,7 +1038,7 @@ fn failed_process_keeps_attempt_duration_without_crediting_play() {
             "test.failure",
             "fake",
             "Failure",
-            &["/bin/sh".into(), "-c".into(), "sleep 1; exit 1".into()],
+            &command,
             BiosState::Unverified,
             None,
             "test",
@@ -1171,6 +1177,8 @@ fn needed_emulators_follow_the_library_folders_and_skip_what_is_installed() {
     assert_eq!(core.needed_emulators().unwrap(), ["mesen"]);
 }
 
+// Managed emulators are Linux programs, started through `env`.
+#[cfg(unix)]
 #[test]
 fn ds_and_neogeo_scan_route_to_their_own_runners_and_block_incomplete_sets() {
     use std::io::Write;
@@ -1196,7 +1204,7 @@ fn ds_and_neogeo_scan_route_to_their_own_runners_and_block_incomplete_sets() {
         let program = crate::emulators::program_dir(&core.paths, emulator);
         fs::create_dir_all(&program).unwrap();
         fs::write(program.join("AppRun"), "#!/bin/sh\nexit 0\n").unwrap();
-        fs::set_permissions(program.join("AppRun"), fs::Permissions::from_mode(0o755)).unwrap();
+        marquee_platform::set_mode(program.join("AppRun"), 0o755).unwrap();
         core.set_setting(
             &crate::emulators::setting_key(emulator),
             r#"{"version":"fixture","bin":"AppRun"}"#,
@@ -1248,7 +1256,7 @@ fn source_recipe_version_replaces_stale_binary_release_update_hints() {
     let program = crate::emulators::program_dir(&core.paths, "melonds");
     fs::create_dir_all(&program).unwrap();
     fs::write(program.join("AppRun"), "#!/bin/sh\nexit 0\n").unwrap();
-    fs::set_permissions(program.join("AppRun"), fs::Permissions::from_mode(0o755)).unwrap();
+    marquee_platform::set_mode(program.join("AppRun"), 0o755).unwrap();
     let version = crate::source_builds::version("melonds").unwrap();
     core.set_setting(
         &crate::emulators::setting_key("melonds"),
@@ -1303,7 +1311,7 @@ fn genesis_archive_becomes_a_playable_cartridge_with_its_own_bios_free_runner() 
     let program = crate::emulators::program_dir(&core.paths, "blastem");
     fs::create_dir_all(&program).unwrap();
     fs::write(program.join("AppRun"), "#!/bin/sh\nexit 0\n").unwrap();
-    fs::set_permissions(program.join("AppRun"), fs::Permissions::from_mode(0o755)).unwrap();
+    marquee_platform::set_mode(program.join("AppRun"), 0o755).unwrap();
     core.set_setting(
         &crate::emulators::setting_key("blastem"),
         r#"{"version":"fixture","bin":"AppRun"}"#,
@@ -1315,6 +1323,9 @@ fn genesis_archive_becomes_a_playable_cartridge_with_its_own_bios_free_runner() 
     let edition = &snapshot.editions[0];
     assert_eq!(edition.system, "genesis");
     assert!(!edition.missing);
+    if cfg!(windows) {
+        return; // Managed emulators are Linux programs.
+    }
     let runners = core.refresh_runners().unwrap();
     let runner = crate::runners::pick_for_system(&runners, "genesis").unwrap();
     assert_eq!(runner.id, "runner.blastem.marquee");
@@ -1326,6 +1337,8 @@ fn genesis_archive_becomes_a_playable_cartridge_with_its_own_bios_free_runner() 
     assert_eq!(argv.last().unwrap(), "/roms/Cartridge (USA).md");
 }
 
+// Managed emulators are Linux programs, started through `env`.
+#[cfg(unix)]
 #[test]
 fn game_boy_engine_defaults_and_game_overrides_are_independent_and_survive_restart() {
     let t = tempfile::tempdir().unwrap();
@@ -1463,12 +1476,14 @@ fn mgba_game_arguments_preserve_one_literal_path_and_display_mode() {
     assert!(!runners::compatible(&runner, "gba"));
 }
 
+// Managed emulators are Linux programs, started through `env`.
+#[cfg(unix)]
 #[test]
 fn env_wrapped_runner_becomes_unavailable_when_the_program_is_removed() {
     let t = tempfile::tempdir().unwrap();
     let program = t.path().join("mGBA=pilot");
     fs::write(&program, "#!/bin/sh\nexit 0\n").unwrap();
-    fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
+    marquee_platform::set_mode(&program, 0o755).unwrap();
     let db = crate::db::Db::open_in_memory().unwrap();
     db.upsert_runner(
         "runner.mgba.marquee",

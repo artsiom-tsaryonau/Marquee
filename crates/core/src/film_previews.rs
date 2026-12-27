@@ -11,7 +11,6 @@ use crate::{
 use std::{
     fs,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
     sync::Mutex,
     time::UNIX_EPOCH,
 };
@@ -79,10 +78,9 @@ impl Core {
         } else {
             ""
         };
-        let made = Command::new("timeout")
-            .arg("60")
-            .args(["nice", "-n", "10"])
-            .arg(tool(&self.paths.data_dir, "ffmpeg")?)
+        let ffmpeg = tool(&self.paths.data_dir, "ffmpeg")?;
+        let mut make = marquee_platform::Limited::gentle(&ffmpeg, 60);
+        make.command()
             .args([
                 "-v",
                 "error",
@@ -104,11 +102,8 @@ impl Core {
             .arg(format!(
                 "fps=1/{EVERY}:start_time=0,scale=240:-2{hdr},format=yuvj420p,tile={ACROSS}x{DOWN}"
             ))
-            .args(["-frames:v", "1", "-q:v", "6", "-f", "mjpeg", "pipe:1"])
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .output()?
-            .stdout;
+            .args(["-frames:v", "1", "-q:v", "6", "-f", "mjpeg", "pipe:1"]);
+        let made = make.output()?.stdout;
         if made.is_empty() {
             return Err(err("No pictures could be made from this film"));
         }

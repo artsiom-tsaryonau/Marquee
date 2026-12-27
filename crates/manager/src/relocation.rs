@@ -1,11 +1,11 @@
 //! Exclusive offline installation moves. Receipt paths stay stable via a
 //! journal-owned parent link; files, receipt payloads and library IDs are not rewritten.
 use crate::{endpoint, service, service::Manager, AppError, Receipt, Result, State};
+use marquee_platform::{MetadataExt, OpenOptionsExt};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{Read, Write};
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
 fn error(message: &str) -> AppError {
@@ -15,7 +15,7 @@ fn present(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok()
 }
 fn sync(path: &Path) -> Result<()> {
-    File::open(path)?.sync_all()?;
+    marquee_platform::sync(path)?;
     Ok(())
 }
 fn write(path: &Path, value: &impl Serialize) -> Result<()> {
@@ -32,37 +32,15 @@ fn write(path: &Path, value: &impl Serialize) -> Result<()> {
 fn read<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
     let file = File::options()
         .read(true)
-        .custom_flags(libc::O_NOFOLLOW)
+        .custom_flags(marquee_platform::O_NOFOLLOW)
         .open(path)?;
     if !file.metadata()?.is_file() || file.metadata()?.len() > 32 * 1024 * 1024 {
         return Err(error("Invalid storage journal"));
     }
     Ok(serde_json::from_reader(file.take(32 * 1024 * 1024 + 1))?)
 }
-/// Renames, but never over something that is already there.
-pub(crate) fn rename_new(source: &Path, destination: &Path) -> std::io::Result<()> {
-    use std::os::unix::ffi::OsStrExt;
-    let path = |p: &Path| std::ffi::CString::new(p.as_os_str().as_bytes());
-    let (from, to) = (path(source)?, path(destination)?);
-    // SAFETY: valid NUL-terminated paths.
-    #[cfg(target_os = "linux")]
-    let failed = unsafe {
-        libc::renameat2(
-            libc::AT_FDCWD,
-            from.as_ptr(),
-            libc::AT_FDCWD,
-            to.as_ptr(),
-            libc::RENAME_NOREPLACE,
-        )
-    };
-    // SAFETY: valid NUL-terminated paths.
-    #[cfg(target_os = "macos")]
-    let failed = unsafe { libc::renamex_np(from.as_ptr(), to.as_ptr(), libc::RENAME_EXCL) };
-    if failed != 0 {
-        return Err(std::io::Error::last_os_error());
-    }
-    Ok(())
-}
+pub(crate) use marquee_platform::rename_new;
+
 fn rename(source: &Path, destination: &Path) -> Result<()> {
     rename_new(source, destination)?;
     sync(source.parent().unwrap())?;
@@ -95,21 +73,12 @@ fn identity(path: &Path) -> Result<Identity> {
     if !m.is_dir() {
         return Err(error("Expected a real directory, not a link"));
     }
+    let id = marquee_platform::link_id(path)?;
     Ok(Identity {
-        device: m.dev(),
-        inode: m.ino(),
-        fsid: filesystem_id(path),
+        device: id.device,
+        inode: id.inode,
+        fsid: marquee_platform::filesystem_id(path),
     })
-}
-fn filesystem_id(path: &Path) -> Option<u64> {
-    use std::os::unix::ffi::OsStrExt;
-    let c = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
-    // SAFETY: `c` is a valid NUL-terminated path and `s` is a plain C struct.
-    let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
-    if unsafe { libc::statvfs(c.as_ptr(), &mut s) } != 0 {
-        return None;
-    }
-    Some(s.f_fsid as u64).filter(|id| *id != 0)
 }
 #[derive(Clone, Serialize, Deserialize, PartialEq, Eq)]
 struct Entry {
@@ -132,6 +101,7 @@ fn inventory(root: &Path) -> Result<Vec<Entry>> {
             }
             let path = child?.path();
             let meta = fs::symlink_metadata(&path)?;
+            let id = marquee_platform::link_id(&path)?;
             let directory = meta.is_dir();
             if !directory && !meta.is_file() {
                 return Err(error("Installation contains a link or special file"));
@@ -142,7 +112,7 @@ fn inventory(root: &Path) -> Result<Vec<Entry>> {
             } else {
                 let mut file = File::options()
                     .read(true)
-                    .custom_flags(libc::O_NOFOLLOW)
+                    .custom_flags(marquee_platform::O_NOFOLLOW)
                     .open(&path)?;
                 let mut hash = Sha256::new();
                 let mut buf = [0u8; 128 * 1024];
@@ -154,19 +124,14 @@ fn inventory(root: &Path) -> Result<Vec<Entry>> {
                     hash.update(&buf[..n]);
                 }
                 let after = fs::symlink_metadata(&path)?;
-                if (
-                    meta.dev(),
-                    meta.ino(),
-                    meta.len(),
-                    meta.mtime(),
-                    meta.mtime_nsec(),
-                ) != (
-                    after.dev(),
-                    after.ino(),
-                    after.len(),
-                    after.mtime(),
-                    after.mtime_nsec(),
-                ) {
+                if (id, meta.len(), meta.mtime(), meta.mtime_nsec())
+                    != (
+                        marquee_platform::link_id(&path)?,
+                        after.len(),
+                        after.mtime(),
+                        after.mtime_nsec(),
+                    )
+                {
                     return Err(error("Installation changed while hashing"));
                 }
                 sha256 = format!("{:x}", hash.finalize());
@@ -280,7 +245,9 @@ pub(crate) fn installation_root(data: &Path) -> Result<PathBuf> {
     match configured(data)? {
         Some(location) => {
             let current = identity(&location.path)?;
-            if current != location.identity || fs::canonicalize(&stable)? != location.path {
+            if current != location.identity
+                || marquee_platform::canonicalize(&stable)? != location.path
+            {
                 return Err(error(
                     "Installation location changed; recover it in Storage settings",
                 ));
@@ -309,7 +276,7 @@ pub struct Offline {
 }
 impl Offline {
     pub fn acquire(data: &Path) -> Result<Self> {
-        let data = fs::canonicalize(data)?;
+        let data = marquee_platform::canonicalize(data)?;
         let lease = endpoint::Lock::acquire(&data)?;
         endpoint::private_directory(&folder(&data))?;
         Ok(Self {
@@ -357,7 +324,7 @@ impl Offline {
         if !parent.is_absolute() {
             return Err(error("Choose an absolute destination parent"));
         }
-        let parent = fs::canonicalize(parent)?;
+        let parent = marquee_platform::canonicalize(parent)?;
         let parent_identity = identity(&parent)?;
         let destination = parent.join("managed-installations");
         if source_identity.device != parent_identity.device {
@@ -390,7 +357,7 @@ impl Offline {
         }
         for receipt in &receipts {
             if receipt.destination.file_name().and_then(|n| n.to_str()) != Some(receipt.id.as_str())
-                || fs::canonicalize(
+                || marquee_platform::canonicalize(
                     receipt
                         .destination
                         .parent()
@@ -507,7 +474,7 @@ impl Offline {
             return Err(error("Destination is not the reviewed installation tree"));
         }
         if !present(&plan.source) {
-            std::os::unix::fs::symlink(&plan.destination, &plan.source)?;
+            marquee_platform::symlink(&plan.destination, &plan.source)?;
             sync(plan.source.parent().unwrap())?;
         }
         if fs::read_link(&plan.source)? != plan.destination {
@@ -556,7 +523,7 @@ impl Offline {
             plan.stage = "rolling_back".into();
             self.save(&plan)?;
             if present(&plan.source) {
-                fs::remove_file(&plan.source)?;
+                marquee_platform::remove_link(&plan.source)?;
                 sync(plan.source.parent().unwrap())?;
             }
             rename(&plan.destination, &plan.source)?;
@@ -743,7 +710,7 @@ mod tests {
         let mut plan = owner.load(&review.id).unwrap();
         plan.stage = "rolling_back".into();
         owner.save(&plan).unwrap();
-        fs::remove_file(&plan.source).unwrap();
+        marquee_platform::remove_link(&plan.source).unwrap();
         fs::rename(&plan.destination, &plan.source).unwrap();
         assert_eq!(owner.rollback(&review.id).unwrap().stage, "rolled_back");
         f.receipt.verify(&f.receipt.destination).unwrap();

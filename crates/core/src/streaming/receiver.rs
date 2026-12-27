@@ -76,17 +76,16 @@ pub fn status(data: &Path) -> Result<Option<Installed>> {
 }
 
 fn validate_tree(root: &Path) -> Result<()> {
-    let root = fs::canonicalize(root)?;
+    let root = marquee_platform::canonicalize(root)?;
     for relative in ["AppRun", "usr/bin/moonlight"] {
-        let path = fs::canonicalize(root.join(relative))?;
+        let path = marquee_platform::canonicalize(root.join(relative))?;
         if !path.starts_with(&root) || !path.is_file() {
             return Err(AppError::new(
                 "RECEIVER_LAYOUT",
                 "Reference receiver program escapes its installation",
             ));
         }
-        use std::os::unix::fs::PermissionsExt;
-        if fs::metadata(path)?.permissions().mode() & 0o111 == 0 {
+        if !marquee_platform::is_executable(&path, &fs::metadata(&path)?) {
             return Err(AppError::new(
                 "RECEIVER_LAYOUT",
                 "Reference receiver program is not executable",
@@ -115,8 +114,7 @@ pub fn install(data: &Path, cancel: &AtomicBool) -> Result<Installed> {
     }
     let dir = prefix(data);
     fs::create_dir_all(&dir)?;
-    use std::os::unix::fs::PermissionsExt;
-    fs::set_permissions(&dir, fs::Permissions::from_mode(0o700))?;
+    marquee_platform::set_mode(&dir, 0o700)?;
     let _lock = InstanceLock::acquire(&dir.join("install.lock"))?;
     if let Some(installed) = status(data)? {
         return Ok(installed);
@@ -143,7 +141,7 @@ pub fn install(data: &Path, cancel: &AtomicBool) -> Result<Installed> {
         |_| Ok(()),
     )?;
     verify(&got, fs::metadata(&archive)?.len(), &expected)?;
-    fs::set_permissions(&archive, fs::Permissions::from_mode(0o700))?;
+    marquee_platform::set_mode(&archive, 0o700)?;
     let log = dir.join("install.log");
     fs::write(&log, [])?;
     source_builds::run(
@@ -154,8 +152,8 @@ pub fn install(data: &Path, cancel: &AtomicBool) -> Result<Installed> {
         cancel,
         Duration::from_secs(60),
     )?;
-    let extracted = fs::canonicalize(work.path().join("squashfs-root"))?;
-    if !extracted.starts_with(fs::canonicalize(work.path())?) {
+    let extracted = marquee_platform::canonicalize(work.path().join("squashfs-root"))?;
+    if !extracted.starts_with(marquee_platform::canonicalize(work.path())?) {
         return Err(AppError::new(
             "RECEIVER_LAYOUT",
             "Receiver extraction escaped staging",
@@ -190,12 +188,14 @@ mod tests {
         );
         assert!(verify(&expected.sha256, 1, &expected).is_err());
     }
+    // The receiver is a Linux program.
+    #[cfg(unix)]
     #[test]
     fn extraction_cannot_link_to_a_host_executable() {
         let root = tempfile::tempdir().unwrap();
         fs::create_dir_all(root.path().join("usr/bin")).unwrap();
-        std::os::unix::fs::symlink("/bin/sh", root.path().join("AppRun")).unwrap();
-        std::os::unix::fs::symlink("/bin/sh", root.path().join("usr/bin/moonlight")).unwrap();
+        marquee_platform::symlink("/bin/sh", root.path().join("AppRun")).unwrap();
+        marquee_platform::symlink("/bin/sh", root.path().join("usr/bin/moonlight")).unwrap();
         assert_eq!(
             validate_tree(root.path()).unwrap_err().code,
             "RECEIVER_LAYOUT"

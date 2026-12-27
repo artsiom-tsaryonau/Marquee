@@ -1,13 +1,13 @@
 //! Authoritative browser transport jobs. The paired native host is a worker,
 //! never a library writer. No provider URL is fetched by this module.
 use crate::{service::Manager, AppError, Result};
+use marquee_platform::MetadataExt;
 use rusqlite::{params, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::Read;
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use url::Url;
 
@@ -247,8 +247,9 @@ fn root(path: &Path) -> Result<PathBuf> {
     {
         return Err(invalid("Choose an existing absolute download directory"));
     }
-    let canonical = fs::canonicalize(path)?;
-    if canonical.parent().is_none() || std::env::var_os("HOME").is_some_and(|h| canonical == h) {
+    let canonical = marquee_platform::canonicalize(path)?;
+    if canonical.parent().is_none() || marquee_platform::home_dir().is_some_and(|h| canonical == h)
+    {
         return Err(invalid("Home and filesystem root cannot be download roots"));
     }
     Ok(canonical)
@@ -257,43 +258,15 @@ pub(crate) fn open_completed_file(path: &Path, root: &Path, bytes: u64) -> Resul
     if bytes == 0 || bytes > MAX_BYTES || !path.is_absolute() {
         return Err(invalid("Invalid completed file size or path"));
     }
-    let relative = path
-        .strip_prefix(root)
-        .map_err(|_| invalid("Completed file is outside the approved root"))?;
+    let relative = marquee_platform::below(path, root)
+        .ok_or_else(|| invalid("Completed file is outside the approved root"))?;
     if relative
         .components()
         .any(|c| !matches!(c, std::path::Component::Normal(_)))
     {
         return Err(invalid("Completed file must stay inside the approved root"));
     }
-    // Walk relative to held directory descriptors; no symlink component can
-    // escape the approved root while the file is being opened.
-    use std::os::fd::{AsRawFd, FromRawFd};
-    let mut file = File::options()
-        .read(true)
-        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
-        .open(root)?;
-    let parts: Vec<_> = relative.components().collect();
-    for (index, part) in parts.iter().enumerate() {
-        let name = std::ffi::CString::new(part.as_os_str().as_encoded_bytes())
-            .map_err(|_| invalid("Invalid media path"))?;
-        let flags = libc::O_RDONLY
-            | libc::O_NOFOLLOW
-            | libc::O_CLOEXEC
-            | libc::O_NONBLOCK
-            | if index + 1 < parts.len() {
-                libc::O_DIRECTORY
-            } else {
-                0
-            };
-        // SAFETY: valid held directory fd and nul-terminated single component.
-        let fd = unsafe { libc::openat(file.as_raw_fd(), name.as_ptr(), flags) };
-        if fd < 0 {
-            return Err(std::io::Error::last_os_error().into());
-        }
-        // SAFETY: openat returned a new descriptor, now owned by File.
-        file = unsafe { File::from_raw_fd(fd) };
-    }
+    let file = marquee_platform::open_beneath(root, &relative)?;
     if !file.metadata()?.is_file() || file.metadata()?.len() != bytes {
         return Err(invalid("Completed file is missing or changed size"));
     }
@@ -340,7 +313,8 @@ pub(crate) fn artifact(path: &Path, root: &Path, bytes: u64) -> Result<Artifact>
         || before.mtime() != after.mtime()
         || before.ctime() != after.ctime()
         || before.ctime_nsec() != after.ctime_nsec()
-        || !fs::metadata(path).is_ok_and(|m| m.ino() == after.ino() && m.dev() == after.dev())
+        || !marquee_platform::file_id(path)
+            .is_ok_and(|now| marquee_platform::open_file_id(&file).is_ok_and(|read| now == read))
     {
         return Err(invalid("Completed file changed during verification"));
     }
@@ -842,10 +816,11 @@ mod tests {
         assert!(artifact(&file, temp.path(), 8).is_err());
         assert!(artifact(&file, other.path(), 7).is_err());
         let linked = temp.path().join("linked.zip");
-        std::os::unix::fs::symlink(&file, &linked).unwrap();
-        assert!(artifact(&linked, temp.path(), 7).is_err());
+        if marquee_platform::plant_link(&file, &linked) {
+            assert!(artifact(&linked, temp.path(), 7).is_err());
+        }
         let dir = temp.path().join("linked-dir");
-        std::os::unix::fs::symlink(other.path(), &dir).unwrap();
+        marquee_platform::symlink(other.path(), &dir).unwrap();
         fs::write(other.path().join("outside.zip"), b"payload").unwrap();
         assert!(artifact(&dir.join("outside.zip"), temp.path(), 7).is_err());
         assert!(artifact(&temp.path().join("../outside.zip"), temp.path(), 7).is_err());

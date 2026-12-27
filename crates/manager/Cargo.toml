@@ -6,6 +6,7 @@ license.workspace = true
 description = "Private local preparation worker for Marquee"
 
 [dependencies]
+marquee-platform.workspace = true
 marquee-media.workspace = true
 marquee-torrent = { path = "../torrent" }
 anyhow = "1"

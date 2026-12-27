@@ -4,7 +4,6 @@ use crate::Core;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -23,22 +22,12 @@ struct DirectoryIdentity {
     fsid: Option<u64>,
 }
 fn directory_identity(path: &Path) -> Result<DirectoryIdentity> {
-    let meta = fs::metadata(path)?;
+    let id = marquee_platform::file_id(path)?;
     Ok(DirectoryIdentity {
-        device: meta.dev(),
-        inode: meta.ino(),
-        fsid: filesystem_id(path),
+        device: id.device,
+        inode: id.inode,
+        fsid: marquee_platform::filesystem_id(path),
     })
-}
-fn filesystem_id(path: &Path) -> Option<u64> {
-    use std::os::unix::ffi::OsStrExt;
-    let c = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
-    // SAFETY: `c` is a valid NUL-terminated path and `s` is a plain C struct.
-    let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
-    if unsafe { libc::statvfs(c.as_ptr(), &mut s) } != 0 {
-        return None;
-    }
-    Some(s.f_fsid as u64).filter(|id| *id != 0)
 }
 /// The same directory: same inode on the same filesystem. An identity stored
 /// before `fsid` was recorded matches on the inode alone, once, and is upgraded.
@@ -107,7 +96,7 @@ fn location(id: &str, category: &str, label: &str, path: PathBuf, note: &str) ->
         id: id.into(),
         category: category.into(),
         label: label.into(),
-        resolved: fs::canonicalize(&path).ok(),
+        resolved: marquee_platform::canonicalize(&path).ok(),
         exists,
         free_bytes: nearest_existing(&path).and_then(crate::intake::free_bytes),
         path,
@@ -119,7 +108,7 @@ fn location(id: &str, category: &str, label: &str, path: PathBuf, note: &str) ->
 // A root may itself be a compatibility link; nested links are never traversed.
 fn measure(path: &Path) -> Usage {
     let mut result = Usage::default();
-    let Ok(root) = fs::canonicalize(path) else {
+    let Ok(root) = marquee_platform::canonicalize(path) else {
         result.incomplete = true;
         return result;
     };
@@ -352,7 +341,7 @@ impl Core {
                     "Choose an existing absolute folder on the Marquee host",
                 ));
             }
-            let canonical = fs::canonicalize(input)?;
+            let canonical = marquee_platform::canonicalize(input)?;
             if !canonical.is_dir() {
                 return Err(AppError::new("STORAGE_PATH", "Choose a folder, not a file"));
             }
@@ -402,13 +391,18 @@ impl Core {
             .ok_or_else(|| {
                 AppError::new("STORAGE_LOCATION", "Storage location is no longer listed")
             })?;
-        let path = fs::canonicalize(row.path)?;
+        let path = marquee_platform::canonicalize(row.path)?;
         let folder = if path.is_file() {
             path.parent().unwrap_or(&path)
         } else {
             &path
         };
-        std::process::Command::new("xdg-open").arg(folder).spawn()?;
+        let (opener, args) = crate::runners::opener(true)
+            .ok_or_else(|| AppError::new("STORAGE_LOCATION", "No file manager found"))?;
+        std::process::Command::new(opener)
+            .args(args)
+            .arg(folder)
+            .spawn()?;
         Ok(())
     }
 }
@@ -449,16 +443,16 @@ mod tests {
         let source = temp.path().join("source");
         fs::create_dir(&source).unwrap();
         fs::write(source.join("game"), b"data").unwrap();
-        std::os::unix::fs::symlink(temp.path(), source.join("loop")).unwrap();
+        marquee_platform::symlink(temp.path(), source.join("loop")).unwrap();
         let alias = temp.path().join("alias");
-        std::os::unix::fs::symlink(&source, &alias).unwrap();
+        marquee_platform::symlink(&source, &alias).unwrap();
         let usage = measure(&alias);
         assert_eq!((usage.bytes, usage.files, usage.skipped_links), (4, 1, 1));
         assert!(!usage.incomplete);
     }
     #[test]
     fn folder_configuration_preserves_roots_and_rejects_managed_overlaps() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = crate::testing::tempdir();
         let core = Core::open_isolated(Some(temp.path().join("data")), false).unwrap();
         let folder = temp.path().join("collection");
         fs::create_dir(&folder).unwrap();
@@ -485,7 +479,7 @@ mod tests {
 
     #[test]
     fn intake_uses_collection_for_new_platforms_and_keeps_existing_paths() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = crate::testing::tempdir();
         let data = temp.path().join("data");
         let core = Core::open_isolated(Some(data.clone()), false).unwrap();
         let original = temp.path().join("existing");
@@ -544,7 +538,7 @@ mod tests {
 
     #[test]
     fn loose_archive_intake_does_not_write_into_a_receipt_owned_title_folder() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = crate::testing::tempdir();
         let core = Core::open_isolated(Some(temp.path().join("data")), false).unwrap();
         let managed = core.paths.data_dir.join("manager/installations/title");
         fs::create_dir_all(&managed).unwrap();

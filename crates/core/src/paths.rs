@@ -17,6 +17,27 @@ impl Paths {
                 cache_dir: root.join("cache"),
                 data_dir: root,
             },
+            #[cfg(windows)]
+            None => {
+                let root = marquee_platform::local_data_dir()
+                    .ok_or_else(|| {
+                        AppError::new("PATH", "LOCALAPPDATA is not set; pass --data-dir")
+                    })?
+                    .join("Marquee");
+                // Holds the library's token and saves: for this user alone.
+                if !marquee_platform::private_directory(&root)? {
+                    return Err(AppError::new(
+                        "PATH",
+                        format!("{} is not a private folder of this user", root.display()),
+                    ));
+                }
+                Self {
+                    data_dir: root.join("data"),
+                    config_dir: root.join("config"),
+                    cache_dir: root.join("cache"),
+                }
+            }
+            #[cfg(not(windows))]
             None => {
                 let home = std::env::var_os("HOME")
                     .map(PathBuf::from)
@@ -36,9 +57,9 @@ impl Paths {
         fs::create_dir_all(&paths.cache_dir)?;
         // Runners use these as XDG paths and container mount sources. Relative
         // paths are not valid there, and aliases must share one library lease.
-        paths.data_dir = fs::canonicalize(&paths.data_dir)?;
-        paths.config_dir = fs::canonicalize(&paths.config_dir)?;
-        paths.cache_dir = fs::canonicalize(&paths.cache_dir)?;
+        paths.data_dir = marquee_platform::canonicalize(&paths.data_dir)?;
+        paths.config_dir = marquee_platform::canonicalize(&paths.config_dir)?;
+        paths.cache_dir = marquee_platform::canonicalize(&paths.cache_dir)?;
         Ok(paths)
     }
 
@@ -72,6 +93,7 @@ impl Paths {
     }
 }
 
+#[cfg(not(windows))]
 fn env_dir(var: &str) -> Option<PathBuf> {
     std::env::var_os(var)
         .filter(|v| !v.is_empty())
@@ -131,7 +153,7 @@ mod tests {
         let real = temp.path().join("real");
         fs::create_dir(&real).unwrap();
         let alias = temp.path().join("alias");
-        std::os::unix::fs::symlink(&real, &alias).unwrap();
+        marquee_platform::symlink(&real, &alias).unwrap();
         let paths = Paths::resolve(Some(alias)).unwrap();
         assert_eq!(paths.data_dir, real);
         assert_eq!(paths.config_dir, real.join("config"));

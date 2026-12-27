@@ -18,13 +18,12 @@ pub struct Connection {
 
 impl Connection {
     pub(crate) fn validate(&self) -> Result<()> {
-        use std::os::unix::ffi::OsStrExt;
         for path in [&self.data_dir, &self.socket] {
             if !path.is_absolute()
                 || path
                     .components()
                     .any(|c| matches!(c, std::path::Component::ParentDir))
-                || path.as_os_str().as_bytes().contains(&0)
+                || path.as_os_str().as_encoded_bytes().contains(&0)
             {
                 return Err(AppError::new(
                     "STREAMING_CONNECTION",
@@ -32,12 +31,12 @@ impl Connection {
                 ));
             }
         }
-        if self.socket.as_os_str().as_bytes().len() >= 108
+        if self.socket.as_os_str().as_encoded_bytes().len() >= 108
             || self
                 .data_dir
                 .join("streaming/moonlight/viewer/control.sock")
                 .as_os_str()
-                .as_bytes()
+                .as_encoded_bytes()
                 .len()
                 >= 108
         {
@@ -398,6 +397,8 @@ fn runtime_log_tail(data: &std::path::Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    // Wolf runs on Linux only.
+    #[cfg(unix)]
     #[test]
     fn connection_validation_rejects_relative_parent_and_oversized_control_paths() {
         let mut c = Connection {
@@ -460,6 +461,8 @@ mod tests {
         assert!(completed(json!({"reason":"viewer-disconnected"})).is_ok());
     }
 
+    // The stand-in for Podman is a shell script.
+    #[cfg(unix)]
     #[test]
     fn runtime_status_is_empty_until_a_build_and_a_fake_podman_cannot_pass_as_rootless() {
         let temp = tempfile::tempdir().unwrap();
@@ -470,11 +473,7 @@ mod tests {
             "#!/bin/sh\nsleep 0.3\nprintf '%s\\n' '{\"host\":{\"security\":{\"rootless\":false}}}'\n",
         )
         .unwrap();
-        std::fs::set_permissions(
-            bin.join("podman"),
-            <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o755),
-        )
-        .unwrap();
+        marquee_platform::set_mode(bin.join("podman"), 0o755).unwrap();
         let core = Core::open_isolated(Some(temp.path().join("data")), true).unwrap();
         let status = core.streaming_runtime_status().unwrap();
         assert!(status["receipt"].is_null());

@@ -10,13 +10,13 @@ use crate::{
     Core,
 };
 use marquee_manager::torrent::{Request, TransferStatus};
+use marquee_platform::OpenOptionsExt;
 use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
 use std::{
     collections::{HashMap, HashSet},
     fs::{self, File, OpenOptions},
     io::Read,
-    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
     process::{Child, ChildStdout, Command, Stdio},
     sync::{
@@ -38,7 +38,24 @@ const MAX_PROBES: usize = 12;
 const WATCHED_AT: f64 = 0.92;
 /// Jellyfin's ffmpeg build. Distributions leave out decoders such as HEVC.
 const FFMPEG: &str = "8.1.3-2";
-const FFMPEG_SHA256: &str = "1df84d04c4322902dba81c290508cdf3d89524d210b9fe03154bea6c4e3bfbb6";
+/// The build for this computer, as `(file name ending, SHA-256)`, if there is one.
+const FFMPEG_BUILD: Option<(&str, &str)> = if cfg!(target_arch = "x86_64") {
+    if cfg!(target_os = "linux") {
+        Some((
+            "linux64-gpl.tar.xz",
+            "1df84d04c4322902dba81c290508cdf3d89524d210b9fe03154bea6c4e3bfbb6",
+        ))
+    } else if cfg!(windows) {
+        Some((
+            "win64-clang-gpl.zip",
+            "b65dd5011a80b5abec08bd559489cf188217238c8e38b5bf553504c974f5694d",
+        ))
+    } else {
+        None
+    }
+} else {
+    None
+};
 const MAX_FFMPEG: u64 = 128 * 1024 * 1024;
 static INSTALL: Mutex<()> = Mutex::new(());
 /// ArtCNN by Joao Chrisostomo and Kacper Michajlow, MIT (licence in the file).
@@ -50,6 +67,8 @@ pub(crate) fn err(message: &str) -> AppError {
 
 /// The folder with the managed ffmpeg and ffprobe, downloaded on first use.
 fn tools(data: &Path) -> Result<PathBuf> {
+    let (ending, sha256) =
+        FFMPEG_BUILD.ok_or_else(|| err("No managed ffmpeg for this computer"))?;
     let parent = data.join("film-tools");
     let dir = parent.join(FFMPEG);
     let _guard = INSTALL
@@ -60,10 +79,10 @@ fn tools(data: &Path) -> Result<PathBuf> {
     }
     fs::create_dir_all(&parent)?;
     let work = tempfile::tempdir_in(&parent)?;
-    let archive = work.path().join("ffmpeg.tar.xz");
+    let archive = work.path().join("ffmpeg.archive");
     crate::http::download_verified(
-        &format!("https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v{FFMPEG}/jellyfin-ffmpeg_{FFMPEG}_portable_linux64-gpl.tar.xz"),
-        FFMPEG_SHA256,
+        &format!("https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v{FFMPEG}/jellyfin-ffmpeg_{FFMPEG}_portable_{ending}"),
+        sha256,
         &crate::http::UrlRule::GithubRelease("jellyfin/jellyfin-ffmpeg"),
         &archive,
         MAX_FFMPEG,
@@ -72,7 +91,11 @@ fn tools(data: &Path) -> Result<PathBuf> {
     )?;
     let out = work.path().join("out");
     fs::create_dir(&out)?;
-    crate::ports::extract_tar_xz(&archive, &out)?;
+    if ending.ends_with(".zip") {
+        crate::ports::extract_zip(&archive, &out)?;
+    } else {
+        crate::ports::extract_tar_xz(&archive, &out)?;
+    }
     // Published whole or not at all, so an existing folder is a complete one.
     fs::rename(&out, &dir)?;
     Ok(dir)
@@ -80,13 +103,8 @@ fn tools(data: &Path) -> Result<PathBuf> {
 
 /// `ffmpeg` or `ffprobe`: the managed build, or this computer's own without it.
 pub(crate) fn tool(data: &Path, name: &str) -> Result<PathBuf> {
-    let managed = if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
-        tools(data)
-    } else {
-        Err(err("No managed ffmpeg for this computer"))
-    };
-    match managed {
-        Ok(dir) => Ok(dir.join(name)),
+    match tools(data) {
+        Ok(dir) => Ok(dir.join(marquee_platform::program_name(name))),
         Err(failure) => crate::runners::which(name).ok_or_else(|| {
             err(&format!(
                 "Could not download ffmpeg, which plays and reads films: {}",
@@ -316,18 +334,13 @@ pub(crate) fn input(path: &Path) -> std::ffi::OsString {
 }
 
 fn probe(ffprobe: &Path, path: &Path) -> Option<Probe> {
-    let output = Command::new("timeout")
-        .arg("20")
-        .arg(ffprobe)
+    let mut read = marquee_platform::Limited::new(ffprobe, 20);
+    read.command()
         .args(["-v", "error", "-protocol_whitelist", "file"])
         .args(["-show_entries", "format=duration:stream=codec_type,codec_name,width,height,color_transfer:stream_disposition=attached_pic"])
         .args(["-of", "json", "-i"])
-        .arg(input(path))
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-        .ok()?;
-    parse_probe(&output.stdout)
+        .arg(input(path));
+    parse_probe(&read.output().ok()?.stdout)
 }
 
 /// The folder of a transfer that `file` belongs to: `<folder>/<hash>/…`, which the
@@ -487,6 +500,19 @@ impl Drop for Conversion {
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
+}
+
+/// Whether an NVIDIA card with its driver can convert films.
+fn nvidia() -> bool {
+    if cfg!(windows) {
+        // The driver puts its video encoder there.
+        return std::env::var_os("SystemRoot").is_some_and(|root| {
+            Path::new(&root)
+                .join(r"System32\nvEncodeAPI64.dll")
+                .exists()
+        });
+    }
+    Path::new("/proc/driver/nvidia/version").exists()
 }
 
 fn enhanceable(height: u32) -> bool {
@@ -679,7 +705,7 @@ impl Core {
         if !path.is_absolute() || !path.is_dir() {
             return Err(err("Choose a folder on the Marquee computer"));
         }
-        let path = path.canonicalize()?;
+        let path = marquee_platform::canonicalize(path)?;
         if path.parent().is_none() {
             return Err(err(
                 "Choose the folder that holds your films, not the whole disk",
@@ -936,7 +962,7 @@ impl Core {
             .unwrap_or("application/octet-stream");
         let file = OpenOptions::new()
             .read(true)
-            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .custom_flags(marquee_platform::O_NOFOLLOW | marquee_platform::O_NONBLOCK)
             .open(&source.path)?;
         if !file.metadata()?.is_file() {
             return Err(err("This film is no longer a file"));
@@ -990,7 +1016,7 @@ impl Core {
         } else {
             None
         };
-        let nvidia = Path::new("/proc/driver/nvidia/version").exists();
+        let nvidia = nvidia();
         Conversion::start(
             Command::new(tool(&self.paths.data_dir, "ffmpeg")?).args(arguments(
                 &source,
@@ -1145,7 +1171,14 @@ pub(crate) mod tests {
         fs::create_dir_all(&managed).unwrap();
         for name in ["ffmpeg", "ffprobe"] {
             let own = crate::runners::which(name).unwrap();
-            std::os::unix::fs::symlink(own, managed.join(name)).unwrap();
+            let managed = managed.join(marquee_platform::program_name(name));
+            // Windows needs a special right for links to files, but not for a second name.
+            #[cfg(windows)]
+            fs::hard_link(&own, &managed)
+                .or_else(|_| fs::copy(own, managed).map(|_| ()))
+                .unwrap();
+            #[cfg(unix)]
+            marquee_platform::symlink(own, managed).unwrap();
         }
     }
 
@@ -1175,7 +1208,7 @@ pub(crate) mod tests {
         fs::create_dir_all(data.path().join("film-tools").join(FFMPEG)).unwrap();
         let folder = tempfile::tempdir().unwrap();
         let core = Core::open_isolated(Some(data.path().to_path_buf()), false).unwrap();
-        let path = folder.path().canonicalize().unwrap();
+        let path = marquee_platform::canonicalize(folder.path()).unwrap();
         core.films_add_folder(&path).unwrap();
         fs::write(path.join("Late.mp4"), b"film").unwrap();
         let scan = core
@@ -1220,7 +1253,7 @@ pub(crate) mod tests {
             .status()
             .unwrap();
         assert!(made.success());
-        std::os::unix::fs::symlink(&file, films.path().join("Link (2002).mkv")).unwrap();
+        marquee_platform::symlink(&file, films.path().join("Link (2002).mkv")).unwrap();
         let old = UNIX_EPOCH + Duration::from_secs(1_000_000_000);
         File::options()
             .write(true)

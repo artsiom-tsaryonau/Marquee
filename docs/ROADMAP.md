@@ -35,8 +35,7 @@ repository, `marquee-ios` ([roadmap and progress](IPHONE_CLIENT.md)), from moonl
 [connection](MEDIA_LIBRARY.md#other-devices-in-the-home-network) as the Android app; Xcode
 26 is the last for Intel. The MacBook has none of this PC's games, so it can also test
 [local transfers](TORRENTS.md) and films between two computers. The code is prepared for
-macOS but was never built there: [steps](../README.md#on-a-mac). Known gap: reading and
-converting films calls the `timeout` command, which macOS does not have.
+macOS but was never built there: [steps](../README.md#on-a-mac).
 
 **PlayStation 4 and 5: paused** until the owner says so. `kytyps5-fixed` revision 8
 (ASTRO BOT past its opening) is in the working tree, not committed. Before committing: run

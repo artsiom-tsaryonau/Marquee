@@ -1,6 +1,5 @@
 use crate::error::{AppError, Result};
 use std::fs::{File, OpenOptions};
-use std::os::unix::io::AsRawFd;
 use std::path::Path;
 
 pub struct InstanceLock {
@@ -18,9 +17,7 @@ impl InstanceLock {
             .read(true)
             .write(true)
             .open(path)?;
-        // SAFETY: `file` is an open fd we own for the lifetime of InstanceLock.
-        let rc = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) };
-        if rc != 0 {
+        if !marquee_platform::try_lock(&file) {
             return Err(AppError::new(
                 "INSTANCE_BUSY",
                 "Marquee is already running with this data directory",
@@ -34,9 +31,6 @@ impl Drop for InstanceLock {
     fn drop(&mut self) {
         // Explicitly unlock: a concurrent fork may briefly inherit this open file
         // description before exec closes it. That child must not extend our lease.
-        // SAFETY: this fd remains valid until the File field is dropped next.
-        unsafe {
-            libc::flock(self._file.as_raw_fd(), libc::LOCK_UN);
-        }
+        marquee_platform::unlock(&self._file);
     }
 }

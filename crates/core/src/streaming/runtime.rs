@@ -169,8 +169,7 @@ pub fn build(data: &Path, cancel: &AtomicBool) -> Result<Receipt> {
     }
     let dir = root(data);
     fs::create_dir_all(&dir)?;
-    use std::os::unix::fs::PermissionsExt;
-    fs::set_permissions(&dir, fs::Permissions::from_mode(0o700))?;
+    marquee_platform::set_mode(&dir, 0o700)?;
     let _lock = InstanceLock::acquire(&dir.join("build.lock"))?;
     let work = tempfile::Builder::new()
         .prefix(".build-")
@@ -284,7 +283,7 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
     file.as_file().sync_all()?;
     file.persist(path)
         .map_err(|error| AppError::from(error.error))?;
-    fs::File::open(path.parent().unwrap())?.sync_all()?;
+    marquee_platform::sync(path.parent().unwrap())?;
     Ok(())
 }
 

@@ -1,9 +1,10 @@
 use std::fs;
 use std::io::{BufRead, BufReader};
-use std::os::unix::fs::PermissionsExt;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(unix)]
+use std::time::Instant;
 
 struct Running(Child);
 impl Drop for Running {
@@ -22,11 +23,7 @@ impl Fixture {
         for folder in ["tools", "runtime", "ui"] {
             fs::create_dir(temp.path().join(folder)).unwrap();
         }
-        fs::set_permissions(
-            temp.path().join("runtime"),
-            fs::Permissions::from_mode(0o700),
-        )
-        .unwrap();
+        marquee_platform::set_mode(temp.path().join("runtime"), 0o700).unwrap();
         fs::write(temp.path().join("ui/index.html"), "Marquee test UI").unwrap();
         let opener = temp.path().join("tools/xdg-open");
         fs::write(
@@ -34,7 +31,7 @@ impl Fixture {
             "#!/bin/sh\nprintf '%s\\n' \"$1\" >> \"$MARQUEE_TEST_OPEN_LOG\"\n",
         )
         .unwrap();
-        fs::set_permissions(opener, fs::Permissions::from_mode(0o755)).unwrap();
+        marquee_platform::set_mode(opener, 0o755).unwrap();
         Self { temp }
     }
     fn command(&self, no_open: bool) -> Command {
@@ -42,11 +39,12 @@ impl Fixture {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_marquee"));
         cmd.env(
             "PATH",
-            format!(
-                "{}:{}",
-                root.join("tools").display(),
-                std::env::var("PATH").unwrap_or_default()
-            ),
+            std::env::join_paths(
+                std::iter::once(root.join("tools")).chain(std::env::split_paths(
+                    &std::env::var_os("PATH").unwrap_or_default(),
+                )),
+            )
+            .unwrap(),
         )
         .env("XDG_RUNTIME_DIR", root.join("runtime"))
         .env("MARQUEE_TEST_OPEN_LOG", root.join("opened"))
@@ -77,6 +75,7 @@ impl Fixture {
         });
         (Running(child), rx)
     }
+    #[cfg(unix)]
     fn opened(&self, count: usize) -> String {
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
@@ -94,6 +93,8 @@ impl Fixture {
     }
 }
 
+// The stand-in for the browser is a shell script; Windows would open a real one.
+#[cfg(unix)]
 #[test]
 fn web_opens_authenticated_library_and_reuses_the_existing_owner_without_printing_credentials() {
     let fixture = Fixture::new();

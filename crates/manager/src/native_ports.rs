@@ -488,8 +488,11 @@ mod tests {
         std::fs::write(engine.join("engine"), b"bad! binary").unwrap();
         assert!(verify_receipt(dir.path(), &job).is_err());
         std::fs::remove_file(engine.join("engine")).unwrap();
-        std::os::unix::fs::symlink("/dev/null", engine.join("engine")).unwrap();
-        assert!(verify_receipt(dir.path(), &job).is_err());
+        let elsewhere = dir.path().join("elsewhere");
+        std::fs::write(&elsewhere, b"").unwrap();
+        if marquee_platform::plant_link(&elsewhere, engine.join("engine")) {
+            assert!(verify_receipt(dir.path(), &job).is_err());
+        }
     }
 
     #[test]

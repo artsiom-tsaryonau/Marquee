@@ -2,14 +2,13 @@
 //! Control uses a private local socket, never a persisted PID or Wolf stop API.
 use crate::error::{AppError, Result};
 use crate::instance::InstanceLock;
+use marquee_platform::net::UnixStream;
+use marquee_platform::OpenOptionsExt;
 use serde_json::{json, Value};
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::os::unix::{
-    fs::PermissionsExt,
-    net::{UnixListener, UnixStream},
-    process::CommandExt,
-};
+#[cfg(target_os = "linux")]
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
@@ -28,7 +27,7 @@ fn private_dir(path: &Path) -> Result<()> {
             "A viewer directory is not a regular directory",
         ));
     }
-    fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
+    marquee_platform::set_mode(path, 0o700)?;
     Ok(())
 }
 
@@ -131,9 +130,7 @@ impl OwnedChild {
         }
         // The group belongs to this unreaped child, created below. No PID from
         // disk, API input or a process-name search is ever used as a kill target.
-        unsafe {
-            libc::kill(-(self.0.id() as i32), libc::SIGTERM);
-        }
+        marquee_platform::close_group(self.0.id());
         let deadline = Instant::now() + Duration::from_secs(2);
         loop {
             if self.0.try_wait()?.is_some() {
@@ -144,9 +141,7 @@ impl OwnedChild {
             }
             std::thread::sleep(Duration::from_millis(20));
         }
-        unsafe {
-            libc::kill(-(self.0.id() as i32), libc::SIGKILL);
-        }
+        marquee_platform::kill_group(self.0.id());
         self.0.wait()?;
         Ok(())
     }
@@ -170,8 +165,7 @@ fn supervise(dir: &Path, command: &mut Command, app_id: &str) -> Result<Value> {
     let socket = dir.join("control.sock");
     match fs::symlink_metadata(&socket) {
         Ok(meta) => {
-            use std::os::unix::fs::FileTypeExt;
-            if !meta.file_type().is_socket() || UnixStream::connect(&socket).is_ok() {
+            if !marquee_platform::is_socket(&meta) || UnixStream::connect(&socket).is_ok() {
                 return Err(AppError::new(
                     "VIEWER_SOCKET",
                     "An existing viewer control path was preserved",
@@ -182,20 +176,18 @@ fn supervise(dir: &Path, command: &mut Command, app_id: &str) -> Result<Value> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
         Err(e) => return Err(e.into()),
     }
-    let listener = UnixListener::bind(&socket)?;
+    let listener = marquee_platform::listen(&socket)?;
     let _socket = ControlSocket(socket);
-    fs::set_permissions(&_socket.0, fs::Permissions::from_mode(0o600))?;
     listener.set_nonblocking(true)?;
     let log_path = dir.join("last-viewer.log");
-    use std::os::unix::fs::OpenOptionsExt;
     let log = fs::OpenOptions::new()
         .create(true)
         .truncate(true)
         .write(true)
-        .custom_flags(libc::O_NOFOLLOW)
+        .custom_flags(marquee_platform::O_NOFOLLOW)
         .mode(0o600)
         .open(&log_path)?;
-    fs::set_permissions(&log_path, fs::Permissions::from_mode(0o600))?;
+    marquee_platform::set_mode(&log_path, 0o600)?;
     #[cfg(target_os = "linux")]
     {
         let owner_pid = std::process::id() as libc::pid_t;
@@ -215,11 +207,10 @@ fn supervise(dir: &Path, command: &mut Command, app_id: &str) -> Result<Value> {
         }
     }
     let mut child = OwnedChild(
-        command
+        marquee_platform::own_group(command)
             .stdin(Stdio::null())
             .stdout(log.try_clone()?)
             .stderr(log)
-            .process_group(0)
             .spawn()?,
     );
     loop {
@@ -317,9 +308,11 @@ pub fn disconnect(data: &Path) -> Result<Value> {
     request(data, b"disconnect\n")
 }
 
-#[cfg(test)]
+// The stand-ins for the receiver, which exists only for Linux, are shell scripts.
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
+    use marquee_platform::net::UnixListener;
 
     fn wait_running(data: &Path) -> Value {
         let deadline = Instant::now() + Duration::from_secs(4);
@@ -351,9 +344,8 @@ mod tests {
         assert_eq!(value["app_id"], "test-app");
         assert_eq!(value["connection_verified"], false);
         let mut unrelated = OwnedChild(
-            Command::new("sleep")
+            marquee_platform::own_group(&mut Command::new("sleep"))
                 .arg("20")
-                .process_group(0)
                 .spawn()
                 .unwrap(),
         );
@@ -395,10 +387,7 @@ mod tests {
         assert_eq!(result["exit_code"], 7);
         assert_eq!(result["reason"], "receiver-exited");
         assert!(!socket.exists());
-        assert_eq!(
-            fs::metadata(&dir).unwrap().permissions().mode() & 0o777,
-            0o700
-        );
+        assert!(marquee_platform::is_private(&dir).unwrap());
     }
 
     #[test]
@@ -420,7 +409,7 @@ mod tests {
         private_dir(&dir).unwrap();
         let other = temp.path().join("unrelated.txt");
         fs::write(&other, b"preserve this content").unwrap();
-        std::os::unix::fs::symlink(&other, dir.join("last-viewer.log")).unwrap();
+        marquee_platform::symlink(&other, dir.join("last-viewer.log")).unwrap();
         assert!(supervise(&dir, &mut Command::new("/bin/false"), "test-app").is_err());
         assert_eq!(fs::read(other).unwrap(), b"preserve this content");
         assert!(!dir.join("control.sock").exists());

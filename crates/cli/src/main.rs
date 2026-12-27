@@ -1684,7 +1684,7 @@ fn torrent(
             save(t.clone())?;
         }
         TorrentCmd::Create { path } => {
-            let path = std::fs::canonicalize(path)?;
+            let path = marquee_platform::canonicalize(path)?;
             let created: marquee_manager::torrent::Created = client.torrent(Request::Create {
                 path,
                 listen: None,
@@ -1698,7 +1698,7 @@ fn torrent(
             );
         }
         TorrentCmd::Seed { path, listen } => {
-            let path = std::fs::canonicalize(path)?;
+            let path = marquee_platform::canonicalize(path)?;
             let created: marquee_manager::torrent::Created = client.torrent(Request::Create {
                 path,
                 listen: Some(listen),
@@ -1714,7 +1714,7 @@ fn torrent(
             review_token,
         } => {
             std::fs::create_dir_all(&into)?;
-            let destination = std::fs::canonicalize(&into)?;
+            let destination = marquee_platform::canonicalize(&into)?;
             let (hash, result) = if source.starts_with("magnet:") {
                 let mut link = source.clone();
                 for peer in &peers {
@@ -1729,7 +1729,7 @@ fn torrent(
                 (hash, result)
             } else {
                 let path = std::path::Path::new(&source);
-                let path = std::fs::canonicalize(path)?;
+                let path = marquee_platform::canonicalize(path)?;
                 let (manifest, token) = marquee_core::transfer::inspect_file(&path)?;
                 let result = client.torrent::<()>(Request::AddFile {
                     path,

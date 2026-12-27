@@ -325,7 +325,7 @@ pub fn manifest(cue_path: &Path) -> Result<CueSheet> {
     if data_track(&sheet).is_none() {
         return Err(fail("CUE has no data track with a valid INDEX 01".into()));
     }
-    let parent = std::fs::canonicalize(cue_path.parent().unwrap_or(Path::new(".")))?;
+    let parent = marquee_platform::canonicalize(cue_path.parent().unwrap_or(Path::new(".")))?;
     for track in &sheet.tracks {
         if !track.mode.eq_ignore_ascii_case("AUDIO")
             && !["MODE1/2048", "MODE1/2352", "MODE2/2352", "MODE2/2336"]
@@ -336,7 +336,7 @@ pub fn manifest(cue_path: &Path) -> Result<CueSheet> {
         }
         let candidate = track_path(cue_path, &track.file)
             .ok_or_else(|| fail(format!("Unsupported CUE track path: {}", track.file)))?;
-        let canonical = std::fs::canonicalize(&candidate)
+        let canonical = marquee_platform::canonicalize(&candidate)
             .map_err(|_| fail(format!("Missing CUE track: {}", track.file)))?;
         if !canonical.starts_with(&parent) {
             return Err(fail(format!("CUE track leaves its folder: {}", track.file)));
@@ -556,8 +556,12 @@ mod correction_tests {
         let dir = tempfile::tempdir().unwrap();
         let outside = tempfile::tempdir().unwrap();
         std::fs::write(outside.path().join("data.bin"), b"test").unwrap();
-        std::os::unix::fs::symlink(outside.path().join("data.bin"), dir.path().join("data.bin"))
-            .unwrap();
+        if !marquee_platform::plant_link(
+            outside.path().join("data.bin"),
+            dir.path().join("data.bin"),
+        ) {
+            return;
+        }
         let cue = dir.path().join("disc.cue");
         std::fs::write(
             &cue,

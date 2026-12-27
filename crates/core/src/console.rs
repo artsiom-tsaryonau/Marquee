@@ -289,8 +289,10 @@ mod tests {
         duplicate.copy_within(0x1000..0x1020, 0x1020);
         fs::write(&path, duplicate).unwrap();
         assert!(inspect(&path, "ps4").is_err());
-        std::os::unix::fs::symlink(&path, dir.path().join("link.pkg")).unwrap();
-        assert!(inspect(&dir.path().join("link.pkg"), "ps4").is_err());
+        let link = dir.path().join("link.pkg");
+        if marquee_platform::plant_link(&path, &link) {
+            assert!(inspect(&link, "ps4").is_err());
+        }
     }
     #[test]
     fn missing_size_or_encrypted_metadata_remain_unverified_instead_of_filename_guesses() {

@@ -4,7 +4,6 @@ use crate::{
     Core,
 };
 use serde::Serialize;
-use std::os::unix::process::CommandExt;
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -35,9 +34,7 @@ struct Process(std::process::Child);
 impl Drop for Process {
     fn drop(&mut self) {
         if self.0.try_wait().ok().flatten().is_none() {
-            unsafe {
-                libc::kill(-(self.0.id() as i32), libc::SIGKILL);
-            }
+            marquee_platform::kill_group(self.0.id());
         }
         let _ = self.0.wait();
     }
@@ -235,9 +232,8 @@ impl Core {
         let directory = tempfile::tempdir_in(&staging)?;
         let stderr = tempfile::tempfile()?;
         let mut child = Process(
-            Command::new(helper)
+            marquee_platform::own_group(&mut Command::new(helper))
                 .args(arguments(url, directory.path()))
-                .process_group(0)
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::from(stderr.try_clone()?))
@@ -290,7 +286,8 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::PermissionsExt;
+    // The stand-in for the helper is a shell script.
+    #[cfg(unix)]
     #[test]
     fn prepared_audio_is_imported_with_tags_and_staging_is_cleaned_after_failure() {
         let dir = tempfile::tempdir().unwrap();
@@ -311,7 +308,7 @@ mod tests {
         )
         .unwrap();
         fs::write(&helper,"#!/bin/sh\nwhile [ \"$1\" != \"--output\" ]; do shift; done\ncp \"$(dirname \"$0\")/fixture.mp3\" \"$(dirname \"$2\")/track.mp3\"\n").unwrap();
-        fs::set_permissions(&helper, fs::Permissions::from_mode(0o700)).unwrap();
+        marquee_platform::set_mode(&helper, 0o700).unwrap();
         assert_eq!(
             core.acquire_music_audio(
                 &album,
@@ -369,7 +366,7 @@ mod tests {
             "#!/bin/sh\ntouch \"$(dirname \"$0\")/started\"\nsleep 30 &\nwait\n",
         )
         .unwrap();
-        fs::set_permissions(&helper, fs::Permissions::from_mode(0o700)).unwrap();
+        marquee_platform::set_mode(&helper, 0o700).unwrap();
         core.music_download.lock().unwrap().running = true;
         let worker = Arc::clone(&core);
         let started = Instant::now();
@@ -418,8 +415,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         fs::write(dir.path().join("track.mp3"), b"audio").unwrap();
         assert_eq!(staged_files(dir.path()).unwrap().len(), 1);
-        std::os::unix::fs::symlink("track.mp3", dir.path().join("unexpected")).unwrap();
-        assert!(staged_files(dir.path()).is_err());
+        if marquee_platform::plant_link("track.mp3", dir.path().join("unexpected")) {
+            assert!(staged_files(dir.path()).is_err());
+        }
     }
     #[test]
     fn invalid_sources_and_missing_albums_do_not_start_a_job() {

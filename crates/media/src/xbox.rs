@@ -131,13 +131,11 @@ mod tests {
         // (sparse here, so the test does not write 387 MiB).
         let redump = t.path().join("r.iso");
         let volume = disc(0, b"DEFAULT.XBE");
-        let file = File::create(&redump).unwrap();
+        let mut file = File::create(&redump).unwrap();
         file.set_len(REDUMP_GAME_PARTITION + volume.len() as u64)
             .unwrap();
-        {
-            use std::os::unix::fs::FileExt;
-            file.write_all_at(&volume, REDUMP_GAME_PARTITION).unwrap();
-        }
+        file.seek(SeekFrom::Start(REDUMP_GAME_PARTITION)).unwrap();
+        file.write_all(&volume).unwrap();
         assert_eq!(
             game_partition(&redump).unwrap(),
             Some(REDUMP_GAME_PARTITION)

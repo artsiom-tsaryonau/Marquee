@@ -175,20 +175,12 @@ pub fn remove(db: &Db, id: &str) -> Result<()> {
     items.retain(|l| l.id != id);
     db.set_setting(KEY, &serde_json::to_string(&items)?)
 }
-fn executable(path: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-}
 pub(crate) fn resolve(bin: &str) -> Option<PathBuf> {
     let path = Path::new(bin);
     if path.is_absolute() {
-        return executable(path).then(|| path.to_path_buf());
+        return crate::runners::executable(path).then(|| path.to_path_buf());
     }
-    std::env::var_os("PATH").and_then(|paths| {
-        std::env::split_paths(&paths)
-            .map(|p| p.join(bin))
-            .find(|p| executable(p))
-    })
+    crate::runners::which(bin)
 }
 fn readiness(item: &Launcher) -> Result<PathBuf> {
     let path = resolve(&item.executable).ok_or_else(|| {
@@ -234,7 +226,7 @@ mod tests {
         Launcher {
             id: "custom.test".into(),
             name: "My launcher".into(),
-            executable: "/bin/true".into(),
+            executable: crate::testing::harmless(),
             args: vec![],
             working_directory: None,
             pinned: true,
@@ -259,10 +251,10 @@ mod tests {
     #[test]
     fn missing_program_or_working_directory_blocks_launch() {
         let mut l = item();
-        l.executable = "/no/such/marquee-executable".into();
+        l.executable = format!("{}-missing", crate::testing::harmless());
         assert_eq!(launch(&l).unwrap_err().code, "LAUNCHER_MISSING");
-        l.executable = "/bin/true".into();
-        l.working_directory = Some("/no/such/marquee-directory".into());
+        l.executable = crate::testing::harmless();
+        l.working_directory = Some(format!("{}-missing", crate::testing::harmless()));
         assert_eq!(launch(&l).unwrap_err().code, "LAUNCHER_DIRECTORY_MISSING");
     }
     #[test]
@@ -302,7 +294,7 @@ mod tests {
         assert!(save(&db, bad).is_err());
         assert_eq!(
             list(&db, false).unwrap()[0].launcher.executable,
-            "/bin/true"
+            crate::testing::harmless()
         );
     }
 }

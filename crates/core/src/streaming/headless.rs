@@ -1254,6 +1254,8 @@ mod tests {
     }
 
     use super::*;
+    // Managed emulators are Linux programs, started through `env`.
+    #[cfg(unix)]
     #[test]
     fn plans_follow_saved_runner_and_revalidate_identity_without_running_code() {
         let temp = tempfile::tempdir().unwrap();

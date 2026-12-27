@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 pub const REVIEWED_REVISION: &str = "2d2ae0021ad812f79a966dd10e8289e0fae98ecb";
+#[cfg(unix)]
 const MAX_BODY: usize = 2 * 1024 * 1024;
 /// As in `catalog/streaming/library/library-entrypoint.py`.
 const DEVICES: &str = "marquee-devices";
@@ -268,8 +269,8 @@ fn exchange(
     path: &str,
     body: &[u8],
 ) -> Result<(u16, Vec<u8>)> {
+    use marquee_platform::net::UnixStream;
     use std::io::{BufReader, Read, Write};
-    use std::os::unix::net::UnixStream;
     use std::time::Instant;
 
     let deadline = Instant::now() + timeout;
@@ -385,8 +386,8 @@ fn exchange(_: &Path, _: Duration, _: &str, _: &str, _: &[u8]) -> Result<(u16, V
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+    use marquee_platform::net::UnixListener;
     use std::io::{Read, Write};
-    use std::os::unix::net::UnixListener;
     use std::thread;
 
     #[test]

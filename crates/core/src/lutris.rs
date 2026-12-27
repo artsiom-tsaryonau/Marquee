@@ -51,7 +51,7 @@ pub struct Snapshot {
     pub warnings: Vec<String>,
 }
 pub fn discover() -> Vec<PathBuf> {
-    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
+    let Some(home) = marquee_platform::home_dir() else {
         return vec![];
     };
     let data = std::env::var_os("XDG_DATA_HOME")
@@ -163,7 +163,9 @@ pub fn snapshot(config: Config, detected_paths: Vec<PathBuf>) -> Result<Snapshot
     }
     let namespace = format!(
         "{:x}",
-        Sha256::digest(crate::paths::path_bytes(&std::fs::canonicalize(&path)?))
+        Sha256::digest(crate::paths::path_bytes(&marquee_platform::canonicalize(
+            &path
+        )?))
     );
     let namespace = &namespace[..16];
     let fields: Vec<_> = [

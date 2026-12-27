@@ -6,6 +6,7 @@ use crate::api;
 use crate::error::{AppError, Result};
 use crate::films::Playback;
 use crate::Core;
+use marquee_platform::OpenOptionsExt;
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
 use std::net::SocketAddr;
@@ -72,9 +73,10 @@ pub fn open_browser(url: &str) -> Result<()> {
             "Invalid local library address",
         ));
     }
-    let binary = crate::runners::which("xdg-open")
+    let (binary, args) = crate::runners::opener(false)
         .ok_or_else(|| AppError::new("WEB_BROWSER", "No default browser opener found"))?;
     let mut child = std::process::Command::new(binary)
+        .args(args)
         .arg(url)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
@@ -284,35 +286,21 @@ pub fn load_or_create_token(path: &Path) -> Result<String> {
     if let Ok(existing) = fs::read_to_string(path) {
         let existing = existing.trim().to_string();
         if existing.len() >= 32 {
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                if let Ok(meta) = fs::metadata(path) {
-                    if meta.permissions().mode() & 0o077 != 0 {
-                        let mut perms = meta.permissions();
-                        perms.set_mode(0o600);
-                        let _ = fs::set_permissions(path, perms);
-                    }
-                }
+            if marquee_platform::is_private(path).is_ok_and(|private| !private) {
+                let _ = marquee_platform::set_mode(path, 0o600);
             }
             return Ok(existing);
         }
     }
     let token = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
-    #[cfg(unix)]
-    {
-        use std::io::Write;
-        use std::os::unix::fs::OpenOptionsExt;
-        let mut file = fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(path)?;
-        file.write_all(token.as_bytes())?;
-    }
-    #[cfg(not(unix))]
-    fs::write(path, &token)?;
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(path)?;
+    marquee_platform::restrict(path)?;
+    std::io::Write::write_all(&mut file, token.as_bytes())?;
     Ok(token)
 }
 
@@ -786,7 +774,7 @@ mod tests {
 
     fn start_test_server(dir: &Path) -> (Arc<Core>, ServerHandle) {
         let core = Arc::new(Core::open_isolated(Some(dir.to_path_buf()), false).unwrap());
-        let handle = start(Arc::clone(&core), None, Some(48900)).unwrap();
+        let handle = start(Arc::clone(&core), None, Some(0)).unwrap();
         (core, handle)
     }
 
@@ -959,7 +947,7 @@ mod tests {
         fs::create_dir_all(&instance).unwrap();
         fs::write(instance.join("test.png"), b"cover-bytes").unwrap();
         core.paths.cache_dir = dir.path().join("other-cache");
-        let h = start(Arc::new(core), None, Some(48900)).unwrap();
+        let h = start(Arc::new(core), None, Some(0)).unwrap();
         let own = format!("127.0.0.1:{}", h.addr.port());
         let response = request(
             h.addr,
@@ -1008,16 +996,12 @@ mod tests {
         assert!(first.len() >= 32);
         #[cfg(unix)]
         {
-            use std::os::unix::fs::PermissionsExt;
-            assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o077, 0);
+            assert!(marquee_platform::is_private(&path).unwrap());
             let loose = dir.path().join("loose.token");
             fs::write(&loose, &first).unwrap();
-            fs::set_permissions(&loose, fs::Permissions::from_mode(0o644)).unwrap();
+            marquee_platform::set_mode(&loose, 0o644).unwrap();
             assert_eq!(load_or_create_token(&loose).unwrap(), first);
-            assert_eq!(
-                fs::metadata(&loose).unwrap().permissions().mode() & 0o077,
-                0
-            );
+            assert!(marquee_platform::is_private(&loose).unwrap());
         }
     }
 
@@ -1070,7 +1054,7 @@ mod tests {
     fn desktop_media_server_does_not_serve_the_library_api() {
         let dir = tempfile::tempdir().unwrap();
         let core = Arc::new(Core::open_isolated(Some(dir.path().to_path_buf()), false).unwrap());
-        let h = start_on(Arc::clone(&core), None, Some(48910), Surface::MediaOnly).unwrap();
+        let h = start_on(Arc::clone(&core), None, Some(0), Surface::MediaOnly).unwrap();
         let own = format!("127.0.0.1:{}", h.addr.port());
         let response = request(
             h.addr,

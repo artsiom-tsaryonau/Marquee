@@ -8,11 +8,10 @@
 //! port. Anyone who can open the socket already runs as this user.
 
 use crate::error::{AppError, Result};
+use marquee_platform::net::UnixStream;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::fs::PermissionsExt;
-use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread;
@@ -57,11 +56,9 @@ pub fn data_dir(data_dir: Option<PathBuf>) -> Result<PathBuf> {
 /// The socket for a library: in the user's runtime folder, because a data folder
 /// path can be longer than a socket name may be.
 pub fn socket_path(data_dir: &Path) -> Result<PathBuf> {
-    let runtime = std::env::var_os("XDG_RUNTIME_DIR")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
+    let runtime = marquee_platform::runtime_dir()
         .ok_or_else(|| AppError::new("OWNER", "XDG_RUNTIME_DIR is not set"))?;
-    let data = std::fs::canonicalize(data_dir)?;
+    let data = marquee_platform::canonicalize(data_dir)?;
     let digest = format!("{:x}", Sha256::digest(data.as_os_str().as_encoded_bytes()));
     Ok(runtime.join(format!("marquee-{}.sock", &digest[..16])))
 }
@@ -78,8 +75,7 @@ pub fn listen(
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => return Err(e.into()),
     }
-    let listener = UnixListener::bind(&path)?;
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
+    let listener = marquee_platform::listen(&path)?;
     let answer = Arc::new(answer);
     thread::spawn(move || {
         for stream in listener.incoming().flatten() {
@@ -138,7 +134,7 @@ mod tests {
 
     #[test]
     fn a_second_start_reaches_the_owner() {
-        if std::env::var_os("XDG_RUNTIME_DIR").is_none() {
+        if marquee_platform::runtime_dir().is_none() {
             return;
         }
         let data = tempfile::tempdir().unwrap();
@@ -163,10 +159,9 @@ mod tests {
         })
         .unwrap();
         let socket = socket_path(data.path()).unwrap();
-        assert_eq!(
-            std::fs::metadata(&socket).unwrap().permissions().mode() & 0o777,
-            0o600
-        );
+        // On Windows it is a pipe, which has no file.
+        #[cfg(unix)]
+        assert!(marquee_platform::is_private(&socket).unwrap());
         let web = ask(data.path(), Request::Web).unwrap();
         assert!(web.url.unwrap().starts_with("http://127.0.0.1:1/"));
         assert_eq!(
@@ -174,6 +169,6 @@ mod tests {
             Some(1)
         );
         yielded.recv_timeout(Duration::from_secs(5)).unwrap();
-        std::fs::remove_file(socket).unwrap();
+        let _ = std::fs::remove_file(socket);
     }
 }

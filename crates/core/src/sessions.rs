@@ -412,7 +412,7 @@ fn spawn(
         .stdout(stdout)
         .stderr(stderr);
     // Its own process group, so Stop also reaches wrapper children (Wine, flatpak).
-    std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
+    marquee_platform::own_group(&mut cmd);
     if let Some(home) = xdg_config {
         cmd.env("XDG_CONFIG_HOME", home);
     }
@@ -609,18 +609,18 @@ pub(crate) struct ProcessIdentity {
     ticks: String,
     began: f64,
 }
-fn uptime() -> Option<f64> {
-    let mut time = libc::timespec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
-    // SAFETY: a valid, writable timespec is supplied to the system clock API.
-    if unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut time) } != 0 {
-        return None;
-    }
-    Some(time.tv_sec as f64 + time.tv_nsec as f64 / 1_000_000_000.0)
-}
 impl ProcessIdentity {
+    /// Windows gives the moment a process started, which no other had with this ID.
+    #[cfg(windows)]
+    pub(crate) fn read(pid: u32) -> Option<Self> {
+        Some(Self {
+            pid,
+            boot: String::new(),
+            ticks: marquee_platform::process_started(pid)?.to_string(),
+            began: marquee_platform::uptime()?,
+        })
+    }
+    #[cfg(unix)]
     pub(crate) fn read(pid: u32) -> Option<Self> {
         let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
         let fields: Vec<_> = stat.rsplit_once(')')?.1.split_whitespace().collect();
@@ -631,7 +631,7 @@ impl ProcessIdentity {
             pid,
             boot: std::fs::read_to_string("/proc/sys/kernel/random/boot_id").ok()?,
             ticks: fields.get(19)?.to_string(),
-            began: uptime()?,
+            began: marquee_platform::uptime()?,
         })
     }
     pub(crate) fn pid(&self) -> u32 {
@@ -641,7 +641,7 @@ impl ProcessIdentity {
         Self::read(self.pid).is_some_and(|p| p.boot == self.boot && p.ticks == self.ticks)
     }
     pub(crate) fn elapsed(&self) -> i64 {
-        uptime()
+        marquee_platform::uptime()
             .map(|now| (now - self.began).max(0.0) as i64)
             .unwrap_or(0)
     }
@@ -673,28 +673,10 @@ pub(crate) fn take_stop(pid: u32) -> Option<Stop> {
 
 /// Signal the game and, when it leads its own process group, everything it started.
 /// A process that is not a group leader shares Marquee's group, so only it is signalled.
-fn signal(identity: &ProcessIdentity, sig: libc::c_int) {
-    if !identity.alive() {
-        return;
+fn signal(identity: &ProcessIdentity, force: bool) {
+    if identity.alive() {
+        marquee_platform::end_process(identity.pid, force);
     }
-    let pid = identity.pid as libc::pid_t;
-    // SAFETY: plain syscalls on a PID whose boot and start time were just verified.
-    unsafe {
-        if libc::getpgid(pid) == pid {
-            libc::kill(-pid, sig);
-        } else {
-            libc::kill(pid, sig);
-        }
-    }
-}
-
-fn leads_group(identity: &ProcessIdentity) -> Option<libc::pid_t> {
-    let pid = libc::pid_t::try_from(identity.pid).ok()?;
-    (unsafe { libc::getpgid(pid) } == pid).then_some(pid)
-}
-
-fn group_alive(pgid: libc::pid_t) -> bool {
-    unsafe { libc::kill(-pgid, 0) == 0 }
 }
 
 /// Ask a running game to close (SIGTERM), then kill it if it is still running after
@@ -706,26 +688,26 @@ pub(crate) fn stop_process(identity: ProcessIdentity, force: bool, grace: Durati
     }
     if force {
         mark_stop(identity.pid, Stop::Forced);
-        signal(&identity, libc::SIGKILL);
+        signal(&identity, true);
         return true;
     }
     mark_stop(identity.pid, Stop::Closed);
-    let group = leads_group(&identity);
-    signal(&identity, libc::SIGTERM);
+    let group = Some(identity.pid).filter(|pid| marquee_platform::leads_group(*pid));
+    signal(&identity, false);
     thread::spawn(move || {
         // A wrapper such as gamescope can exit while the emulator it started
         // ignores SIGTERM (xemu does), so wait for the whole group.
-        let running = || identity.alive() || group.is_some_and(group_alive);
+        let running = || identity.alive() || group.is_some_and(marquee_platform::group_alive);
         let deadline = Instant::now() + grace;
         while running() && Instant::now() < deadline {
             thread::sleep(Duration::from_millis(100));
         }
         if identity.alive() {
             mark_stop(identity.pid, Stop::Forced);
-            signal(&identity, libc::SIGKILL);
-        } else if let Some(pgid) = group.filter(|pgid| group_alive(*pgid)) {
+            signal(&identity, true);
+        } else if let Some(pgid) = group.filter(|pgid| marquee_platform::group_alive(*pgid)) {
             // The id stays reserved while the group has members.
-            unsafe { libc::kill(-pgid, libc::SIGKILL) };
+            marquee_platform::kill_group(pgid);
         }
     });
     true
@@ -823,7 +805,12 @@ mod recovery_tests {
     fn reopen_recovers_live_process_and_credits_it_once() {
         let (_t, core) = seeded();
         let data = core.paths.data_dir.clone();
-        let mut child = Command::new("/bin/sleep").arg("2").spawn().unwrap();
+        let words = crate::runners::sleep(2);
+        let mut child = Command::new(&words[0])
+            .args(&words[1..])
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
         let identity = ProcessIdentity::read(child.id()).unwrap();
         core.db_arc()
             .lock()
@@ -881,7 +868,8 @@ mod recovery_tests {
     }
 }
 
-#[cfg(test)]
+// Shell scripts and signals. On Windows `marquee-platform` tests ending a group.
+#[cfg(all(test, unix))]
 mod stop_tests {
     use super::*;
     use std::io::BufRead;
@@ -1011,11 +999,13 @@ mod launch_log_tests {
     fn a_failed_start_says_what_the_game_printed_last() {
         let temp = tempfile::tempdir().unwrap();
         let log = temp.path().join("logs/launch/game.log");
-        let argv = [
-            "/bin/sh",
-            "-c",
-            "echo starting; echo 'missing d3d12.dll' >&2; exit 3",
-        ];
+        let argv = if cfg!(windows) {
+            let line = "echo starting& echo missing d3d12.dll>&2& exit 3";
+            ["cmd", "/c", line]
+        } else {
+            let line = "echo starting; echo 'missing d3d12.dll' >&2; exit 3";
+            ["/bin/sh", "-c", line]
+        };
         let argv: Vec<String> = argv.iter().map(|a| a.to_string()).collect();
         assert!(
             spawn(&argv, None, Some(&log))

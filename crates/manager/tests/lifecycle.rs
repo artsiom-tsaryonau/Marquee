@@ -3,10 +3,10 @@ use marquee_manager::{
     protocol::{self, Operation, Reply, Request},
     Client, State,
 };
+use marquee_platform::net::UnixStream;
 use std::fs::{self, File};
 use std::io::Write;
-use std::os::unix::fs::PermissionsExt;
-use std::os::unix::net::UnixStream;
+#[cfg(unix)]
 use std::path::Path;
 use std::process::Command;
 use std::sync::Arc;
@@ -110,18 +110,10 @@ fn single_owner_private_socket_protocol_rejection_and_clean_stop() {
     assert!(String::from_utf8_lossy(&second.stderr).contains("MANAGER_BUSY"));
     assert_eq!(fixture.client.status().unwrap().pid, first.pid);
     let socket = fixture.client.socket_path().unwrap();
-    assert_eq!(
-        fs::metadata(&socket).unwrap().permissions().mode() & 0o777,
-        0o600
-    );
-    assert_eq!(
-        fs::metadata(socket.parent().unwrap())
-            .unwrap()
-            .permissions()
-            .mode()
-            & 0o777,
-        0o700
-    );
+    // On Windows it is a pipe, which has no file; its own test covers who may connect.
+    #[cfg(unix)]
+    assert!(marquee_platform::is_private(&socket).unwrap());
+    assert!(marquee_platform::is_private(socket.parent().unwrap()).unwrap());
     let mut stream = UnixStream::connect(&socket).unwrap();
     protocol::write_frame(
         &mut stream,
@@ -246,9 +238,10 @@ fn stale_socket_after_abrupt_death_is_replaced_without_losing_reviews() {
     let source = fixture.source(b"synthetic cartridge");
     let review = fixture.client.inspect(&source, "genesis").unwrap();
     let pid = fixture.client.status().unwrap().pid.unwrap();
-    // SAFETY: this PID is the manager spawned by this test, running as this user.
-    assert_eq!(unsafe { libc::kill(pid as i32, libc::SIGKILL) }, 0);
+    // The manager spawned by this test, which leads its own group.
+    marquee_platform::kill_group(pid);
     fixture.wait(|| !fixture.client.status().unwrap().running);
+    #[cfg(unix)]
     assert!(fixture.client.socket_path().unwrap().exists());
     let restarted = fixture.client.start_manager().unwrap();
     assert_ne!(restarted.pid, Some(pid));
@@ -258,13 +251,14 @@ fn stale_socket_after_abrupt_death_is_replaced_without_losing_reviews() {
     assert!(source.is_file());
 }
 
+#[cfg(unix)]
 #[test]
 fn insecure_manager_storage_is_rejected_without_opening_a_library() {
     let fixture = Fixture::new();
     // A directory mode conflict is deterministic without changing global env.
     let path = fixture.client.data_dir().join("manager");
     fs::create_dir(&path).unwrap();
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    marquee_platform::set_mode(&path, 0o755).unwrap();
     assert_eq!(
         fixture.client.start_manager().unwrap_err().code,
         "MANAGER_PRIVATE_PATH"
@@ -276,7 +270,6 @@ fn insecure_manager_storage_is_rejected_without_opening_a_library() {
 
 #[test]
 fn m1_cutover_requires_exclusive_ownership_and_preserves_a_private_backup() {
-    use std::os::fd::AsRawFd;
     let fixture = Fixture::new();
     let source = fixture.source(b"synthetic cartridge");
     let manager = marquee_manager::service::Manager::new(fixture.client.data_dir());
@@ -298,10 +291,7 @@ fn m1_cutover_requires_exclusive_ownership_and_preserves_a_private_backup() {
         .truncate(false)
         .open(fixture.client.data_dir().join("instance.lock"))
         .unwrap();
-    assert_eq!(
-        unsafe { libc::flock(library_lock.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) },
-        0
-    );
+    assert!(marquee_platform::try_lock(&library_lock));
     assert_eq!(
         fixture.client.start_manager().unwrap_err().code,
         "MANAGER_MIGRATION_BUSY"
@@ -330,10 +320,7 @@ fn m1_cutover_requires_exclusive_ownership_and_preserves_a_private_backup() {
         })
         .collect();
     assert_eq!(backups.len(), 1);
-    assert_eq!(
-        fs::metadata(&backups[0]).unwrap().permissions().mode() & 0o777,
-        0o600
-    );
+    assert!(marquee_platform::is_private(&backups[0]).unwrap());
     let backup = rusqlite::Connection::open(&backups[0]).unwrap();
     assert_eq!(
         backup
@@ -556,6 +543,8 @@ fn background_seed_metadata_and_listener_policy_survive_restart_without_touching
     assert_eq!(fs::read(source).unwrap(), b"synthetic source to retain");
 }
 
+// Its stand-in for RPCS3 is a shell script.
+#[cfg(unix)]
 #[test]
 fn accepted_firmware_setup_survives_client_disconnect_and_manager_stop_drains_it() {
     use marquee_manager::ps3_firmware::{self, Request as FirmwareRequest};
@@ -591,7 +580,7 @@ printf 'SCE\000fixture' > "$f/sys/external/liblv2.sprx"
 printf 'Successfully installed PS3 firmware version 4.93.\n' > "$XDG_CACHE_HOME/rpcs3/RPCS3.log"
 "#;
     fs::write(program.join("AppRun"), script).unwrap();
-    fs::set_permissions(program.join("AppRun"), fs::Permissions::from_mode(0o755)).unwrap();
+    marquee_platform::set_mode(program.join("AppRun"), 0o755).unwrap();
     let job = fixture
         .client
         .ps3_firmware(FirmwareRequest::Review {

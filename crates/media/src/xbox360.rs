@@ -402,8 +402,9 @@ mod tests {
                 "must not be classified as PlayStation"
             );
         }
-        std::os::unix::fs::symlink(&path, temp.path().join("link.iso")).unwrap();
-        assert!(inspect(&temp.path().join("link.iso")).is_err());
+        if marquee_platform::plant_link(&path, temp.path().join("link.iso")) {
+            assert!(inspect(&temp.path().join("link.iso")).is_err());
+        }
     }
     /// Add one directory entry at `at`, linking a `right` sibling if given.
     fn entry(

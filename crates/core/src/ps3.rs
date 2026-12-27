@@ -543,7 +543,7 @@ impl crate::Core {
     }
     pub fn import_ps3_disc(&self, path: &Path) -> Result<String> {
         let metadata = inspect_disc_metadata(path)?;
-        let path = std::fs::canonicalize(path)?;
+        let path = marquee_platform::canonicalize(path)?;
         let id = self.with_db(|db| {
             let mut report = crate::model::ScanReport::default();
             let descriptor = crate::catalog::by_id("ps3")?;
@@ -934,9 +934,12 @@ pub(crate) mod tests {
         tree(&outside, "HG");
         let root = t.path().join("root");
         fs::create_dir(&root).unwrap();
-        std::os::unix::fs::symlink(outside.join("PARAM.SFO"), root.join("PARAM.SFO")).unwrap();
-        std::os::unix::fs::symlink(&outside, root.join("linked")).unwrap();
-        assert!(inspect(&root.join("PARAM.SFO")).is_err());
+        let linked_file =
+            marquee_platform::plant_link(outside.join("PARAM.SFO"), root.join("PARAM.SFO"));
+        marquee_platform::symlink(&outside, root.join("linked")).unwrap();
+        if linked_file {
+            assert!(inspect(&root.join("PARAM.SFO")).is_err());
+        }
         assert!(inspect(&root).unwrap().items.is_empty());
         assert!(inspect(Path::new("/dev/null")).is_err());
         assert!(inspect(Path::new("relative.iso")).is_err());

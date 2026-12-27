@@ -2,12 +2,12 @@
 use crate::error::{AppError, Result};
 use crate::Core;
 use base64::Engine;
+use marquee_platform::OpenOptionsExt;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom, Write};
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
@@ -98,9 +98,10 @@ fn search_url(title: &str) -> Result<String> {
 
 pub(crate) fn open_browser(url: &str) -> Result<()> {
     validate_url(url)?;
-    let binary = crate::runners::which("xdg-open")
+    let (binary, args) = crate::runners::opener(false)
         .ok_or_else(|| AppError::new("MUSIC_BROWSER", "No browser opener found"))?;
     let mut child = std::process::Command::new(binary)
+        .args(args)
         .arg(url)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
@@ -141,7 +142,7 @@ fn storage(root: &Path) -> Result<PathBuf> {
                 "The music folder was redirected",
             ));
         }
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o700))?;
+        marquee_platform::set_mode(&path, 0o700)?;
     }
     Ok(path)
 }
@@ -149,7 +150,7 @@ fn storage(root: &Path) -> Result<PathBuf> {
 fn open_regular(path: &Path) -> Result<File> {
     let file = fs::OpenOptions::new()
         .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .custom_flags(marquee_platform::O_NOFOLLOW | marquee_platform::O_NONBLOCK)
         .open(path)?;
     if !file.metadata()?.is_file() {
         return Err(AppError::new("MUSIC_FILE", "Choose a regular audio file"));
@@ -592,8 +593,9 @@ mod tests {
         fs::write(&bad, b"<svg>fake</svg>").unwrap();
         assert!(core.music_set_cover(&id, Some(bad)).is_err());
         let link = dir.path().join("link.png");
-        std::os::unix::fs::symlink(&image, &link).unwrap();
-        assert!(core.music_set_cover(&id, Some(link)).is_err());
+        if marquee_platform::plant_link(&image, &link) {
+            assert!(core.music_set_cover(&id, Some(link)).is_err());
+        }
         assert!(core
             .music_set_cover(&id, Some(PathBuf::from("relative.png")))
             .is_err());
@@ -742,8 +744,9 @@ mod tests {
         assert!(core.music_import(&id, vec![good.clone(), bad]).is_err());
         assert!(core.music_albums(None).unwrap()[0].tracks.is_empty());
         let link = dir.path().join("link.wav");
-        std::os::unix::fs::symlink(&good, &link).unwrap();
-        assert!(core.music_import(&id, vec![link]).is_err());
+        if marquee_platform::plant_link(&good, &link) {
+            assert!(core.music_import(&id, vec![link]).is_err());
+        }
         let oversized = dir.path().join("huge.wav");
         File::create(&oversized)
             .unwrap()

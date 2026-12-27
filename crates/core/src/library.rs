@@ -7,17 +7,17 @@ use crate::model::{
     SkipCount,
 };
 use crate::runners;
+use marquee_platform::MetadataExt;
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::fs;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 pub fn add_root(db: &Db, path: &Path, system: &str, label: Option<&str>) -> Result<LibraryRoot> {
     // Validates the system id against the shipped descriptors.
     let descriptor = catalog::by_id(system)?;
-    let canonical = fs::canonicalize(path).map_err(|_| {
+    let canonical = marquee_platform::canonicalize(path).map_err(|_| {
         AppError::new(
             "ROOT_OFFLINE",
             format!("folder not found: {}", path_display(path)),
@@ -45,7 +45,7 @@ pub fn add_root(db: &Db, path: &Path, system: &str, label: Option<&str>) -> Resu
     // link. Re-adding its physical destination must keep that root and its media
     // identities rather than scanning the same games under new absolute paths.
     for existing in snapshot_roots(db)? {
-        if fs::canonicalize(&existing.path).ok().as_ref() == Some(&canonical) {
+        if marquee_platform::canonicalize(&existing.path).ok().as_ref() == Some(&canonical) {
             if existing.system != system {
                 return Err(AppError::new("ROOT_SYSTEM_CONFLICT", format!("This folder is already registered as {}. Choose its existing category or a different folder; its games and history were kept.", existing.system)));
             }
@@ -391,13 +391,13 @@ fn ingest_disc(
 }
 
 fn known_by_another_path(db: &Db, path: &Path) -> Result<bool> {
-    let Ok(real) = fs::canonicalize(path) else {
+    let Ok(real) = marquee_platform::canonicalize(path) else {
         return Ok(false);
     };
     Ok(db
         .list_media()?
         .iter()
-        .any(|media| fs::canonicalize(&media.path).is_ok_and(|other| other == real)))
+        .any(|media| marquee_platform::canonicalize(&media.path).is_ok_and(|other| other == real)))
 }
 
 /// A PS4 update or mod folder: `<game>-UPDATE`, `<game>-patch` or `<game>-mods`

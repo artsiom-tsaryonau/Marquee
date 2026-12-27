@@ -1,12 +1,12 @@
 //! Manager-owned PS3 firmware setup. RPCS3 installs into a disposable profile;
 //! only validated dev_flash is promoted. Existing firmware and user data stay put.
 use crate::{AppError, Result};
+use marquee_platform::OpenOptionsExt;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 #[cfg(target_os = "linux")]
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -118,7 +118,7 @@ fn safe_dirs(root: &Path, path: &Path) -> Result<()> {
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 fs::create_dir(&current)?;
-                fs::set_permissions(&current, fs::Permissions::from_mode(0o700))?;
+                marquee_platform::set_mode(&current, 0o700)?;
             }
             Err(e) => return Err(e.into()),
         }
@@ -128,12 +128,11 @@ fn safe_dirs(root: &Path, path: &Path) -> Result<()> {
 fn save<T: Serialize>(data: &Path, path: &Path, value: &T) -> Result<()> {
     safe_dirs(data, path.parent().unwrap())?;
     let mut tmp = tempfile::NamedTempFile::new_in(path.parent().unwrap())?;
-    tmp.as_file()
-        .set_permissions(fs::Permissions::from_mode(0o600))?;
+    marquee_platform::set_mode(tmp.path(), 0o600)?;
     serde_json::to_writer(tmp.as_file_mut(), value)?;
     tmp.as_file().sync_all()?;
     tmp.persist(path).map_err(|e| AppError::from(e.error))?;
-    File::open(path.parent().unwrap())?.sync_all()?;
+    marquee_platform::sync(path.parent().unwrap())?;
     Ok(())
 }
 // Preserve only the welcome visibility preference, never whole profiles.
@@ -217,13 +216,12 @@ fn hide_welcome(data: &Path, to_profile: &Path) -> Result<()> {
         output.extend(["[main_window]".into(), format!("{WELCOME_KEY}=false")]);
     }
     let mut tmp = tempfile::NamedTempFile::new_in(destination.parent().unwrap())?;
-    tmp.as_file()
-        .set_permissions(fs::Permissions::from_mode(0o600))?;
+    marquee_platform::set_mode(tmp.path(), 0o600)?;
     writeln!(tmp, "{}", output.join("\n"))?;
     tmp.as_file().sync_all()?;
     tmp.persist(&destination)
         .map_err(|e| AppError::from(e.error))?;
-    File::open(destination.parent().unwrap())?.sync_all()?;
+    marquee_platform::sync(destination.parent().unwrap())?;
     Ok(())
 }
 fn save_job(data: &Path, job: &Job) -> Result<()> {
@@ -260,7 +258,7 @@ fn ensure_fresh_destination(data: &Path) -> Result<()> {
 fn open_regular(path: &Path) -> Result<File> {
     let file = OpenOptions::new()
         .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .custom_flags(marquee_platform::O_NOFOLLOW | marquee_platform::O_NONBLOCK)
         .open(path)?;
     if !file.metadata()?.is_file() {
         return Err(error(
@@ -536,7 +534,7 @@ fn manifest(root: &Path) -> Result<Manifest> {
         open_regular(file)?.sync_all()?;
     }
     for dir in directories.iter().rev() {
-        File::open(dir)?.sync_all()?;
+        marquee_platform::sync(dir)?;
     }
     Ok(Manifest {
         version,
@@ -729,7 +727,7 @@ impl Host {
             .open(&snapshot)?;
         let copied = std::io::copy(&mut (&mut source).take(MAX_PUP + 1), &mut out)?;
         out.sync_all()?;
-        File::open(&work)?.sync_all()?;
+        marquee_platform::sync(&work)?;
         if copied != job.package.bytes || hash_file(&snapshot, MAX_PUP)? != job.package.sha256 {
             return Err(error(
                 "FIRMWARE_CHANGED",
@@ -831,7 +829,7 @@ impl Host {
         }
         // Never over another first install that finished in the meantime.
         crate::relocation::rename_new(&staged_flash, &flash_path(data))?;
-        File::open(flash_path(data).parent().unwrap())?.sync_all()?;
+        marquee_platform::sync(flash_path(data).parent().unwrap())?;
         job.state = "installed".into();
         job.message = "Firmware installed and output fingerprint recorded. Game compatibility is not yet tested".into();
         save(data, &base(data).join("receipt.json"), job)?;
@@ -894,7 +892,7 @@ exit {}
             if success { 0 } else { 1 }
         );
         fs::write(program.join("AppRun"), script).unwrap();
-        fs::set_permissions(program.join("AppRun"), fs::Permissions::from_mode(0o755)).unwrap();
+        marquee_platform::set_mode(program.join("AppRun"), 0o755).unwrap();
     }
     fn review(host: &Host, path: &Path) -> Job {
         host.dispatch(Request::Review {
@@ -951,11 +949,14 @@ exit {}
         assert_eq!(inspect_package(&path).unwrap_err().code, "FIRMWARE_FORMAT");
         pup(&path);
         let link = t.path().join("link.PUP");
-        std::os::unix::fs::symlink(&path, &link).unwrap();
-        assert!(inspect_package(&link).is_err());
+        if marquee_platform::plant_link(&path, &link) {
+            assert!(inspect_package(&link).is_err());
+        }
         assert_eq!(normalized_version("04.9300"), normalized_version("4.93"));
         assert!(normalized_version("4.x").is_none());
     }
+    // The stand-in for RPCS3 is a shell script.
+    #[cfg(unix)]
     #[test]
     fn verified_install_preserves_source_saves_and_settings_and_replays_without_reinstalling() {
         let t = tempfile::tempdir().unwrap();
@@ -1074,6 +1075,8 @@ exit {}
             "existing"
         );
     }
+    // The stand-in for RPCS3 is a shell script.
+    #[cfg(unix)]
     #[test]
     fn promotion_receipts_recover_and_corrupt_feature_state_does_not_prevent_manager_start() {
         let t = tempfile::tempdir().unwrap();

@@ -13,13 +13,12 @@ use crate::db::Db;
 use crate::paths::Paths;
 use crate::{AppError, Core, Result};
 use marquee_manager::portable::{self, Manifest, PayloadFile, RuntimeRef, MANIFEST_NAME};
+use marquee_platform::OpenOptionsExt;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
-use std::os::fd::AsRawFd;
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
@@ -117,7 +116,7 @@ fn coverage(archive: &Path, packaged: &HashSet<(u64, u32)>) -> Coverage {
                     .crc32
                     .is_some_and(|crc| packaged.contains(&(entry.size, crc)))
                 {
-                    result.missing.push(entry.rel.display().to_string());
+                    result.missing.push(marquee_platform::portable(&entry.rel));
                 }
             }
             result.covered = result.files > 0 && result.missing.is_empty();
@@ -500,7 +499,7 @@ fn plan_export(db: &Db, paths: &Paths, edition_id: &str) -> Result<Plan> {
             .parent()
             .ok_or_else(|| invalid("the program has no folder"))?;
         // A program dropped straight into a download folder would pull in all of it.
-        if folder.parent().is_none() || std::env::var_os("HOME").is_some_and(|h| folder == h) {
+        if folder.parent().is_none() || marquee_platform::home_dir().is_some_and(|h| folder == h) {
             return Err(invalid("the program has no folder of its own"));
         }
         entry = file_name(&game.exe)?;
@@ -647,7 +646,7 @@ fn write_package(mut plan: Plan, out_dir: &Path) -> Result<Exported> {
             path: name.clone(),
             size,
             sha256,
-            executable: meta.permissions().mode() & 0o111 != 0,
+            executable: marquee_platform::is_executable(source, &meta),
         });
     }
     portable::check(&plan.manifest)?;
@@ -696,7 +695,9 @@ fn write_package(mut plan: Plan, out_dir: &Path) -> Result<Exported> {
 /// The kernel compares the bytes and shares them only when they are identical,
 /// and a later write to either file gets its own copy. Filesystems without this
 /// (ext4) keep two copies; that is reported as zero shared bytes, not an error.
+#[cfg(unix)]
 fn share_extents(package: &Path, sources: &[(String, PathBuf)]) -> Result<u64> {
+    use std::os::fd::AsRawFd;
     #[repr(C)]
     struct Range {
         src_offset: u64,
@@ -763,6 +764,12 @@ fn share_extents(package: &Path, sources: &[(String, PathBuf)]) -> Result<u64> {
     Ok(shared)
 }
 
+/// NTFS cannot do that.
+#[cfg(windows)]
+fn share_extents(_package: &Path, _sources: &[(String, PathBuf)]) -> Result<u64> {
+    Ok(0)
+}
+
 /// Read every member back and check it against the manifest.
 pub fn verify_package(path: &Path) -> Result<Verified> {
     let (mut zip, manifest) = open_package(path)?;
@@ -811,14 +818,7 @@ fn open_package(path: &Path) -> Result<(ZipArchive<File>, Manifest)> {
 }
 
 fn free_bytes(dir: &Path) -> Result<u64> {
-    use std::os::unix::ffi::OsStrExt;
-    let path = std::ffi::CString::new(dir.as_os_str().as_bytes())
-        .map_err(|_| invalid("bad destination path"))?;
-    let mut stats: libc::statvfs = unsafe { std::mem::zeroed() };
-    if unsafe { libc::statvfs(path.as_ptr(), &mut stats) } != 0 {
-        return Err(io::Error::last_os_error().into());
-    }
-    Ok((stats.f_bavail as u64).saturating_mul(stats.f_frsize as u64))
+    Ok(marquee_platform::free_bytes(dir)?)
 }
 
 /// One thing an import puts in place: a staged path and where it goes.
@@ -1195,7 +1195,7 @@ impl Core {
             let report = self.with_db(|db| import_into(db, &self.paths, package, &hdd, dry_run))?;
             if report.imported {
                 // A new library does not list the emulator's game folder yet.
-                let hdd = fs::canonicalize(&hdd)?;
+                let hdd = marquee_platform::canonicalize(&hdd)?;
                 if !self
                     .with_db(|db| db.list_roots())?
                     .iter()
@@ -1454,7 +1454,7 @@ mod tests {
         let game = a.dir.path().join("Novel-1.0-pc");
         let big: Vec<u8> = (0..300_000u32).map(|i| (i % 251) as u8).collect();
         put(&game.join("Novel.sh"), b"#!/bin/sh\n");
-        fs::set_permissions(game.join("Novel.sh"), fs::Permissions::from_mode(0o755)).unwrap();
+        marquee_platform::set_mode(game.join("Novel.sh"), 0o755).unwrap();
         put(&game.join("game/archive.rpa"), &big);
         put(&game.join("game/saves/1-1-LT1.save"), b"mine");
         put(&game.join("log.txt"), b"mine too");
@@ -1477,9 +1477,13 @@ mod tests {
         assert!(exported.shared_bytes <= big.len() as u64);
         let there = &moves[0].to;
         assert_eq!(fs::read(there.join("game/archive.rpa")).unwrap(), big);
-        let mode = |name: &str| fs::metadata(there.join(name)).unwrap().permissions().mode();
-        assert_ne!(mode("Novel.sh") & 0o111, 0);
-        assert_eq!(mode("game/archive.rpa") & 0o111, 0);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |name: &str| fs::metadata(there.join(name)).unwrap().permissions().mode();
+            assert_ne!(mode("Novel.sh") & 0o111, 0);
+            assert_eq!(mode("game/archive.rpa") & 0o111, 0);
+        }
         assert!(!there.join("game/saves").exists());
     }
 
@@ -1612,7 +1616,8 @@ mod tests {
     #[test]
     fn links_are_not_packaged() {
         let dir = tempfile::tempdir().unwrap();
-        std::os::unix::fs::symlink("/etc/hostname", dir.path().join("link")).unwrap();
-        assert!(collect(dir.path(), "game", &mut Vec::new()).is_err());
+        if marquee_platform::plant_link("/etc/hostname", dir.path().join("link")) {
+            assert!(collect(dir.path(), "game", &mut Vec::new()).is_err());
+        }
     }
 }

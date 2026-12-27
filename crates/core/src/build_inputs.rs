@@ -70,6 +70,7 @@ pub fn scan(root: &Path) -> std::io::Result<Stamp> {
     for file in files {
         let contents = std::fs::read(&file)?;
         let name = file.strip_prefix(root).unwrap_or(&file).to_string_lossy();
+        let name = name.replace('\\', "/");
         hash.update(name.as_bytes());
         hash.update([0]);
         hash.update((contents.len() as u64).to_le_bytes());

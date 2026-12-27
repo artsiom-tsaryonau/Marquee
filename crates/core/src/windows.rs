@@ -353,9 +353,7 @@ fn fetch_proton(target: &Path) -> Result<()> {
 }
 
 fn home() -> Result<PathBuf> {
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .ok_or_else(|| invalid("HOME is not set"))
+    marquee_platform::home_dir().ok_or_else(|| invalid("HOME is not set"))
 }
 
 impl Core {
@@ -489,7 +487,7 @@ impl Core {
     pub(crate) fn ensure_windows_root(&self) -> Result<PathBuf> {
         let games = self.windows_dir().join("games");
         fs::create_dir_all(&games)?;
-        let games = fs::canonicalize(games)?;
+        let games = marquee_platform::canonicalize(games)?;
         if !self
             .with_db(|db| db.list_roots())?
             .iter()
@@ -509,7 +507,7 @@ impl Core {
         prefix: Option<PathBuf>,
         proton: &str,
     ) -> Result<PathBuf> {
-        let exe = fs::canonicalize(exe)?;
+        let exe = marquee_platform::canonicalize(exe)?;
         let slug = slug(name)?;
         self.setup_windows()?;
         self.adopt_proton(proton, &home()?)?;
@@ -589,7 +587,11 @@ impl Core {
             if !dry_run {
                 self.adopt_proton(&game.proton, &home)?;
                 write_new(&games_dir, &slug, &game)?;
-                history.push((fs::canonicalize(&path)?, row.hours, row.last_played));
+                history.push((
+                    marquee_platform::canonicalize(&path)?,
+                    row.hours,
+                    row.last_played,
+                ));
             }
             report.imported.push(Imported {
                 name: game.name,
@@ -635,7 +637,7 @@ impl Core {
         self.setup_windows()?;
         let launcher = crate::emulators::program_dir(&self.paths, "windows").join("marquee-run.py");
         let status = Command::new(launcher)
-            .arg(fs::canonicalize(game_file)?)
+            .arg(marquee_platform::canonicalize(game_file)?)
             .arg("--run")
             .args(program)
             .env(
@@ -647,7 +649,8 @@ impl Core {
     }
 }
 
-#[cfg(test)]
+// Proton: Windows games on Linux.
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 

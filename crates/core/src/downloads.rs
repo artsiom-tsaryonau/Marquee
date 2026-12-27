@@ -239,7 +239,7 @@ impl Core {
 
     /// Watch `folder` for downloaded games, or stop watching it.
     pub fn watch_downloads(&self, folder: &Path, on: bool) -> Result<Vec<PathBuf>> {
-        let folder = fs::canonicalize(folder)?;
+        let folder = marquee_platform::canonicalize(folder)?;
         if !folder.is_dir() {
             return Err(invalid("choose the folder you download games into"));
         }
@@ -359,7 +359,7 @@ impl Core {
         program: &Path,
         existing: &[(PathBuf, crate::windows::Game)],
     ) -> Result<()> {
-        let home = std::env::var_os("HOME").map(PathBuf::from);
+        let home = marquee_platform::home_dir();
         let proton = most_common(existing.iter().map(|(_, g)| g.proton.clone()))
             .or_else(|| {
                 let mut builds: Vec<_> = fs::read_dir(self.windows_dir().join("proton"))

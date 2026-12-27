@@ -10,6 +10,7 @@ name = "marquee"
 path = "src/main.rs"
 
 [dependencies]
+marquee-platform.workspace = true
 clap = { version = "4", features = ["derive"] }
 marquee-core.workspace = true
 marquee-manager.workspace = true

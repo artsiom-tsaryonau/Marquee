@@ -9,7 +9,7 @@ description = "Library-independent archive inspection and disc metadata for Marq
 test-fixtures = []
 
 [dependencies]
-libc = "0.2"
+marquee-platform.workspace = true
 sha2.workspace = true
 ureq.workspace = true
 rusqlite.workspace = true

@@ -2927,6 +2927,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "junction"
+version = "2.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cde48f36530cbd91b65f050101e6c056d6eb743cea2a8f0f19beef69c6742ff8"
+dependencies = [
+ "scopeguard",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "keyboard-types"
 version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3394,6 +3404,7 @@ dependencies = [
  "clap",
  "marquee-core",
  "marquee-manager",
+ "marquee-platform",
  "marquee-torrent",
  "serde_json",
  "tempfile",
@@ -3411,6 +3422,7 @@ dependencies = [
  "libc",
  "marquee-manager",
  "marquee-media",
+ "marquee-platform",
  "marquee-torrent",
  "rcgen",
  "rusqlite",
@@ -3453,6 +3465,7 @@ dependencies = [
  "libc",
  "lzma-rust2",
  "marquee-media",
+ "marquee-platform",
  "marquee-torrent",
  "rusqlite",
  "serde",
@@ -3471,7 +3484,7 @@ dependencies = [
 name = "marquee-media"
 version = "0.0.0"
 dependencies = [
- "libc",
+ "marquee-platform",
  "rusqlite",
  "serde",
  "serde_json",
@@ -3481,6 +3494,18 @@ dependencies = [
  "unrar-rs",
  "ureq",
  "zip",
+]
+
+[[package]]
+name = "marquee-platform"
+version = "0.0.0"
+dependencies = [
+ "dunce",
+ "junction",
+ "libc",
+ "sha2 0.10.9",
+ "tempfile",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

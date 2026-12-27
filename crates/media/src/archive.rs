@@ -266,14 +266,7 @@ pub fn looks_like_neogeo_set(stem: &str, entries: &[Entry]) -> bool {
 }
 
 pub fn free_bytes(path: &Path) -> Option<u64> {
-    use std::os::unix::ffi::OsStrExt;
-    let c = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
-    // SAFETY: `c` is a valid NUL-terminated path and `s` is a plain C struct.
-    let mut s: libc::statvfs = unsafe { std::mem::zeroed() };
-    if unsafe { libc::statvfs(c.as_ptr(), &mut s) } != 0 {
-        return None;
-    }
-    Some((s.f_bavail as u64).saturating_mul(s.f_frsize as u64))
+    marquee_platform::free_bytes(path).ok()
 }
 
 /// Copy at most `size` bytes: an entry may not write more than it declared.
@@ -392,7 +385,7 @@ pub struct GameRoot {
 /// The game folders in a listing. A marker only counts beside its program, and
 /// folders inside another game folder belong to that game.
 pub fn game_roots(paths: &[&Path]) -> Vec<GameRoot> {
-    let lower = |p: &Path| p.to_string_lossy().to_ascii_lowercase();
+    let lower = |p: &Path| marquee_platform::portable(p).to_ascii_lowercase();
     let present: std::collections::HashMap<String, &Path> =
         paths.iter().map(|p| (lower(p), *p)).collect();
     let mut found: Vec<GameRoot> = Vec::new();
@@ -470,7 +463,9 @@ pub fn possible_duplicates(dir: &Path, wanted: &[(Entry, PathBuf)]) -> Vec<Strin
                     .iter()
                     .any(|(en, rel)| en.size == meta.len() && ext_of(rel) == ext_of(&p));
                 if hit {
-                    found.insert(p.strip_prefix(dir).unwrap_or(&p).display().to_string());
+                    found.insert(marquee_platform::portable(
+                        p.strip_prefix(dir).unwrap_or(&p),
+                    ));
                 }
             }
         }
@@ -629,7 +624,7 @@ impl ArchivePlan {
             {
                 return Err(AppError::new("PREPARATION_PLATFORM", "Xbox-family ISO detected. Review this archive as Xbox 360, or use the original Xbox preparation workflow. Source retained."));
             }
-            File::open(path)?.sync_all()?;
+            marquee_platform::sync(path)?;
         }
         let mut directories = BTreeSet::new();
         for file in &self.files {
@@ -642,9 +637,9 @@ impl ArchivePlan {
             }
         }
         for directory in directories.into_iter().rev() {
-            File::open(directory)?.sync_all()?;
+            marquee_platform::sync(directory)?;
         }
-        File::open(staging)?.sync_all()?;
+        marquee_platform::sync(staging)?;
         Ok(())
     }
 }

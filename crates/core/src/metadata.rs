@@ -4,11 +4,11 @@ use crate::error::{AppError, Result};
 use crate::sessions::EventSink;
 use crate::{model::CoreEvent, Core};
 use base64::Engine;
+use marquee_platform::MetadataExt;
 use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 use std::io::Read;
-use std::os::unix::fs::MetadataExt;
 
 fn file_matches(path: &std::path::Path, size: i64, mtime: i64) -> bool {
     std::fs::metadata(path)
@@ -657,8 +657,8 @@ impl Core {
         let current = std::fs::metadata(&media.path)?;
         if before.len() != after.len()
             || before.modified()? != after.modified()?
-            || before.ino() != current.ino()
-            || before.dev() != current.dev()
+            || marquee_platform::open_file_id(&file)?
+                != marquee_platform::file_id(media.path.as_ref())?
             || before.modified()? != current.modified()?
         {
             return Err(bad("File changed during matching; scan it again"));
@@ -724,10 +724,12 @@ impl Core {
         .find_map(|name| crate::runners::which(name));
         let (binary, args) = match chrome {
             Some(binary) => (binary, vec!["--new-tab".to_string(), url]),
-            None => (
-                crate::runners::which("xdg-open").ok_or_else(|| bad("No browser opener found"))?,
-                vec![url],
-            ),
+            None => {
+                let (opener, args) =
+                    crate::runners::opener(false).ok_or_else(|| bad("No browser opener found"))?;
+                let args = args.iter().map(|arg| arg.to_string());
+                (opener, args.chain([url]).collect())
+            }
         };
         let mut child = std::process::Command::new(binary)
             .args(args)

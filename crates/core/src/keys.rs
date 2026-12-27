@@ -9,6 +9,7 @@
 //!   from and a masked preview. Features read the real value through [`KeyStore::get`].
 
 use crate::error::{AppError, Result};
+use marquee_platform::OpenOptionsExt;
 use serde::Serialize;
 use std::collections::BTreeMap;
 use std::fs;
@@ -259,21 +260,16 @@ impl KeyStore {
         }
         let tmp = self.file.with_extension("json.tmp");
         let body = serde_json::to_vec_pretty(all)?;
-        #[cfg(unix)]
-        {
-            use std::io::Write;
-            use std::os::unix::fs::OpenOptionsExt;
-            let mut file = fs::OpenOptions::new()
-                .write(true)
-                .create(true)
-                .truncate(true)
-                .mode(0o600)
-                .open(&tmp)?;
-            file.write_all(&body)?;
-            file.sync_all()?;
-        }
-        #[cfg(not(unix))]
-        fs::write(&tmp, &body)?;
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(true)
+            .mode(0o600)
+            .open(&tmp)?;
+        marquee_platform::restrict(&tmp)?;
+        std::io::Write::write_all(&mut file, &body)?;
+        file.sync_all()?;
+        drop(file);
         fs::rename(&tmp, &self.file)?;
         Ok(())
     }
@@ -438,16 +434,10 @@ mod tests {
         assert_eq!(store.get("rawg").unwrap(), None);
     }
 
-    #[cfg(unix)]
     #[test]
     fn the_key_file_is_private() {
-        use std::os::unix::fs::PermissionsExt;
         let (dir, store) = store(None);
         store.set("rawg", "valid-key-1234").unwrap();
-        let mode = fs::metadata(dir.path().join("config/keys.json"))
-            .unwrap()
-            .permissions()
-            .mode();
-        assert_eq!(mode & 0o077, 0);
+        assert!(marquee_platform::is_private(&dir.path().join("config/keys.json")).unwrap());
     }
 }

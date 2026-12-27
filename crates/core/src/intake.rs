@@ -402,10 +402,11 @@ impl Core {
         let snap = self.snapshot()?;
         // A prepared title's folder is receipt-owned, not a general destination
         // for unrelated archive imports (including after its parent relocates).
-        let managed = fs::canonicalize(self.paths.data_dir.join("manager/installations")).ok();
+        let managed =
+            marquee_platform::canonicalize(self.paths.data_dir.join("manager/installations")).ok();
         let general_root = |root: &&crate::model::LibraryRoot| {
             !managed.as_ref().is_some_and(|base| {
-                fs::canonicalize(&root.path).is_ok_and(|path| path.starts_with(base))
+                marquee_platform::canonicalize(&root.path).is_ok_and(|path| path.starts_with(base))
             })
         };
         if let Some(root) = snap
@@ -771,7 +772,7 @@ impl Core {
                         Some(folder),
                         wanted
                             .iter()
-                            .map(|(_, r)| r.display().to_string())
+                            .map(|(_, r)| marquee_platform::portable(r))
                             .collect(),
                         "Everything in this archive is already in the library.".into(),
                     ));
@@ -827,7 +828,7 @@ impl Core {
                     Some(folder),
                     wanted
                         .iter()
-                        .map(|(_, r)| r.display().to_string())
+                        .map(|(_, r)| marquee_platform::portable(r))
                         .collect(),
                     format!("Moved this {name} disc out of the PlayStation folder."),
                 ));
@@ -838,7 +839,7 @@ impl Core {
                 Some(dest_dir),
                 wanted
                     .iter()
-                    .map(|(_, r)| r.display().to_string())
+                    .map(|(_, r)| marquee_platform::portable(r))
                     .collect(),
                 "Everything in this archive is already in the library.".into(),
             ));
@@ -949,7 +950,7 @@ impl Core {
 
         let files: Vec<String> = wanted
             .iter()
-            .map(|(_, r)| r.display().to_string())
+            .map(|(_, r)| marquee_platform::portable(r))
             .collect();
         let (outcome, message) = if supported {
             (

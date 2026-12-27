@@ -4,11 +4,11 @@
 use crate::db::now_rfc3339;
 use crate::error::{AppError, Result};
 use crate::paths::Paths;
+use marquee_platform::MetadataExt;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::Read;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Component, Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -263,7 +263,7 @@ fn recover_tree(live: &Path) -> Result<()> {
             ))
         }
     }
-    File::open(live.parent().unwrap())?.sync_all()?;
+    marquee_platform::sync(live.parent().unwrap())?;
     Ok(())
 }
 
@@ -310,7 +310,7 @@ fn walk(root: &Path, prefix: &str, exclude: &[String], out: &mut Vec<Entry>) -> 
                 continue;
             }
             let meta = fs::symlink_metadata(&path)?;
-            let mode = meta.permissions().mode() & 0o777;
+            let mode = meta.mode() & 0o777;
             if meta.file_type().is_symlink() {
                 let target = fs::read_link(&path)?;
                 out.push(Entry {
@@ -471,7 +471,7 @@ fn extract(archive: &Path, staging: &Path, manifest: &Manifest) -> Result<()> {
                         ),
                     ));
                 }
-                fs::set_permissions(&path, fs::Permissions::from_mode(entry.mode))?;
+                marquee_platform::set_mode(&path, entry.mode)?;
             }
             Kind::Symlink => {
                 let target = fs::read_link(&path)?;
@@ -554,7 +554,7 @@ fn replace_tree(live: &Path, staged: &Path) -> Result<()> {
     let had_live = live.exists();
     if had_live {
         fs::rename(live, &aside)?;
-        File::open(live.parent().unwrap())?.sync_all()?;
+        marquee_platform::sync(live.parent().unwrap())?;
     }
     if let Err(error) = fs::rename(staged, live) {
         if had_live {
@@ -562,10 +562,10 @@ fn replace_tree(live: &Path, staged: &Path) -> Result<()> {
         }
         return Err(error.into());
     }
-    File::open(live.parent().unwrap())?.sync_all()?;
+    marquee_platform::sync(live.parent().unwrap())?;
     if had_live {
         fs::remove_dir_all(aside)?;
-        File::open(live.parent().unwrap())?.sync_all()?;
+        marquee_platform::sync(live.parent().unwrap())?;
     }
     Ok(())
 }
@@ -596,16 +596,17 @@ fn prune(dir: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::fs::symlink;
+    use marquee_platform::plant_link;
 
-    fn sample(paths: &Paths) {
+    /// Whether the sample has its link.
+    fn sample(paths: &Paths) -> bool {
         let config = paths.data_dir.join("pcsx2/xdg-config");
         fs::create_dir_all(&config).unwrap();
         let file = config.join("settings.ini");
         fs::write(&file, b"volume=4").unwrap();
-        fs::set_permissions(&file, fs::Permissions::from_mode(0o640)).unwrap();
+        marquee_platform::set_mode(&file, 0o640).unwrap();
         fs::write(paths.data_dir.join("outside.txt"), b"secret").unwrap();
-        symlink("../outside.txt", config.join("link")).unwrap();
+        plant_link("../outside.txt", config.join("link"))
     }
 
     #[test]
@@ -613,7 +614,7 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let paths = Paths::resolve(Some(temp.path().join("data"))).unwrap();
         fs::create_dir_all(&paths.data_dir).unwrap();
-        sample(&paths);
+        let linked = sample(&paths);
         let info = create(&paths, "emulator:pcsx2", &[]).unwrap().unwrap();
         fs::write(
             paths.data_dir.join("pcsx2/xdg-config/settings.ini"),
@@ -630,18 +631,20 @@ mod tests {
         );
         let mode = fs::metadata(paths.data_dir.join("pcsx2/xdg-config/settings.ini"))
             .unwrap()
-            .permissions()
             .mode()
             & 0o777;
-        assert_eq!(mode, 0o640);
+        // Windows has no modes to keep.
+        assert_eq!(mode, if cfg!(windows) { 0o644 } else { 0o640 });
         assert_eq!(
             fs::read(paths.data_dir.join("outside.txt")).unwrap(),
             b"changed-outside"
         );
-        assert_eq!(
-            fs::read_link(paths.data_dir.join("pcsx2/xdg-config/link")).unwrap(),
-            Path::new("../outside.txt")
-        );
+        if linked {
+            assert_eq!(
+                fs::read_link(paths.data_dir.join("pcsx2/xdg-config/link")).unwrap(),
+                Path::new("../outside.txt")
+            );
+        }
     }
 
     #[test]

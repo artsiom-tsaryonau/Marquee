@@ -494,9 +494,10 @@ pub fn set_config(db: &Db, id: &str, args: &[String]) -> Result<Config> {
         for arg in &mut args {
             if let Some(folder) = arg.strip_prefix("--marquee-games=") {
                 count += 1;
-                let folder = fs::canonicalize(folder)
+                let folder = marquee_platform::canonicalize(folder)
                     .map_err(|_| AppError::new("PATH", "Select an existing game folder"))?;
-                let home = std::env::var_os("HOME").and_then(|h| fs::canonicalize(h).ok());
+                let home = marquee_platform::home_dir()
+                    .and_then(|h| marquee_platform::canonicalize(h).ok());
                 if !folder.is_dir()
                     || folder.parent().is_none()
                     || home.as_ref() == Some(&folder)
@@ -607,7 +608,6 @@ fn bundled_launcher(name: &str) -> Option<&'static str> {
 }
 
 fn write_launcher(target: &Path, name: &str) -> Result<()> {
-    use std::os::unix::fs::PermissionsExt;
     let script = bundled_launcher(name)
         .ok_or_else(|| AppError::new("SPAWN_FAILED", format!("unknown launcher: {name}")))?;
     // Never follow a link the downloaded archive may have put there.
@@ -615,7 +615,7 @@ fn write_launcher(target: &Path, name: &str) -> Result<()> {
         fs::remove_file(target)?;
     }
     fs::write(target, script)?;
-    fs::set_permissions(target, fs::Permissions::from_mode(0o755))?;
+    marquee_platform::set_mode(target, 0o755)?;
     Ok(())
 }
 
@@ -1044,7 +1044,7 @@ pub fn install(paths: &Paths, def: &EmulatorDef, sink: &Arc<dyn EventSink>) -> R
 }
 
 fn unpack_appimage(part: &Path, work: &Path, binary: &str) -> Result<PathBuf> {
-    set_executable(part)?;
+    marquee_platform::make_executable(part)?;
     let output = Command::new(part)
         .arg("--appimage-extract")
         .current_dir(work)
@@ -1055,9 +1055,9 @@ fn unpack_appimage(part: &Path, work: &Path, binary: &str) -> Result<PathBuf> {
         .map_err(|e| AppError::new("SPAWN_FAILED", format!("could not unpack: {e}")))?;
     // Some AppImages extract to a symlink (`squashfs-root -> ./AppDir`). Use the real
     // folder, and only if it stays inside the staging area.
-    let root = fs::canonicalize(work.join("squashfs-root"))
+    let root = marquee_platform::canonicalize(work.join("squashfs-root"))
         .ok()
-        .filter(|real| real.starts_with(fs::canonicalize(work).unwrap_or_default()))
+        .filter(|real| real.starts_with(marquee_platform::canonicalize(work).unwrap_or_default()))
         .unwrap_or_else(|| work.join("squashfs-root"));
     if !output.status.success() || !root.join(binary).is_file() {
         let stderr = String::from_utf8_lossy(&output.stderr);
@@ -1070,14 +1070,6 @@ fn unpack_appimage(part: &Path, work: &Path, binary: &str) -> Result<PathBuf> {
         ));
     }
     Ok(root)
-}
-
-fn set_executable(path: &Path) -> Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    let mut perms = fs::metadata(path)?.permissions();
-    perms.set_mode(perms.mode() | 0o755);
-    fs::set_permissions(path, perms)?;
-    Ok(())
 }
 
 /// Delete the program. Settings, saves and BIOS stay unless `purge_data` is set.
@@ -1571,6 +1563,8 @@ mod tests {
         );
     }
 
+    // Managed emulators are Linux programs, started through `env`.
+    #[cfg(unix)]
     #[test]
     fn xemu_config_points_at_the_imported_bios_with_absolute_paths() {
         let def = find("xemu").unwrap();
@@ -1594,6 +1588,8 @@ mod tests {
         assert!(flash.aliases.iter().any(|a| a == "Complex_4627v1.03.bin"));
     }
 
+    // Managed emulators are Linux programs, started through `env`.
+    #[cfg(unix)]
     #[test]
     fn xenia_pins_linux_build_and_keeps_writable_paths_in_managed_data() {
         let temp = tempfile::tempdir().unwrap();
@@ -1639,6 +1635,8 @@ mod tests {
         assert!(set_config(&db, "xenia", &["--gpu=vulkan".into()]).is_ok());
     }
 
+    // Managed emulators are Linux programs, started through `env`.
+    #[cfg(unix)]
     #[test]
     fn firmware_is_reported_and_filled_from_a_folder_without_overwriting() {
         let t = tempfile::tempdir().unwrap();
@@ -1764,7 +1762,6 @@ mod tests {
 
     #[test]
     fn shadps4_open_starts_big_picture_and_preserves_user_arguments() {
-        use std::os::unix::fs::PermissionsExt;
         let temp = tempfile::tempdir().unwrap();
         let paths = Paths::resolve(Some(temp.path().join("data"))).unwrap();
         let mut def = find("shadps4").unwrap();
@@ -1776,7 +1773,7 @@ mod tests {
             "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$MARQUEE_TEST_ARGS\"\n",
         )
         .unwrap();
-        fs::set_permissions(&bin, fs::Permissions::from_mode(0o755)).unwrap();
+        marquee_platform::set_mode(&bin, 0o755).unwrap();
         let installed = Installed {
             version: "test".into(),
             bin: "AppRun".into(),
@@ -1885,6 +1882,8 @@ mod tests {
             .all(|f| f.size == Some(524_288) && f.dir == "StrikerX3/Ymir/roms/ipl"));
     }
 
+    // Managed emulators are Linux programs, started through `env`.
+    #[cfg(unix)]
     #[test]
     fn shadps4_becomes_a_runner_with_isolated_xdg_and_a_prepared_game_path() {
         let def = find("shadps4").unwrap();
@@ -1984,6 +1983,8 @@ mod tests {
         );
     }
 
+    // Managed emulators are Linux programs, started through `env`.
+    #[cfg(unix)]
     #[test]
     fn runner_runs_under_the_isolated_home_and_missing_bios_is_reported() {
         let t = tempfile::tempdir().unwrap();
@@ -2121,6 +2122,8 @@ mod tests {
         assert_eq!(cmd[cmd.len() - 2], "/p/AppRun");
     }
 
+    // Managed emulators are Linux programs, started through `env`.
+    #[cfg(unix)]
     #[test]
     fn source_game_folder_is_explicit_and_invalid_changes_keep_saved_settings() {
         let t = tempfile::tempdir().unwrap();

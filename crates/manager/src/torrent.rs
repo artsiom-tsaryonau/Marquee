@@ -139,15 +139,15 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> Result<()> {
     file.write_all(bytes)?;
     file.as_file().sync_all()?;
     file.persist(path).map_err(|e| AppError::from(e.error))?;
-    std::fs::File::open(parent)?.sync_all()?;
+    marquee_platform::sync(parent)?;
     Ok(())
 }
 fn metadata(path: &Path) -> Result<Vec<u8>> {
     let mut bytes = Vec::new();
-    use std::os::unix::fs::OpenOptionsExt;
+    use marquee_platform::OpenOptionsExt;
     let file = std::fs::File::options()
         .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .custom_flags(marquee_platform::O_NOFOLLOW | marquee_platform::O_NONBLOCK)
         .open(path)?;
     if !file.metadata()?.is_file() {
         return Err(AppError::new(
@@ -449,10 +449,10 @@ impl Inner {
         self.state_dir.join("entries.json")
     }
     fn load_unlocked(&self) -> Result<Vec<Entry>> {
-        use std::os::unix::fs::OpenOptionsExt;
+        use marquee_platform::OpenOptionsExt;
         let file = match std::fs::File::options()
             .read(true)
-            .custom_flags(libc::O_NOFOLLOW)
+            .custom_flags(marquee_platform::O_NOFOLLOW)
             .open(self.entries_path())
         {
             Ok(file) => file,
@@ -2171,7 +2171,7 @@ mod tests {
         assert_eq!(std::fs::read(dir.join("keep")).unwrap(), b"user data");
         std::fs::remove_dir_all(&dir).unwrap();
         transfers.inner.owned_dir_at(hash, &dir).unwrap();
-        std::os::unix::fs::symlink(temp.path(), dir.join("escape")).unwrap();
+        marquee_platform::symlink(temp.path(), dir.join("escape")).unwrap();
         assert!(transfers.inner.owned_dir_at(hash, &dir).is_err());
     }
 }
@@ -2260,10 +2260,10 @@ impl Host {
 }
 
 pub fn read_settings(data: &Path) -> Result<TorrentSettings> {
-    use std::os::unix::fs::OpenOptionsExt;
+    use marquee_platform::OpenOptionsExt;
     let file = std::fs::File::options()
         .read(true)
-        .custom_flags(libc::O_NOFOLLOW)
+        .custom_flags(marquee_platform::O_NOFOLLOW)
         .open(data.join("manager/torrents/settings.json"))?;
     if !file.metadata()?.is_file() || file.metadata()?.len() > 65536 {
         return Err(AppError::new(
@@ -2295,7 +2295,7 @@ pub(crate) fn create(
     listen: Option<SocketAddr>,
     seed: bool,
 ) -> Result<Created> {
-    let target = std::fs::canonicalize(path)?;
+    let target = marquee_platform::canonicalize(path)?;
     let (engine, settings, epoch) = {
         let _control = host.control()?;
         let settings = host.torrent_settings()?;

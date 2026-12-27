@@ -4,6 +4,7 @@ use crate::{
     error::{AppError, Result},
     Core,
 };
+use marquee_platform::OpenOptionsExt;
 use rusqlite::params;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -11,7 +12,6 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fs::{self, File, OpenOptions},
     io::{Read, Seek, SeekFrom},
-    os::unix::fs::{OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
 };
 use uuid::Uuid;
@@ -25,7 +25,7 @@ fn regular(p: &Path) -> Result<File> {
     }
     let f = OpenOptions::new()
         .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .custom_flags(marquee_platform::O_NOFOLLOW | marquee_platform::O_NONBLOCK)
         .open(p)?;
     if !f.metadata()?.is_file() {
         return Err(err("Choose a regular file, not a link or device"));
@@ -315,7 +315,7 @@ fn storage(root: &Path) -> Result<PathBuf> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => fs::create_dir(&p)?,
         Err(e) => return Err(e.into()),
     }
-    fs::set_permissions(&p, fs::Permissions::from_mode(0o700))?;
+    marquee_platform::set_mode(&p, 0o700)?;
     Ok(p)
 }
 pub(crate) fn disc_member(path: &Path, member: &str) -> Result<(Box<dyn Read>, u64)> {
@@ -884,8 +884,9 @@ mod tests {
         fs::write(&p, b"<svg>not a PNG</svg>").unwrap();
         assert!(core.media_import(&id, vec![p.clone()]).is_err());
         let link = t.path().join("link.png");
-        std::os::unix::fs::symlink(&p, &link).unwrap();
-        assert!(core.media_import(&id, vec![link]).is_err());
+        if marquee_platform::plant_link(&p, &link) {
+            assert!(core.media_import(&id, vec![link]).is_err());
+        }
         assert!(regular(Path::new("/dev/zero")).is_err());
         assert!(core.media_open("../../private").is_err());
         let p = t.path().join("disc.iso");

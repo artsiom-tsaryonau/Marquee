@@ -13,7 +13,7 @@ use std::{
     fs::{self, File},
     io::Read,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::Command,
 };
 
 /// A choice of sound or subtitles. `id` is the stream's number in the file, or
@@ -174,16 +174,13 @@ fn file_beside(film: &Path, index: usize) -> Result<PathBuf> {
 impl Core {
     /// `entries` of a file's streams as ffprobe's JSON.
     pub(crate) fn film_streams(&self, file: &Path, entries: &str) -> Result<Vec<u8>> {
-        Ok(Command::new("timeout")
-            .arg("20")
-            .arg(tool(&self.paths.data_dir, "ffprobe")?)
+        let ffprobe = tool(&self.paths.data_dir, "ffprobe")?;
+        let mut read = marquee_platform::Limited::new(&ffprobe, 20);
+        read.command()
             .args(["-v", "error", "-protocol_whitelist", "file"])
             .args(["-show_entries", entries, "-of", "json", "-i"])
-            .arg(input(file))
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .output()?
-            .stdout)
+            .arg(input(file));
+        Ok(read.output()?.stdout)
     }
 
     /// The sound and subtitles to choose from, read from the file when it opens.

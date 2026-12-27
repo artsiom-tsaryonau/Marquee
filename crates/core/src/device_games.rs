@@ -346,7 +346,7 @@ mod tests {
                 db.upsert_media(id, id, "rom", &game, 4, 1, None, None, None, None)?;
                 db.conn.execute("UPDATE editions SET media_id=?1 WHERE id=?1", [id])?;
             }
-            db.upsert_runner(managed, "emulator", "Mesen", &["/bin/true".into()], crate::model::BiosState::Unverified, None, "marquee")?;
+            db.upsert_runner(managed, "emulator", "Mesen", &[crate::testing::harmless()], crate::model::BiosState::Unverified, None, "marquee")?;
             db.upsert_runner(other, "emulator", "mGBA", &[], crate::model::BiosState::Unverified, None, "marquee")?;
             db.set_profile("b", other)
         }).unwrap();
@@ -371,7 +371,7 @@ mod tests {
                 managed,
                 "emulator",
                 "Mesen",
-                &["/bin/true".into(), "flatpak".into()],
+                &[crate::testing::harmless(), "flatpak".into()],
                 crate::model::BiosState::Unverified,
                 None,
                 "marquee",

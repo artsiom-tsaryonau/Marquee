@@ -15,7 +15,6 @@ use std::{
     collections::HashMap,
     fs,
     path::{Path, PathBuf},
-    process::{Command, Stdio},
 };
 
 #[derive(Serialize, Debug, Clone, Copy, PartialEq)]
@@ -162,10 +161,9 @@ impl Core {
         let bytes = match fs::read(&file) {
             Ok(known) => known,
             Err(_) => {
-                let made = Command::new("timeout")
-                    .arg("120")
-                    .args(["nice", "-n", "10"])
-                    .arg(tool(&self.paths.data_dir, "ffmpeg")?)
+                let ffmpeg = tool(&self.paths.data_dir, "ffmpeg")?;
+                let mut make = marquee_platform::Limited::gentle(&ffmpeg, 120);
+                make.command()
                     .args([
                         "-v",
                         "error",
@@ -191,11 +189,8 @@ impl Core {
                         "-fp_format",
                         "raw",
                         "pipe:1",
-                    ])
-                    .stdin(Stdio::null())
-                    .stderr(Stdio::null())
-                    .output()?
-                    .stdout;
+                    ]);
+                let made = make.output()?.stdout;
                 fs::create_dir_all(&folder)?;
                 fs::write(&file, &made)?;
                 made

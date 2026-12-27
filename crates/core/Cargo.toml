@@ -9,6 +9,7 @@ description = "Library, scan, runner and session core for Marquee"
 sha2.workspace = true
 
 [dependencies]
+marquee-platform.workspace = true
 marquee-media.workspace = true
 marquee-manager.workspace = true
 libc = "0.2"

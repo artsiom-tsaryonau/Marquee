@@ -71,15 +71,7 @@ pub fn week_start(now_unix: i64, offset_secs: i64) -> i64 {
 }
 
 pub fn local_offset_secs(now_unix: i64) -> i64 {
-    unsafe {
-        let instant = now_unix as libc::time_t;
-        let local = libc::localtime(&instant);
-        if local.is_null() {
-            0
-        } else {
-            (*local).tm_gmtoff
-        }
-    }
+    marquee_platform::local_offset_secs(now_unix)
 }
 
 pub(crate) fn counts_this_week(started_at: &str, now_unix: i64, offset_secs: i64) -> bool {

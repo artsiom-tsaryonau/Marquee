@@ -80,6 +80,24 @@ pub mod xenia_saves;
 use crate::db::Db;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+#[cfg(test)]
+pub(crate) mod testing {
+    /// A temporary folder by its real path. Windows can name it in the old short form.
+    pub fn tempdir() -> tempfile::TempDir {
+        let folder = marquee_platform::canonicalize(std::env::temp_dir()).unwrap();
+        tempfile::tempdir_in(folder).unwrap()
+    }
+
+    /// A program that exists, does nothing of note and ends well.
+    pub fn harmless() -> String {
+        if cfg!(windows) {
+            let system = std::env::var("SystemRoot").unwrap();
+            return format!(r"{system}\System32\hostname.exe");
+        }
+        "/bin/true".into()
+    }
+}
+
 pub(crate) fn unix_now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)

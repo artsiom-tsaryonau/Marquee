@@ -1,12 +1,12 @@
 //! Durable preparation service owned exclusively by the manager process.
 use marquee_media::archive::ArchivePlan;
 use marquee_media::error::{AppError, Result};
+use marquee_platform::OpenOptionsExt;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::Read;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -104,10 +104,7 @@ fn digest_file(path: &Path) -> Result<String> {
 
 pub(crate) fn private_dir(path: &Path) -> Result<()> {
     if !path.exists() {
-        fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(path)?;
+        marquee_platform::private_directory(path)?;
     }
     let meta = fs::symlink_metadata(path)?;
     if !meta.is_dir() || meta.file_type().is_symlink() {
@@ -141,7 +138,7 @@ impl Manager {
 
     pub fn new(data: &Path) -> Self {
         Self {
-            dir: fs::canonicalize(data)
+            dir: marquee_platform::canonicalize(data)
                 .unwrap_or_else(|_| data.to_path_buf())
                 .join("manager"),
             active: AtomicBool::new(false),
@@ -156,7 +153,7 @@ impl Manager {
             .create(true)
             .truncate(false)
             .mode(0o600)
-            .custom_flags(libc::O_NOFOLLOW)
+            .custom_flags(marquee_platform::O_NOFOLLOW)
             .open(&path)?;
         if !fs::symlink_metadata(&path)?.is_file() {
             return Err(error(
@@ -197,9 +194,10 @@ impl Manager {
                 .create_new(true)
                 .mode(0o600)
                 .open(&backup)?;
+            marquee_platform::restrict(&backup)?;
             conn.execute("VACUUM INTO ?1", [backup.to_string_lossy().as_ref()])?;
-            File::open(&backup)?.sync_all()?;
-            File::open(&self.dir)?.sync_all()?;
+            marquee_platform::sync(&backup)?;
+            marquee_platform::sync(&self.dir)?;
             conn.execute_batch("BEGIN IMMEDIATE; PRAGMA user_version=4; COMMIT;")?;
         }
         Ok(conn)
@@ -288,7 +286,7 @@ impl Manager {
                 "Choose an absolute regular archive path",
             ));
         }
-        let source = fs::canonicalize(source)?;
+        let source = marquee_platform::canonicalize(source)?;
         let plan = ArchivePlan::inspect(&source, system)?;
         let hash = digest_file(&source)?;
         let source_size = fs::metadata(&source)?.len();
@@ -463,7 +461,7 @@ impl Manager {
             .to_path_buf();
         let installation_root =
             crate::relocation::installation_root(self.dir.parent().expect("manager parent"))?;
-        if fs::canonicalize(&parent)? != installation_root {
+        if marquee_platform::canonicalize(&parent)? != installation_root {
             return Err(error(
                 "PREPARATION_UNSAFE",
                 "Unexpected installation parent",
@@ -536,7 +534,7 @@ impl Manager {
         }
         if !job.destination.exists() {
             fs::rename(&staging, &job.destination)?;
-            File::open(parent)?.sync_all()?;
+            marquee_platform::sync(parent)?;
         }
         job.state = State::AwaitingLibrary;
         self.save(job)
@@ -750,13 +748,13 @@ impl Receipt {
                 "Prepared directory is not a regular directory",
             ));
         }
-        let canonical = fs::canonicalize(root)?;
+        let canonical = marquee_platform::canonicalize(root)?;
         for output in &self.files {
             let path = root.join(&output.path);
             if self.system == "xbox360" {
                 marquee_media::xbox360::inspect(&path)?;
             }
-            if !fs::canonicalize(&path)?.starts_with(&canonical)
+            if !marquee_platform::canonicalize(&path)?.starts_with(&canonical)
                 || fs::symlink_metadata(&path)?.len() != output.size
                 || digest_file(&path)? != output.sha256
             {
@@ -826,7 +824,6 @@ mod tests {
 
     #[test]
     fn v2_and_v3_upgrade_back_up_and_preserves_payloads_before_retiring_old_writers() {
-        use std::os::unix::fs::PermissionsExt;
         for version in [2, 3] {
             let temp = tempfile::tempdir().unwrap();
             let manager = Manager::new(temp.path());
@@ -864,10 +861,7 @@ mod tests {
                 })
                 .collect();
             assert_eq!(backups.len(), 1);
-            assert_eq!(
-                fs::metadata(&backups[0]).unwrap().permissions().mode() & 0o777,
-                0o600
-            );
+            assert!(marquee_platform::is_private(&backups[0]).unwrap());
             let backup = Connection::open(&backups[0]).unwrap();
             assert_eq!(
                 backup
@@ -1181,8 +1175,9 @@ mod tests {
         );
         drop(_lease);
         let link = dir.path().join("link.zip");
-        std::os::unix::fs::symlink(&source, &link).unwrap();
-        assert!(manager.inspect(&link, "genesis").is_err());
+        if marquee_platform::plant_link(&source, &link) {
+            assert!(manager.inspect(&link, "genesis").is_err());
+        }
         manager
             .database()
             .unwrap()

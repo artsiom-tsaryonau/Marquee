@@ -2,11 +2,11 @@ use crate::endpoint::{self, Lock};
 use crate::protocol::{self, Operation, Reply, Request, Status};
 use crate::service::Manager;
 use crate::{AppError, Result};
+use marquee_platform::net::UnixStream;
+use marquee_platform::OpenOptionsExt;
 use serde::Serialize;
 use serde_json::Value;
 use std::fs::{self, File};
-use std::os::unix::fs::{FileTypeExt, OpenOptionsExt, PermissionsExt};
-use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -119,10 +119,10 @@ impl Server {
                     .create(true)
                     .truncate(false)
                     .mode(0o600)
-                    .custom_flags(libc::O_NOFOLLOW)
+                    .custom_flags(marquee_platform::O_NOFOLLOW)
                     .open(&self.stopped_marker)?
                     .sync_all()?;
-                File::open(self.stopped_marker.parent().expect("manager directory"))?.sync_all()?;
+                marquee_platform::sync(self.stopped_marker.parent().expect("manager directory"))?;
                 self.stopping.store(true, Ordering::Release);
                 if let Some(host) = self
                     .torrents
@@ -177,7 +177,7 @@ impl Server {
 }
 
 pub fn run(data: &Path) -> Result<()> {
-    let data = fs::canonicalize(data)?;
+    let data = marquee_platform::canonicalize(data)?;
     let _lock = Lock::acquire(&data)?;
     let stopped_marker = data.join("manager/stopped");
     if stopped_marker.exists() {
@@ -186,7 +186,7 @@ pub fn run(data: &Path) -> Result<()> {
     let socket = endpoint::socket(&data)?;
     // Only the process holding the data-directory lease can remove a stale socket.
     if let Ok(meta) = fs::symlink_metadata(&socket) {
-        if !meta.file_type().is_socket() {
+        if !marquee_platform::is_socket(&meta) {
             return Err(AppError::new(
                 "MANAGER_PRIVATE_PATH",
                 "Manager socket path was replaced",
@@ -194,8 +194,7 @@ pub fn run(data: &Path) -> Result<()> {
         }
         fs::remove_file(&socket)?;
     }
-    let listener = UnixListener::bind(&socket)?;
-    fs::set_permissions(&socket, fs::Permissions::from_mode(0o600))?;
+    let listener = marquee_platform::listen(&socket)?;
     listener.set_nonblocking(true)?;
     let manager = Arc::new(Manager::new(&data));
     let native_ports = crate::native_ports::Host::new(&data, manager.clone())?;

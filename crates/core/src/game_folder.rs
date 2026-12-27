@@ -63,7 +63,7 @@ pub(crate) fn title_settings(
 /// `<title>` for a game file inside `library/<platform>/<title>/game/`, also
 /// when the path goes through an emulator's link.
 fn title_dir(program: &Path, platform: &str) -> Option<PathBuf> {
-    let real = fs::canonicalize(program).ok()?;
+    let real = marquee_platform::canonicalize(program).ok()?;
     let game = real.ancestors().find(|dir| {
         let platform_dir = dir.parent().and_then(Path::parent);
         dir.file_name().is_some_and(|n| n == "game")
@@ -163,7 +163,7 @@ impl Core {
             let _ = fs::remove_dir(&folder);
             return Ok(None);
         }
-        if let Err(error) = std::os::unix::fs::symlink(&game, installed) {
+        if let Err(error) = marquee_platform::symlink(&game, installed) {
             fs::rename(&game, installed)?;
             return Err(error.into());
         }

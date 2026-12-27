@@ -1,11 +1,10 @@
 use crate::endpoint;
 use crate::protocol::{self, Operation, Reply, Request, Status};
 use crate::{AppError, Job, Result};
+use marquee_platform::net::UnixStream;
+use marquee_platform::OpenOptionsExt;
 use serde::de::DeserializeOwned;
 use std::fs;
-use std::os::unix::fs::OpenOptionsExt;
-use std::os::unix::net::UnixStream;
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
@@ -139,7 +138,7 @@ impl Client {
         .into_iter()
         .flatten()
         {
-            let binary = dir.join("marquee-manager");
+            let binary = dir.join(marquee_platform::program_name("marquee-manager"));
             if binary.is_file() {
                 return Ok(binary);
             }
@@ -177,12 +176,12 @@ impl Client {
         }
         let binary = self.binary()?;
         crate::migration::adopt_m1(&self.data, self.library_owned)?;
-        let data = fs::canonicalize(&self.data)?;
+        let data = marquee_platform::canonicalize(&self.data)?;
         let log = fs::OpenOptions::new()
             .create(true)
             .append(true)
             .mode(0o600)
-            .custom_flags(libc::O_NOFOLLOW)
+            .custom_flags(marquee_platform::O_NOFOLLOW)
             .open(data.join("manager/worker.log"))?;
         let mut command = Command::new(binary);
         command
@@ -191,16 +190,8 @@ impl Client {
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(log);
-        // SAFETY: setsid is async-signal-safe; the child does not capture or
-        // allocate anything before exec. Closing the launcher cannot signal it.
-        unsafe {
-            command.pre_exec(|| {
-                if libc::setsid() < 0 {
-                    return Err(std::io::Error::last_os_error());
-                }
-                Ok(())
-            });
-        }
+        // Closing the launcher cannot signal the manager.
+        marquee_platform::detach(&mut command);
         let mut child = command.spawn()?;
         let until = Instant::now() + Duration::from_secs(10);
         while Instant::now() < until {
@@ -411,7 +402,7 @@ impl Client {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::os::unix::net::UnixListener;
+    use marquee_platform::net::UnixListener;
     #[test]
     fn explicit_stop_can_drain_a_v1_manager_without_downgrading_job_operations() {
         let temp = tempfile::tempdir().unwrap();

@@ -59,7 +59,7 @@ fn fingerprint(path: &Path) -> String {
     format!("{:x}", Sha256::digest(crate::paths::path_bytes(path)))[..24].into()
 }
 fn location(path: &Path) -> PathBuf {
-    fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+    marquee_platform::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 fn read(path: &Path) -> Result<String> {
     let mut file = fs::File::open(path)?;
@@ -159,7 +159,7 @@ fn manifest(text: &str, path: &Path, appid: u32, clients: &[String]) -> Result<I
 /// Path suggestions are canonicalized so ~/.steam/steam and ~/.local/share/Steam
 /// do not duplicate a native client. Native and Flatpak owners remain distinct.
 pub fn discover() -> Inventory {
-    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
+    let Some(home) = marquee_platform::home_dir() else {
         return Inventory {
             warnings: vec!["HOME unavailable; Steam discovery was skipped".into()],
             ..Inventory::default()
@@ -350,11 +350,13 @@ mod tests {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("root");
         let other = temp.path().join("other");
+        // Steam doubles the backslashes of a Windows path.
+        let escaped = |path: &Path| path.display().to_string().replace('\\', r"\\");
         let paths = libraries(
             &format!(
                 r#""LibraryFolders" {{ "0" {{ "path" "{}" "apps" {{ "1" "100" }} }} "1" "{}" }}"#,
-                root.display(),
-                other.display()
+                escaped(&root),
+                escaped(&other)
             ),
             &root,
         )
@@ -485,7 +487,7 @@ mod tests {
         let other = temp.path().join("other");
         let alias = temp.path().join("alias");
         fs::create_dir_all(&root).unwrap();
-        std::os::unix::fs::symlink(&root, &alias).unwrap();
+        marquee_platform::symlink(&root, &alias).unwrap();
         let paths = libraries(
             &format!(
                 r#"libraryfolders {{ 0 "{}" 1 "{}" }}"#,

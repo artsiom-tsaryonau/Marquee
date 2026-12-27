@@ -387,16 +387,18 @@ fn session_event(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use crate::ports::InstalledPort;
+    #[cfg(unix)]
     use std::fs;
-    use std::os::unix::fs::PermissionsExt;
 
+    #[cfg(unix)]
     fn install_script(core: &Core, name: &str, body: &str) {
         let dir = core.paths.data_dir.join("ports/shipwright");
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join(name);
         fs::write(&path, body).unwrap();
-        fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+        marquee_platform::set_mode(&path, 0o755).unwrap();
         let installed = InstalledPort {
             tag: "9.3.1".into(),
             bin: name.into(),
@@ -410,6 +412,8 @@ mod tests {
         .unwrap();
     }
 
+    // The stand-in for a port is a shell script.
+    #[cfg(unix)]
     #[test]
     fn a_running_port_blocks_another_launch_and_a_short_exit_is_not_playtime() {
         let temp = tempfile::tempdir().unwrap();
@@ -458,6 +462,8 @@ mod tests {
         assert_eq!(played(&core), (0, 0));
     }
 
+    // The stand-in for a port is a shell script.
+    #[cfg(unix)]
     #[test]
     fn eleven_seconds_of_play_is_credited_once() {
         let temp = tempfile::tempdir().unwrap();

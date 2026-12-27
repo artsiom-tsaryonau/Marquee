@@ -12,7 +12,6 @@ use serde::{Deserialize, Serialize};
 use std::{
     fs,
     io::{BufRead, BufReader},
-    os::unix::process::CommandExt,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
@@ -98,21 +97,6 @@ impl Drop for Process {
     fn drop(&mut self) {
         let _ = self.0.kill();
         let _ = self.0.wait();
-    }
-}
-
-/// Low priority, and never left behind when Marquee closes.
-fn quietly(command: &mut Command) -> &mut Command {
-    // Only async-signal-safe calls between fork and exec.
-    unsafe {
-        command.pre_exec(|| {
-            libc::setpriority(libc::PRIO_PROCESS, 0, 15);
-            #[cfg(target_os = "linux")]
-            if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) != 0 {
-                return Err(std::io::Error::last_os_error());
-            }
-            Ok(())
-        })
     }
 }
 
@@ -268,7 +252,7 @@ impl Core {
         let sound = work.path().join("sound.wav");
         self.speech_job().message = "Reading the film's sound…".into();
         let mut extract = Process(
-            quietly(
+            marquee_platform::background(
                 Command::new(tool(&self.paths.data_dir, "ffmpeg")?)
                     .args(["-v", "error", "-nostdin", "-protocol_whitelist", "file"])
                     .arg("-i")
@@ -297,7 +281,7 @@ impl Core {
         self.speech_job().message = "Listening…".into();
         let threads = std::thread::available_parallelism().map_or(4, |n| n.get() / 4);
         let mut whisper = Process(
-            quietly(
+            marquee_platform::background(
                 Command::new(tools.join("bin/whisper-cli"))
                     .env("LD_LIBRARY_PATH", tools.join("bin"))
                     .arg("-m")

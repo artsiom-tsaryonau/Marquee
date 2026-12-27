@@ -226,11 +226,9 @@ pub(crate) fn run(
     cancel: &AtomicBool,
     deadline: Duration,
 ) -> Result<()> {
-    use std::os::unix::process::CommandExt;
     cancelled(cancel)?;
     let output = fs::OpenOptions::new().create(true).append(true).open(log)?;
-    let mut child = command
-        .process_group(0)
+    let mut child = marquee_platform::own_group(command)
         .stdin(Stdio::null())
         .stdout(output.try_clone()?)
         .stderr(output)
@@ -266,20 +264,15 @@ pub(crate) fn run(
         };
         if let Some(error) = reason {
             // Give Podman/buildah a chance to remove its build container first.
-            // SAFETY: child.id() is a live process group created above.
-            unsafe {
-                libc::kill(-(child.id() as i32), libc::SIGTERM);
-            }
+            marquee_platform::close_group(child.id());
             for _ in 0..20 {
                 if child.try_wait()?.is_some() {
                     return Err(error);
                 }
                 std::thread::sleep(Duration::from_millis(50));
             }
-            // SAFETY: the owned process group has not been reaped or reused.
-            unsafe {
-                libc::kill(-(child.id() as i32), libc::SIGKILL);
-            }
+            // The group has not been reaped or reused.
+            marquee_platform::kill_group(child.id());
             let _ = child.kill();
             let _ = child.wait();
             return Err(error);
@@ -445,8 +438,7 @@ pub fn build(
     let stage = work.path().join("program");
     fs::create_dir(&stage)?;
     fs::write(stage.join("AppRun"), recipe.launcher)?;
-    use std::os::unix::fs::PermissionsExt;
-    fs::set_permissions(stage.join("AppRun"), fs::Permissions::from_mode(0o755))?;
+    marquee_platform::set_mode(stage.join("AppRun"), 0o755)?;
     fs::write(stage.join("image-id"), &image)?;
     let installed = Installed {
         version: version(id)?,
@@ -512,12 +504,9 @@ pub fn refresh_launcher(paths: &Paths, id: &str) -> Result<()> {
         return Ok(());
     }
     use std::io::Write;
-    use std::os::unix::fs::PermissionsExt;
     let mut launcher = tempfile::NamedTempFile::new_in(&program)?;
     launcher.write_all(recipe.launcher.as_bytes())?;
-    launcher
-        .as_file()
-        .set_permissions(fs::Permissions::from_mode(0o755))?;
+    marquee_platform::set_mode(launcher.path(), 0o755)?;
     launcher
         .persist(program.join("AppRun"))
         .map_err(|e| AppError::from(e.error))?;
@@ -781,9 +770,10 @@ mod tests {
         );
     }
 
+    // The launchers are shell scripts for containers.
+    #[cfg(unix)]
     #[test]
     fn cartridge_and_arcade_launchers_mount_media_literally_and_preserve_settings() {
-        use std::os::unix::fs::PermissionsExt;
         for (id, ext) in [("melonds", "nds"), ("fbneo", "zip"), ("blastem", "md")] {
             let temp = tempfile::tempdir().unwrap();
             let root = temp.path();
@@ -799,7 +789,7 @@ mod tests {
             fs::write(&launcher, recipe(id).unwrap().launcher).unwrap();
             let shim = tools.join("podman");
             fs::write(&shim, "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$ARG_LOG\"\nprintf '%s' \"${XDG_DATA_HOME-unset}\" > \"$ARG_LOG.env\"\n").unwrap();
-            fs::set_permissions(&shim, fs::Permissions::from_mode(0o755)).unwrap();
+            marquee_platform::set_mode(&shim, 0o755).unwrap();
             let log = root.join("argv");
             let mut cmd = Command::new("/bin/bash");
             cmd.arg(&launcher)
@@ -818,8 +808,10 @@ mod tests {
             let _wayland_socket = if id == "blastem" {
                 cmd.env("WAYLAND_DISPLAY", "wayland-test");
                 Some(
-                    std::os::unix::net::UnixListener::bind(root.join("host-runtime/wayland-test"))
-                        .unwrap(),
+                    marquee_platform::net::UnixListener::bind(
+                        root.join("host-runtime/wayland-test"),
+                    )
+                    .unwrap(),
                 )
             } else {
                 None
@@ -833,10 +825,7 @@ mod tests {
             assert!(argv.contains("--network=none"));
             let pulse = root.join("cache/runtime-v2/pulse");
             assert!(pulse.is_dir());
-            assert_eq!(
-                fs::metadata(&pulse).unwrap().permissions().mode() & 0o777,
-                0o700
-            );
+            assert!(marquee_platform::is_private(&pulse).unwrap());
             assert!(argv.contains(&format!(
                 "{}:{}:rw",
                 root.join("cache/runtime-v2").display(),
@@ -855,13 +844,9 @@ mod tests {
                 assert!(argv.contains("SDL_RENDER_DRIVER=software"));
                 assert!(argv.contains("SDL_VIDEODRIVER=wayland"));
                 assert!(!argv.contains("--ipc=host"));
-                assert_eq!(
-                    fs::metadata(root.join("cache/blastem-last-launch.log"))
+                assert!(
+                    marquee_platform::is_private(&root.join("cache/blastem-last-launch.log"))
                         .unwrap()
-                        .permissions()
-                        .mode()
-                        & 0o777,
-                    0o600
                 );
                 assert!(argv.contains("blastem\n-g\n"));
                 assert!(!argv.contains("--device"));
@@ -900,9 +885,10 @@ mod tests {
         }
     }
 
+    // The launchers are shell scripts for containers.
+    #[cfg(unix)]
     #[test]
     fn launcher_mounts_only_explicit_games_and_forwards_arguments_without_a_shell() {
-        use std::os::unix::fs::PermissionsExt;
         let t = tempfile::tempdir().unwrap();
         let root = t.path();
         let program = root.join("program");
@@ -921,13 +907,13 @@ mod tests {
         .unwrap();
         let launcher = program.join("AppRun");
         fs::write(&launcher, LAUNCHER).unwrap();
-        fs::set_permissions(&launcher, fs::Permissions::from_mode(0o755)).unwrap();
+        marquee_platform::set_mode(&launcher, 0o755).unwrap();
         fs::write(
             tools.join("podman"),
             "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$ARG_LOG\"\n",
         )
         .unwrap();
-        fs::set_permissions(tools.join("podman"), fs::Permissions::from_mode(0o755)).unwrap();
+        marquee_platform::set_mode(tools.join("podman"), 0o755).unwrap();
         let log = root.join("argv");
         // Exercise the wrapper without immediately exec'ing a just-written
         // temporary file (which can return ETXTBSY during parallel spawn tests).

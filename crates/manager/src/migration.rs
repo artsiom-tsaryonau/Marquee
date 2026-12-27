@@ -2,10 +2,9 @@
 //! daemon writes jobs.db. Version 2 makes old in-process M1 writers refuse it.
 use crate::endpoint::Lock;
 use crate::{AppError, Result};
+use marquee_platform::OpenOptionsExt;
 use rusqlite::{Connection, OpenFlags};
 use std::fs::{self, File};
-use std::os::fd::AsRawFd;
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::Path;
 
 pub fn adopt_m1(data: &Path, library_owned: bool) -> Result<()> {
@@ -34,10 +33,9 @@ pub fn adopt_m1(data: &Path, library_owned: bool) -> Result<()> {
             .create(true)
             .truncate(false)
             .mode(0o600)
-            .custom_flags(libc::O_NOFOLLOW)
+            .custom_flags(marquee_platform::O_NOFOLLOW)
             .open(data.join("instance.lock"))?;
-        // SAFETY: this descriptor is held until cutover finishes.
-        if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+        if !marquee_platform::try_lock(&file) {
             return Err(AppError::new("MANAGER_MIGRATION_BUSY", "Close the older Marquee before adopting its M1 jobs, or open the new launcher first"));
         }
         Some(file)
@@ -51,7 +49,7 @@ pub fn adopt_m1(data: &Path, library_owned: bool) -> Result<()> {
         .join("manager")
         .join(format!("jobs-m1-backup-{}.db", uuid::Uuid::new_v4()));
     conn.execute("VACUUM INTO ?1", [backup.to_string_lossy().as_ref()])?;
-    fs::set_permissions(backup, fs::Permissions::from_mode(0o600))?;
+    marquee_platform::set_mode(backup, 0o600)?;
     conn.execute_batch("BEGIN IMMEDIATE; PRAGMA user_version=2; COMMIT;")?;
     Ok(())
 }
@@ -67,13 +65,11 @@ pub fn adopt_torrents(data: &Path, library_owned: bool) -> Result<()> {
         .create(true)
         .truncate(false)
         .mode(0o600)
-        .custom_flags(libc::O_NOFOLLOW)
+        .custom_flags(marquee_platform::O_NOFOLLOW)
         .open(dir.join("adoption.lock"))?;
-    // SAFETY: this descriptor remains open throughout the cutover.
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
     loop {
-        // SAFETY: this descriptor is held throughout the bounded wait/cutover.
-        if unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 {
+        if marquee_platform::try_lock(&lock) {
             break;
         }
         if std::time::Instant::now() >= deadline {
@@ -95,10 +91,9 @@ pub fn adopt_torrents(data: &Path, library_owned: bool) -> Result<()> {
             .create(true)
             .truncate(false)
             .mode(0o600)
-            .custom_flags(libc::O_NOFOLLOW)
+            .custom_flags(marquee_platform::O_NOFOLLOW)
             .open(data.join("instance.lock"))?;
-        // SAFETY: the file owns this descriptor until migration finishes.
-        if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
+        if !marquee_platform::try_lock(&file) {
             return Err(AppError::new("MANAGER_MIGRATION_BUSY", "Close the older Marquee before adopting its torrents, or open the new launcher first"));
         }
         Some(file)
@@ -167,7 +162,7 @@ pub(crate) fn torrents_owned(data: &Path) -> Result<bool> {
     use std::io::Read;
     let file = match File::options()
         .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .custom_flags(marquee_platform::O_NOFOLLOW | marquee_platform::O_NONBLOCK)
         .open(data.join("torrents/entries.json"))
     {
         Ok(file) => file,
@@ -194,7 +189,7 @@ fn bounded_file(path: &Path, max: usize) -> Result<Option<Vec<u8>>> {
     use std::io::Read;
     let file = match File::options()
         .read(true)
-        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .custom_flags(marquee_platform::O_NOFOLLOW | marquee_platform::O_NONBLOCK)
         .open(path)
     {
         Ok(file) => file,
@@ -300,13 +295,9 @@ mod torrent_tests {
         .unwrap();
         adopt_torrents(data, false).unwrap();
         assert_eq!(crate::torrent::read_settings(data).unwrap(), settings);
-        assert_eq!(
-            fs::metadata(data.join("manager/torrents/legacy-backup.json"))
+        assert!(
+            marquee_platform::is_private(&data.join("manager/torrents/legacy-backup.json"))
                 .unwrap()
-                .permissions()
-                .mode()
-                & 0o777,
-            0o600
         );
     }
     #[test]
@@ -314,11 +305,7 @@ mod torrent_tests {
         let temp = data();
         let data = temp.path();
         let file = File::create(data.join("instance.lock")).unwrap();
-        // SAFETY: held descriptor is valid until test completion.
-        assert_eq!(
-            unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) },
-            0
-        );
+        assert!(marquee_platform::try_lock(&file));
         assert_eq!(
             adopt_torrents(data, false).unwrap_err().code,
             "MANAGER_MIGRATION_BUSY"

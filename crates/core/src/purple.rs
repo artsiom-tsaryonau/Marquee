@@ -214,8 +214,7 @@ impl Manager {
         fs::create_dir_all(&self.root)?;
         #[cfg(unix)]
         {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&self.root, fs::Permissions::from_mode(0o700))?;
+            marquee_platform::set_mode(&self.root, 0o700)?;
         }
         let mut receipt = self.receipt()?;
         // Keep an existing prefix. New recipe revisions rerun prerequisites.
@@ -492,7 +491,7 @@ fn resolve_runtime(root: &Path) -> Result<PathBuf> {
             "Could not identify the Purple runtime downloaded by umu. Check the local setup log.",
         ));
     }
-    Ok(fs::canonicalize(&candidates[0])?)
+    Ok(marquee_platform::canonicalize(&candidates[0])?)
 }
 fn private_log(path: &Path) -> Result<fs::File> {
     // Bound retained diagnostics. No Purple sign-in output is written here.
@@ -505,7 +504,7 @@ fn private_log(path: &Path) -> Result<fs::File> {
     }
     #[cfg(unix)]
     {
-        use std::os::unix::fs::OpenOptionsExt;
+        use marquee_platform::OpenOptionsExt;
         options.mode(0o600);
     }
     Ok(options.open(path)?)
@@ -750,6 +749,8 @@ if (root/'fail').exists() and sys.argv[-1] == 'dotnet48': sys.exit(7)
         assert_eq!(fs::read_to_string(&dest).unwrap(), "helper");
     }
 
+    // Purple is a Linux program.
+    #[cfg(unix)]
     #[test]
     fn shared_api_opens_launcher_without_creating_a_game_session() {
         let temp = tempfile::tempdir().unwrap();

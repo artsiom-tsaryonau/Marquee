@@ -352,22 +352,51 @@ fn command_available(command: &[String]) -> bool {
     true
 }
 
-fn executable(path: &Path) -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+pub(crate) fn executable(path: &Path) -> bool {
+    std::fs::metadata(path).is_ok_and(|m| m.is_file() && marquee_platform::is_executable(path, &m))
 }
 
 pub(crate) fn which(bin: &str) -> Option<PathBuf> {
+    // Windows leaves the ending of a program's name out when it is typed.
+    let endings: &[&str] = if cfg!(windows) {
+        &["", ".exe", ".cmd", ".bat"]
+    } else {
+        &[""]
+    };
     std::env::var_os("PATH").and_then(|paths| {
         std::env::split_paths(&paths).find_map(|dir| {
-            let candidate = dir.join(bin);
-            executable(&candidate).then_some(candidate)
+            endings
+                .iter()
+                .map(|ending| dir.join(format!("{bin}{ending}")))
+                .find(|candidate| executable(candidate))
         })
     })
 }
 
+/// The program that opens a web address, or a folder, the way this user prefers.
+pub(crate) fn opener(folder: bool) -> Option<(PathBuf, &'static [&'static str])> {
+    if !cfg!(windows) {
+        return Some((which("xdg-open")?, &[]));
+    }
+    // Explorer opens folders, but takes some web addresses for something else.
+    match folder {
+        true => Some((which("explorer")?, &[])),
+        false => Some((which("rundll32")?, &["url.dll,FileProtocolHandler"])),
+    }
+}
+
+/// A program that does nothing for some seconds.
+pub(crate) fn sleep(seconds: u32) -> Vec<String> {
+    if cfg!(windows) {
+        // Its first packet goes out at once.
+        let count = (seconds + 1).to_string();
+        return ["ping", "-n", &count, "127.0.0.1"].map(String::from).into();
+    }
+    vec!["/bin/sleep".into(), seconds.to_string()]
+}
+
 fn fake_command() -> Vec<String> {
-    vec!["/bin/sleep".into(), "1".into()]
+    sleep(1)
 }
 
 pub fn open_setup(db: &Db, runner_id: &str, xdg_config: Option<&Path>) -> Result<()> {

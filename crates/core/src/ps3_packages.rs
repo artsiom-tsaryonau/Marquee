@@ -5,10 +5,10 @@
 //! without installing anything.
 
 use crate::{AppError, Core, Result};
+use marquee_platform::{MetadataExt, OpenOptionsExt};
 use serde::Serialize;
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -170,7 +170,7 @@ impl Core {
         // Check every package and licence before installing any.
         let mut checked = Vec::new();
         for package in packages {
-            let package = fs::canonicalize(package)?;
+            let package = marquee_platform::canonicalize(package)?;
             let header = read_header(&package)?;
             place_license(&hdd.join("home/00000001/exdata"), &header, rap)?;
             checked.push((package, header));
@@ -236,7 +236,7 @@ impl Core {
             return Ok(());
         }
         // Listed at the emulator's path first: that is where RPCS3 boots it.
-        let games = fs::canonicalize(games)?;
+        let games = marquee_platform::canonicalize(games)?;
         let label = crate::catalog::by_id("ps3")?.display_name;
         let root = self.add_root("ps3", games, Some(label))?;
         self.scan(Some(&root.id), None)?;

@@ -266,10 +266,10 @@ fn relative_file(dir: &Path, rel: &str) -> Option<PathBuf> {
 }
 
 fn inside(root: &Path, path: &Path) -> bool {
-    let Ok(root) = root.canonicalize() else {
+    let Ok(root) = marquee_platform::canonicalize(root) else {
         return false;
     };
-    let Ok(path) = path.canonicalize() else {
+    let Ok(path) = marquee_platform::canonicalize(path) else {
         return false;
     };
     path.starts_with(root)
@@ -501,7 +501,7 @@ pub fn place_rom(
     receipt_file.write_all(&serde_json::to_vec_pretty(&receipt)?)?;
     receipt_file.as_file().sync_all()?;
     receipt_file.persist(path).map_err(|error| error.error)?;
-    File::open(&dest_dir)?.sync_all()?;
+    marquee_platform::sync(&dest_dir)?;
     Ok(receipt)
 }
 
@@ -916,7 +916,7 @@ pub fn install_latest(
         })?,
     };
     validate_pinned_binary(def, &bin)?;
-    make_executable(&bin)?;
+    marquee_platform::make_executable(&bin)?;
     let installed = InstalledPort {
         tag: release.tag,
         bin: rel(&release_dir, &bin),
@@ -976,10 +976,10 @@ fn sync_tree(dir: &Path) -> Result<()> {
         if kind.is_dir() {
             sync_tree(&entry.path())?;
         } else if kind.is_file() {
-            File::open(entry.path())?.sync_all()?;
+            marquee_platform::sync(entry.path())?;
         }
     }
-    File::open(dir)?.sync_all()?;
+    marquee_platform::sync(dir)?;
     Ok(())
 }
 
@@ -1007,7 +1007,7 @@ fn recover_installation(data: &Path, def: &PortDef) -> Result<()> {
         } else {
             fs::rename(&backup, &dest)?;
         }
-        File::open(&parent)?.sync_all()?;
+        marquee_platform::sync(&parent)?;
     }
     // Only this recipe's abandoned staging directories; never user game folders.
     let prefix = format!(".port-stage-{}-", def.id);
@@ -1044,19 +1044,19 @@ fn promote_installation(stage: &Path, dest: &Path) -> Result<()> {
     let had_previous = dest.exists();
     if had_previous {
         fs::rename(dest, &backup)?;
-        File::open(parent)?.sync_all()?;
+        marquee_platform::sync(parent)?;
     }
     if let Err(err) = fs::rename(stage, dest) {
         if had_previous {
             fs::rename(&backup, dest)?;
-            File::open(parent)?.sync_all()?;
+            marquee_platform::sync(parent)?;
         }
         return Err(err.into());
     }
-    File::open(parent)?.sync_all()?;
+    marquee_platform::sync(parent)?;
     if had_previous {
         fs::remove_dir_all(backup)?;
-        File::open(parent)?.sync_all()?;
+        marquee_platform::sync(parent)?;
     }
     Ok(())
 }
@@ -1086,7 +1086,7 @@ fn preserve_user_files(old: &Path, stage: &Path) -> Result<()> {
             continue;
         }
         if kind.is_symlink() {
-            std::os::unix::fs::symlink(fs::read_link(&from)?, &to)?;
+            marquee_platform::symlink(fs::read_link(&from)?, &to)?;
         } else if kind.is_dir() {
             fs::create_dir(&to)?;
             preserve_user_files(&from, &to)?;
@@ -1132,10 +1132,7 @@ fn unpack_nested_tarballs(dir: &Path) -> Result<()> {
 }
 
 fn rel(dir: &Path, path: &Path) -> String {
-    path.strip_prefix(dir)
-        .unwrap_or(path)
-        .to_string_lossy()
-        .into_owned()
+    marquee_platform::portable(path.strip_prefix(dir).unwrap_or(path))
 }
 
 fn locate_binary(dir: &Path, def: &PortDef) -> Option<PathBuf> {
@@ -1159,17 +1156,6 @@ fn find_file(dir: &Path, name: &str, depth: u32) -> Option<PathBuf> {
         }
     }
     None
-}
-
-fn make_executable(path: &Path) -> Result<()> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mut perms = fs::metadata(path)?.permissions();
-        perms.set_mode(perms.mode() | 0o755);
-        fs::set_permissions(path, perms)?;
-    }
-    Ok(())
 }
 
 pub fn extract_zip(archive: &Path, dest: &Path) -> Result<()> {
@@ -1213,8 +1199,7 @@ pub fn extract_zip(archive: &Path, dest: &Path) -> Result<()> {
         io::copy(&mut entry, &mut file)?;
         #[cfg(unix)]
         if let Some(mode) = entry.unix_mode() {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&out, fs::Permissions::from_mode(mode & 0o777))?;
+            marquee_platform::set_mode(&out, mode & 0o777)?;
         }
     }
     Ok(())
@@ -1277,7 +1262,7 @@ pub fn launch(
     let mut command = Command::new(&bin);
     configure_launch(&mut command, &dir, def);
     // Its own process group, so Marquee's Stop reaches everything the port starts.
-    std::os::unix::process::CommandExt::process_group(&mut command, 0);
+    marquee_platform::own_group(&mut command);
     command
         .current_dir(cwd)
         .stdin(Stdio::null())
@@ -1341,13 +1326,17 @@ fn configure_launch(command: &mut Command, dir: &Path, def: &PortDef) {
 pub fn open_folder(data: &Path, id: &str) -> Result<()> {
     let dir = port_dir(data, id);
     fs::create_dir_all(&dir)?;
-    Command::new("xdg-open")
-        .arg(&dir)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|err| AppError::new("SPAWN_FAILED", format!("could not open folder: {err}")))?;
+    Command::new(if cfg!(windows) {
+        "explorer"
+    } else {
+        "xdg-open"
+    })
+    .arg(&dir)
+    .stdin(Stdio::null())
+    .stdout(Stdio::null())
+    .stderr(Stdio::null())
+    .spawn()
+    .map_err(|err| AppError::new("SPAWN_FAILED", format!("could not open folder: {err}")))?;
     Ok(())
 }
 
@@ -1639,7 +1628,7 @@ mod tests {
         fs::create_dir_all(&ship).unwrap();
         let outside = dir.path().join("outside.z64");
         fs::write(&outside, b"ocarina").unwrap();
-        std::os::unix::fs::symlink(&outside, ship.join("linked.z64")).unwrap();
+        marquee_platform::plant_link(&outside, ship.join("linked.z64"));
         let installed = InstalledPort {
             tag: "9.3.1".into(),
             bin: "SoH.appimage".into(),
@@ -1721,6 +1710,8 @@ mod tests {
         assert!(pick_asset(&def, &release).is_err());
     }
 
+    // The pinned recipes are Linux programs and refused elsewhere.
+    #[cfg(target_os = "linux")]
     #[test]
     fn pinned_binary_validation_checks_machine_and_content() {
         let temp = tempfile::tempdir().unwrap();
@@ -1798,11 +1789,8 @@ mod tests {
         assert!(!dir.path().join("escape.txt").exists());
         #[cfg(unix)]
         {
-            use std::os::unix::fs::PermissionsExt;
-            let mode = fs::metadata(dest.join("bin/game"))
-                .unwrap()
-                .permissions()
-                .mode();
+            use marquee_platform::MetadataExt;
+            let mode = fs::metadata(dest.join("bin/game")).unwrap().mode();
             assert_eq!(mode & 0o111, 0o111);
         }
     }
@@ -1840,7 +1828,7 @@ mod correction_tests {
         fs::write(outside.join("save"), b"mine").unwrap();
         let dest = t.path().join("dest");
         fs::create_dir(&dest).unwrap();
-        std::os::unix::fs::symlink(&outside, dest.join("data")).unwrap();
+        marquee_platform::symlink(&outside, dest.join("data")).unwrap();
         let archive = t.path().join("a.zip");
         let mut zip = zip::ZipWriter::new(File::create(&archive).unwrap());
         zip.start_file("data/save", zip::write::SimpleFileOptions::default())
@@ -1865,7 +1853,7 @@ mod correction_tests {
         assert_eq!(fs::read(dest.join("save")).unwrap(), b"mine");
         fs::create_dir(&stage).unwrap();
         fs::create_dir(stage.join("data")).unwrap();
-        std::os::unix::fs::symlink(t.path(), dest.join("data")).unwrap();
+        marquee_platform::symlink(t.path(), dest.join("data")).unwrap();
         assert!(promote_installation(&stage, &dest).is_err());
         assert_eq!(fs::read(dest.join("game")).unwrap(), b"v2");
     }

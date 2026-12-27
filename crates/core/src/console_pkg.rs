@@ -405,11 +405,7 @@ fn unpack_tar_gz(archive: &Path, to: &Path, keep: &str) -> Result<()> {
 }
 
 fn make_executable(path: &Path) -> Result<()> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(path, fs::Permissions::from_mode(0o755))?;
-    }
+    marquee_platform::set_mode(path, 0o755)?;
     Ok(())
 }
 
