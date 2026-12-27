@@ -514,6 +514,10 @@ impl Core {
         if !lock(&self.computers.online).contains(computer) {
             self.wake_computers();
         }
+        // The first list should already say which files are the same.
+        if have.is_empty() {
+            self.hash_media()?;
+        }
         let games: Vec<_> = self
             .own_games()?
             .into_iter()

@@ -67,7 +67,7 @@
 </section>
 
 <style>
-  .where { display: grid; gap: 10px; min-width: 0; }
+  .where { display: grid; gap: 10px; min-width: 0; margin-bottom: 20px; }
   h3 { margin: 0; }
   ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
   li { display: flex; align-items: center; gap: 12px; min-width: 0; }

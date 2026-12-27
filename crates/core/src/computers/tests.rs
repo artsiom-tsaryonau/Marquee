@@ -121,6 +121,18 @@ fn three_computers_list_each_others_games_and_keep_them_when_one_is_off() {
 }
 
 #[test]
+fn the_same_file_is_one_entry_from_the_first_list_on() {
+    let (a, b) = (pc(), pc());
+    a.game("a1", "gb", "Mario", None, b"the same");
+    b.game("b1", "gb", "Mario (World)", None, b"the same");
+    a.pair(&b);
+    // B has not had a round of its own yet.
+    a.computers_round();
+    let games = a.computers_library().unwrap().games;
+    assert_eq!((games.len(), &games[0].local), (1, &vec!["a1".to_string()]));
+}
+
+#[test]
 fn a_computer_gets_the_catalogue_and_nothing_a_device_gets() {
     let (a, b) = (pc(), pc());
     b.game("b1", "gb", "Game", None, b"game");

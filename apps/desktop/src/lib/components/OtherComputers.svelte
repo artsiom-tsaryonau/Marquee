@@ -115,12 +115,14 @@
   .item > div { display: grid; gap: 4px; min-width: 0; }
   .item span, .hint, .same { color: var(--text-soft); font-size: var(--font-small); line-height: 1.5; overflow-wrap: anywhere; }
   .hint, form p { margin: 0; }
+  h2 + .hint { margin-bottom: 10px; }
   b { color: var(--text); font-variant-numeric: tabular-nums; }
   .same { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .same select { min-width: 0; max-width: 100%; }
   .dot { display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; border: 2px solid var(--text-dim); box-sizing: border-box; }
   .dot.on { background: #4ac776; border-color: #4ac776; }
   .item > .buttons, .buttons { display: flex; gap: 8px; flex-wrap: wrap; }
+  .item > .buttons { flex: none; }
   .item > .confirm { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
   .step { display: grid; justify-items: start; gap: 12px; padding: 14px 0; min-width: 0; }
   .step p { margin: 0; }
