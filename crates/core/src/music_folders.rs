@@ -377,6 +377,18 @@ impl Core {
         self.music_scan()
     }
 
+    /// The music folder that each album is in.
+    pub(crate) fn music_places(&self) -> Result<HashMap<String, PathBuf>> {
+        self.with_db(|db| {
+            let mut statement = db
+                .conn
+                .prepare("SELECT album_id,folder FROM music_folder_albums")?;
+            let rows =
+                statement.query_map([], |r| Ok((r.get(0)?, r.get::<_, String>(1)?.into())))?;
+            Ok(rows.collect::<rusqlite::Result<_>>()?)
+        })
+    }
+
     /// Forgets the folder and its albums. The files are not touched.
     pub fn music_remove_folder(&self, path: &str) -> Result<()> {
         let covers = self.with_db(|db| {

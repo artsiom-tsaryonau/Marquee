@@ -17,6 +17,7 @@ mod device_games;
 pub mod devices;
 pub mod discs;
 pub mod downloads;
+mod drives;
 mod dvd;
 pub mod emulators;
 pub mod error;

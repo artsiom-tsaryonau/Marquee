@@ -119,6 +119,24 @@ pub fn filesystem_id(path: &Path) -> Option<u64> {
     Some(statvfs(path).ok()?.f_fsid as u64).filter(|id| *id != 0)
 }
 
+/// The filesystem's identifier, the name of the place it is mounted at (which for an
+/// external disk is the disk's name) and its size.
+pub fn volume(path: &Path) -> Option<(u64, String, u64)> {
+    let stats = statvfs(path).ok()?;
+    let path = std::fs::canonicalize(path).ok()?;
+    let device = std::fs::metadata(&path).ok()?.dev();
+    let mount = path
+        .ancestors()
+        .take_while(|p| std::fs::metadata(p).is_ok_and(|m| m.dev() == device))
+        .last()?;
+    let name = match mount.file_name() {
+        Some(name) => name.to_string_lossy().into_owned(),
+        None => "System disk".to_string(),
+    };
+    let bytes = (stats.f_blocks as u64).saturating_mul(stats.f_frsize as u64);
+    Some((stats.f_fsid as u64, name, bytes))
+}
+
 pub fn file_id(path: &Path) -> Result<FileId> {
     Ok(id(&std::fs::metadata(path)?))
 }

@@ -18,7 +18,7 @@ use rusqlite::{params, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::io::Write;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
@@ -29,9 +29,12 @@ use std::time::{Duration, Instant};
 
 mod client;
 mod games;
+mod media;
 use client::Client;
 pub(crate) use games::Listing;
 use games::{merge, Copy};
+use media::Media;
+pub use media::SharedMedia;
 
 const MAX_COMPUTERS: usize = 16;
 const MAX_GAMES: usize = 50_000;
@@ -54,6 +57,7 @@ pub(crate) fn ensure_tables(db: &rusqlite::Connection) -> Result<()> {
          CREATE TABLE IF NOT EXISTS computer_links(a_computer TEXT NOT NULL,a_game TEXT NOT NULL,
             b_computer TEXT NOT NULL,b_game TEXT NOT NULL,
             PRIMARY KEY(a_computer,a_game,b_computer,b_game));
+         CREATE TABLE IF NOT EXISTS computer_media(computer TEXT PRIMARY KEY,media TEXT NOT NULL);
          CREATE TABLE IF NOT EXISTS media_hashes(media_id TEXT PRIMARY KEY,size_bytes INTEGER NOT NULL,
             mtime INTEGER NOT NULL,sha256 TEXT NOT NULL);",
     )?;
@@ -130,6 +134,8 @@ pub struct SharedLibrary {
     pub games: Vec<SharedGame>,
     /// Entries of this library that the owner linked by hand.
     pub linked: Vec<String>,
+    /// The disks of this library's games.
+    pub drives: BTreeMap<String, String>,
 }
 
 /// A computer that answered on the network and is not paired yet.
@@ -178,6 +184,9 @@ struct Catalogue {
     tag: String,
     /// Left out when the asker already has this list.
     games: Option<Vec<Listing>>,
+    /// The same for films and music. Left out by an older Marquee.
+    #[serde(default)]
+    media: Option<Media>,
 }
 
 fn err(message: impl Into<String>) -> AppError {
@@ -484,6 +493,21 @@ impl Core {
             .collect())
     }
 
+    fn computer_media_lists(&self) -> Result<Vec<(String, Media)>> {
+        let lists: Vec<(String, String)> = self.with_db(|db| {
+            let mut statement = db.conn.prepare(
+                "SELECT computer,media FROM computer_media
+                 JOIN paired_computers p ON p.id=computer WHERE ended=0 ORDER BY p.rowid",
+            )?;
+            let rows = statement.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+        })?;
+        Ok(lists
+            .into_iter()
+            .map(|(id, media)| (id, serde_json::from_str(&media).unwrap_or_default()))
+            .collect())
+    }
+
     /// The paired computer that holds this secret.
     pub(crate) fn computer_from(&self, token: Option<&str>) -> Option<String> {
         let hash = hash(token?);
@@ -524,10 +548,15 @@ impl Core {
             .filter(|(_, here)| *here)
             .map(|(game, _)| game)
             .collect();
-        let tag = format!("{:x}", Sha256::digest(serde_json::to_vec(&games)?));
+        let media = self.own_media()?;
+        let tag = format!(
+            "{:x}",
+            Sha256::digest(serde_json::to_vec(&(&games, &media))?)
+        );
         Ok(serde_json::to_value(Catalogue {
             name: crate::devices::computer_name(),
             os: std::env::consts::OS.to_string(),
+            media: (tag != have).then_some(media),
             games: (tag != have).then_some(games),
             tag,
         })?)
@@ -541,6 +570,8 @@ impl Core {
                 "UPDATE paired_computers SET ended=1,secret_hash='',tag='',games='[]' WHERE id=?1",
                 [id],
             )?;
+            db.conn
+                .execute("DELETE FROM computer_media WHERE computer=?1", [id])?;
             Ok(())
         })?;
         let _ = fs::remove_file(self.computer_token_path(id));
@@ -581,6 +612,10 @@ impl Core {
         });
         let changed = games.is_some() || name != computer.name || os != computer.os;
         let games = games.map(|g| serde_json::to_string(&g)).transpose()?;
+        let media = said
+            .media
+            .map(|media| serde_json::to_string(&media.checked()));
+        let media = media.transpose()?;
         self.with_db(|db| {
             db.conn.execute(
                 "UPDATE paired_computers SET name=?2,os=?3,address=?4,seen_at=?5,
@@ -596,6 +631,13 @@ impl Core {
                     games
                 ],
             )?;
+            if let Some(media) = media {
+                db.conn.execute(
+                    "INSERT OR REPLACE INTO computer_media(computer,media)
+                     SELECT id,?2 FROM paired_computers WHERE id=?1 AND ended=0",
+                    params![computer.id, media],
+                )?;
+            }
             Ok(())
         })?;
         Ok(changed)
@@ -827,6 +869,8 @@ impl Core {
         self.with_db(|db| {
             db.conn
                 .execute("DELETE FROM paired_computers WHERE id=?1", [id])?;
+            db.conn
+                .execute("DELETE FROM computer_media WHERE computer=?1", [id])?;
             db.conn.execute(
                 "UPDATE paired_computers SET same_as=NULL WHERE same_as=?1",
                 [id],
@@ -948,14 +992,15 @@ impl Core {
             .collect();
         let computers = self.computer_views(&counts)?;
         let links = self.computer_links()?;
-        let own: Vec<_> = match lists.is_empty() {
-            true => Vec::new(),
-            false => self
-                .own_games()?
-                .into_iter()
-                .map(|(game, _)| game)
-                .collect(),
-        };
+        let own: Vec<_> = self
+            .own_games()?
+            .into_iter()
+            .map(|(game, _)| game)
+            .collect();
+        let drives = own
+            .iter()
+            .filter_map(|game| Some((game.id.clone(), game.drive.as_ref()?.to_string())))
+            .collect();
         let covers = self.stored_covers();
         let games = merge(&own, &lists, &links)
             .into_iter()
@@ -983,6 +1028,7 @@ impl Core {
             computers,
             games,
             linked: linked.into_iter().collect(),
+            drives,
         })
     }
 
@@ -1132,11 +1178,12 @@ impl Core {
         })
     }
 
-    /// This library's games as the other computers see them, and whether the files are
-    /// here: only then another computer is told.
+    /// This library's games as the other computers see them, and whether to tell them:
+    /// the files are here, or on a disk that is known but not connected.
     fn own_games(&self) -> Result<Vec<(Listing, bool)>> {
         let hashes = self.media_hashes()?;
         let snapshot = self.snapshot()?;
+        let mut drives = self.drives()?;
         let media: HashMap<_, _> = snapshot.media.iter().map(|m| (m.id.as_str(), m)).collect();
         Ok(snapshot
             .editions
@@ -1156,6 +1203,8 @@ impl Core {
                     Some(short_hash(&seen))
                 });
                 let info = e.info.clone().unwrap_or_default();
+                let drive = file.and_then(|m| Core::game_drive(&mut drives, &m.path));
+                let away = e.missing && drive.as_ref().is_some_and(|(_, here)| !here);
                 let game = Listing {
                     id: e.id.clone(),
                     system: e.system.clone(),
@@ -1172,8 +1221,10 @@ impl Core {
                     publisher: info.publisher,
                     players: info.players,
                     description: info.description,
+                    drive: drive.map(|(drive, _)| drive),
+                    away,
                 };
-                (game, !e.missing && e.wanted.is_none())
+                (game, (!e.missing || away) && e.wanted.is_none())
             })
             .collect())
     }

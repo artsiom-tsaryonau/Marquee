@@ -8,6 +8,7 @@
   import MediaHeader from './MediaHeader.svelte';
   import MediaSearch from './MediaSearch.svelte';
   import MusicMenu from './MusicMenu.svelte';
+  import OtherMedia from './OtherMedia.svelte';
   import YoutubeSearch from './YoutubeSearch.svelte';
   import { asError } from '../api/core';
   import type { MusicAlbum, MusicScan, AudioDownload } from '../api/contracts';
@@ -174,6 +175,7 @@
         <strong>{album.title}</strong><span class="media-browse-meta">{album.artist ? `${album.artist} · ` : ''}{albumAvailability(album)}</span>
       </button>
     {/each}</div>
+    <OtherMedia kind="albums" {query}/>
     {#if folders.length}<details class="folders"><summary data-nav>Folders ({folders.length})</summary><ul>
       {#each folders as folder}<li><span>{folder}</span><button class="btn glass small" data-nav disabled={busy} title="Forgets the albums from this folder. Files are kept." onclick={() => removeFolder(folder)}>Remove</button></li>{/each}
     </ul></details>{/if}
@@ -190,7 +192,7 @@
       <div class="album-info"><span class="eyebrow">SOUNDTRACK · {albumAvailability(album)}</span><h3 data-album-heading tabindex="-1">{album.title}</h3>
         {#if art && !artFailed}<span class="art-credit">{art.label}</span>{/if}
         {#if art && (artFailed || retriedArtwork[album.id] === art.url)}<div class="artwork-notice"><span>{artFailed ? 'Cover unavailable' : 'Cover preview'}</span><button class="btn glass small" type="button" data-nav aria-label={`${artFailed ? 'Retry' : 'Reload'} cover for ${album.title}`} onclick={() => retryArtwork(album.id)}>{artFailed ? 'Retry cover' : 'Reload cover'}</button></div>{/if}
-        {#if album.artist}<p>{album.artist}</p>{/if}{#if album.source_url}<a data-nav href={album.source_url} onclick={(event) => openSource(event, album)} target="_blank" rel="noreferrer">View source ↗</a>{/if}
+        {#if album.artist}<p>{album.artist}</p>{/if}{#if album.drive}<p class="hint">On {album.drive}{album.tracks.some(t => t.available) ? '' : ', which is not connected'}</p>{/if}{#if album.source_url}<a data-nav href={album.source_url} onclick={(event) => openSource(event, album)} target="_blank" rel="noreferrer">View source ↗</a>{/if}
       </div>
     </div>
     <div class="album-actions">

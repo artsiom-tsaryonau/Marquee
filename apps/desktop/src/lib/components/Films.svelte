@@ -9,6 +9,7 @@
   import MediaHeader from './MediaHeader.svelte';
   import MediaSearch from './MediaSearch.svelte';
   import MediaVideo from './MediaVideo.svelte';
+  import OtherMedia from './OtherMedia.svelte';
   import ShareControl from './ShareControl.svelte';
   import { transferLine } from '../format';
 
@@ -111,6 +112,7 @@
     details?.scrollIntoView({ block: 'nearest', behavior: app.motionReduced ? 'auto' : 'smooth' });
   }
   const back = () => { openKey = ''; elsewhere = null; };
+  const placesOf = (films: Film[]) => [...new Set(films.flatMap(f => f.drive ?? []))];
   const heading = (film: Film) => [film.title, film.episode === null ? (film.year ? `(${film.year})` : '') : episodeLabel(film)].filter(Boolean).join(' ');
   const progress = (film: Film) => film.duration ? Math.min(100, film.position / film.duration * 100) : 0;
   function meta(shelf: Shelf) {
@@ -152,7 +154,7 @@
         <p class="facts">{[about?.year ?? open?.year, open && !open.series ? runtime(open.films[0].duration) : '', open && !open.series ? quality(open.films[0]) : '', about?.rating ? `IMDb ${about.rating}` : '', about?.genres.join(', ')].filter(Boolean).join(' · ')}</p>
         {#if about?.description}<p>{about.description}</p>{/if}
         {#if about?.cast.length}<p class="facts">With {about.cast.join(', ')}</p>{/if}
-        {#if !open}<p class="facts">Not in your library.</p>{/if}
+        {#if !open}<p class="facts">Not in your library.</p>{:else if placesOf(open.films).length}<p class="facts">On {placesOf(open.films).join(' and ')}{open.films.some(f => f.available) ? '' : ', which is not connected'}</p>{/if}
         <div class="actions">
           {#if open && nextUp(open)}{@const next = nextUp(open)!}<button class="btn primary small" data-nav onclick={() => play(next)}><Icon name="play" size={16}/>{next.position > 0 ? 'Resume' : 'Play'} {episodeLabel(next)}</button>
           {:else if open?.films[0].available}<button class="btn primary small" data-nav onclick={() => play(open.films[0])}><Icon name="play" size={16}/>Play again</button>
@@ -199,6 +201,7 @@
     <div class="empty glass-panel"><Icon name="tv" size={40}/><h3>{library.folders.length ? 'No films found yet' : 'Your films and series'}</h3><p>{library.folders.length ? 'Put video files in your folder, then scan again.' : 'Add the folder where you keep them. Names like “Film (2001).mkv” and “Show S01E02.mkv” are understood.'}</p></div>
   {/if}
 
+  {#if library && !open && !elsewhere}<OtherMedia kind="films" {query}/>{/if}
   {#if Object.keys(library?.info ?? {}).length}<p class="facts">Posters and descriptions: Cinemeta. Marquee sends it the titles of your films.</p>{/if}
   {#if library?.folders.length}
     <details class="folders" bind:open={receiving}><summary data-nav>From another device</summary>

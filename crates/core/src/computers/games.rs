@@ -1,5 +1,6 @@
 //! One entry per game out of the lists of several computers.
 use super::Place;
+use crate::drives::Drive;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -27,6 +28,10 @@ pub struct Listing {
     pub publisher: Option<String>,
     pub players: Option<i64>,
     pub description: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub drive: Option<Drive>,
+    /// Its disk is not connected.
+    pub away: bool,
 }
 
 impl Listing {
@@ -55,6 +60,7 @@ impl Listing {
             .into_iter()
             .all(short)
             && self.description.as_ref().is_none_or(|t| t.len() <= 20_000)
+            && self.drive.as_ref().is_none_or(Drive::valid)
     }
 }
 
@@ -67,6 +73,9 @@ pub struct Copy {
     pub bytes: u64,
     /// The owner linked this copy.
     pub linked: bool,
+    /// The disk it is on there.
+    pub drive: Option<String>,
+    pub away: bool,
     #[serde(skip)]
     pub cover: Option<String>,
 }
@@ -172,6 +181,8 @@ pub(super) fn merge(
                         title: game.title.clone(),
                         bytes: game.bytes,
                         linked: linked.contains(at),
+                        drive: game.drive.as_ref().map(ToString::to_string),
+                        away: game.away,
                         cover: game.cover.clone(),
                     }
                 })

@@ -1,4 +1,4 @@
-import type { SharedComputer, SharedGame, SharedLibrary } from './api/contracts';
+import type { ElsewhereAlbum, ElsewhereFilm, SharedComputer, SharedGame, SharedLibrary, SharedMedia } from './api/contracts';
 import type { GameEntry } from './types';
 import { artFromSeed } from './art';
 import { coverSrc, platformOf } from './api/map';
@@ -80,4 +80,30 @@ export function byLikeness<T extends { title: string }>(title: string, others: T
   };
   return others.map((other) => ({ other, score: score(other) }))
     .sort((a, b) => b.score - a.score || a.other.title.localeCompare(b.other.title)).map((x) => x.other);
+}
+
+export interface OtherTitle { key: string; title: string; detail: string; where: string }
+
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** Films, series and albums that this library does not have, one row for each title on each disk. */
+export function mediaElsewhere(shared: SharedMedia, kind: 'films' | 'albums', query = ''): OtherTitle[] {
+  const wanted = query.trim().toLocaleLowerCase();
+  const rows = new Map<string, (ElsewhereFilm | ElsewhereAlbum)[]>();
+  for (const entry of shared[kind]) {
+    const names = 'artist' in entry ? `${entry.title} ${entry.artist}` : entry.title;
+    if (entry.here || !names.toLocaleLowerCase().includes(wanted)) continue;
+    const single = 'artist' in entry ? entry.artist : entry.episode === null ? entry.year : 'series';
+    const key = JSON.stringify([entry.title.toLocaleLowerCase(), single, entry.computer, entry.place]);
+    rows.set(key, [...(rows.get(key) ?? []), entry]);
+  }
+  return [...rows].map(([key, entries]) => {
+    const [first] = entries;
+    const computer = shared.computers.find((c) => c.id === first.computer);
+    const detail = 'artist' in first
+      ? [first.artist, count(first.songs, 'song', 'songs')]
+      : first.episode === null ? [first.year, first.height && `${first.height}p`] : [count(entries.length, 'episode', 'episodes')];
+    const where = [computerLabel(first.computer, shared.computers), first.place && `${first.place}${entries.every((e) => e.away) ? ', not connected' : ''}`, !computer?.online && 'Offline'];
+    return { key, title: first.title, detail: detail.filter(Boolean).join(' · '), where: where.filter(Boolean).join(' · ') };
+  }).sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true }));
 }

@@ -424,3 +424,74 @@ fn a_search_finds_marquee_and_ignores_other_answers() {
     assert_eq!(found.len(), 1);
     assert!(found[0].address.ends_with(&format!(":{port}")));
 }
+
+#[test]
+fn films_and_music_of_other_computers_are_listed_with_their_disk() {
+    let (a, b) = (pc(), pc());
+    let film = |pc: &Pc, title: &str, episode: Option<u32>, here: bool| {
+        let folder = pc.folder.path().join("films");
+        fs::create_dir_all(&folder).unwrap();
+        let file = folder.join(format!("{title} {episode:?}.mkv"));
+        if here {
+            fs::write(&file, b"film").unwrap();
+        }
+        pc.with_db(|db| {
+            db.conn.execute(
+                "INSERT INTO film_items(id,path,folder,title,season,episode,size,modified,duration,width,height,video,audio,hdr)
+                 VALUES(?1,?2,?3,?4,?5,?5,4,1,60,640,480,'h264','aac',0)",
+                params![format!("{title}{episode:?}"), file.to_str(), folder.to_str(), title, episode],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    };
+    film(&a, "Moon Film", None, true);
+    film(&b, "moon film", None, true);
+    film(&b, "Moon Show", Some(1), true);
+    film(&b, "Deleted", None, false);
+    b.with_db(|db| {
+        db.conn.execute_batch(
+            "INSERT INTO music_albums(id,title,artist,source_url) VALUES('m','Moon Songs','Band',''),('n','Wish','','');
+             INSERT INTO music_tracks(id,album_id,title,media,position) VALUES('t','m','One','x.mp3',1);",
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    a.pair(&b);
+    a.computers_round();
+    let shared = a.computers_media().unwrap();
+    let films: Vec<_> = shared
+        .films
+        .iter()
+        .map(|f| (f.about.title.as_str(), f.here, f.about.away))
+        .collect();
+    assert_eq!(
+        films,
+        [("moon film", true, false), ("Moon Show", false, false)]
+    );
+    assert!(shared.films[1].place.is_some() && shared.films[1].about.bytes == 4);
+    assert_eq!(shared.albums.len(), 1);
+    assert_eq!(shared.albums[0].about.songs, 1);
+    // No paths go to another computer.
+    let answer = b.computer_catalogue(&a.id(), "", "").unwrap().to_string();
+    assert!(answer.contains("Moon Show") && !answer.contains("mkv") && !answer.contains("films/"));
+
+    // The disk goes away: still listed. Then the computer goes away: still listed.
+    fs::remove_dir_all(b.folder.path().join("films")).unwrap();
+    b.with_db(|db| {
+        db.conn.execute("UPDATE drives SET id='0'", [])?;
+        Ok(())
+    })
+    .unwrap();
+    a.computers_round();
+    let away = |a: &Pc| {
+        let films = a.computers_media().unwrap().films;
+        films.iter().filter(|f| f.about.away).count()
+    };
+    assert_eq!(away(&a), 3);
+    b.devices_turn(false).unwrap();
+    a.computers_round();
+    assert_eq!(away(&a), 3);
+    a.computers_remove(&b.id()).unwrap();
+    assert!(a.computers_media().unwrap().films.is_empty());
+}

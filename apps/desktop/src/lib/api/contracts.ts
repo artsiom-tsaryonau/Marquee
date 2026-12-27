@@ -482,7 +482,7 @@ export interface StreamingState {
 
 export interface MusicTrack { id: string; title: string; available: boolean; duration_seconds?: number | null }
 export interface AudioDownload { running:boolean; album_id:string; title:string; message:string; added:number|null; error:AppError|null }
-export interface MusicAlbum { id: string; title: string; artist: string; source_url: string; cover?: string | null; cover_data_url?: string | null; cover_source?: string | null; game_keys?: string[]; tracks: MusicTrack[] }
+export interface MusicAlbum { id: string; title: string; artist: string; source_url: string; cover?: string | null; cover_data_url?: string | null; cover_source?: string | null; drive?: string | null; game_keys?: string[]; tracks: MusicTrack[] }
 export interface MusicDraft { game_key: string; album_id: string | null; title: string; artist: string; source_url: string }
 
 export interface Ps3FirmwareStatus {
@@ -603,6 +603,7 @@ export interface LibraryApi {
   computers():Promise<PairedComputers>;
   /** The games of the owner's other computers, matched with the ones here. */
   computersLibrary():Promise<SharedLibrary>;
+  computersMedia():Promise<SharedMedia>;
   /** Shows a code that pairs one computer. */
   computersCode():Promise<PairedComputers>;
   computersCodeCancel():Promise<PairedComputers>;
@@ -837,7 +838,7 @@ export interface ConsoleInspection {
 export interface Film {
   id: string; title: string; year: number | null; season: number | null; episode: number | null;
   duration: number; width: number; height: number; hdr: boolean; position: number; watched: boolean; added: number;
-  available: boolean; direct: boolean; can_enhance: boolean; info_key: string;
+  available: boolean; direct: boolean; can_enhance: boolean; info_key: string; drive: string | null;
 }
 export interface FilmInfo { imdb: string; series: boolean; title: string; year: number | null; description: string; genres: string[]; cast: string[]; rating: string; trailer: string | null; poster: string | null; episodes: Record<string, string> }
 /** `picture`: subtitles that are drawn into the film while it converts. */
@@ -860,13 +861,18 @@ export interface FoundComputer { name: string; address: string }
 export interface ComputerLook { name: string; address: string; fingerprint: string; check: string }
 /** A game on one computer; `computer` is empty for this one. */
 export interface GamePlace { computer: string; game: string }
-export interface SharedCopy { computer: string; game: string; title: string; bytes: number; linked: boolean }
+export interface SharedCopy { computer: string; game: string; title: string; bytes: number; linked: boolean; drive: string | null; away: boolean }
 export interface SharedGame {
   id: string; local: string[]; copies: SharedCopy[]; cover_path: string | null;
   system: string; title: string; serial: string | null; region: string | null; bytes: number; discs: number;
   year: number | null; genre: string | null; developer: string | null; publisher: string | null; players: number | null; description: string | null;
 }
-export interface SharedLibrary { name: string; os: string; computers: SharedComputer[]; games: SharedGame[]; linked: string[] }
+export interface SharedLibrary { name: string; os: string; computers: SharedComputer[]; games: SharedGame[]; linked: string[]; drives: Record<string, string> }
+/** `away`: its disk is not connected there. `here`: this library has it too. */
+interface ElsewhereMedia { computer: string; here: boolean; place: string | null; away: boolean; title: string; seconds: number }
+export interface ElsewhereFilm extends ElsewhereMedia { year: number | null; season: number | null; episode: number | null; height: number; bytes: number }
+export interface ElsewhereAlbum extends ElsewhereMedia { artist: string; songs: number }
+export interface SharedMedia { computers: SharedComputer[]; films: ElsewhereFilm[]; albums: ElsewhereAlbum[] }
 /** The owner's TV and phones that may play from this library. */
 export interface PairedDevices {
   on: boolean; error: string; address: string; check: string;

@@ -434,6 +434,47 @@ pub fn filesystem_id(path: &Path) -> Option<u64> {
     Some(file_id(path).ok()?.device).filter(|id| *id != 0)
 }
 
+/// The volume's serial number, its name and its size.
+pub fn volume(path: &Path) -> Option<(u64, String, u64)> {
+    let mut root = [0u16; 261];
+    let path = wide_path(path).ok()?;
+    // SAFETY: a valid path and a buffer with its length.
+    check(unsafe { GetVolumePathNameW(path.as_ptr(), root.as_mut_ptr(), root.len() as u32) })
+        .ok()?;
+    let (mut name, mut serial, mut bytes) = ([0u16; 261], 0, 0);
+    // SAFETY: the root from above, a buffer with its length, and a writable count.
+    check(unsafe {
+        GetVolumeInformationW(
+            root.as_ptr(),
+            name.as_mut_ptr(),
+            name.len() as u32,
+            &mut serial,
+            null_mut(),
+            null_mut(),
+            null_mut(),
+            0,
+        )
+    })
+    .ok()?;
+    // SAFETY: as above.
+    let _ = unsafe { GetDiskFreeSpaceExW(root.as_ptr(), null_mut(), &mut bytes, null_mut()) };
+    let text = |wide: &[u16]| {
+        let end = wide.iter().position(|c| *c == 0).unwrap_or(wide.len());
+        String::from_utf16_lossy(&wide[..end])
+    };
+    let name = match text(&name).trim() {
+        "" => {
+            let root = text(&root);
+            let letter = root
+                .trim_start_matches(r"\\?\")
+                .trim_end_matches(['\\', ':']);
+            format!("Drive {letter}")
+        }
+        name => name.to_string(),
+    };
+    Some((u64::from(serial), name, bytes))
+}
+
 pub fn file_id(path: &Path) -> Result<FileId> {
     open_file_id(&open_any(path, 0)?)
 }

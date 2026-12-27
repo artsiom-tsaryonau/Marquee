@@ -11,6 +11,12 @@ kept, also while a disk is not connected.
 - **Playback.** MP4 with H.264 and WebM play as they are. Anything else is
   converted by ffmpeg while it plays (HEVC, HDR to SDR, AC-3 sound); an H.264
   picture is copied, not re-encoded, when played from the start.
+- **Copied DVDs** (`crates/core/src/dvd.rs`). A `VIDEO_TS` folder is read by its `.IFO`
+  files: every title of ten minutes or more is listed, or the longest one. "Play all"
+  and titles that repeat are left out. A folder such as `Show/SHOW_DISC2` becomes season 2
+  of "Show". The parts of the `.VOB` files go to ffmpeg as one list, so sound tracks,
+  subtitles and searching work as for a file. A DVD always converts, and it cannot be sent
+  to another device yet. Copies with their protection still on do not play.
 - **Enhance** doubles the height, up to 4K, with the ArtCNN C4F16 neural upscaler
   (MIT, `catalog/shaders/`) for sources up to 1080p. On this PC 1080p to 4K ran
   at 1.95 times real time with a PS5 game running beside it; the larger C4F32 at
@@ -164,8 +170,13 @@ artists, track numbers and lengths come from the files' tags, also old Cyrillic
 Windows-1251 ones; the cover is a picture in the folder or in a song. **Scan again** reads
 only what changed. When the disk is away, its albums stay listed as unavailable. On an old
 USB disk 663 albums with 8,627 songs took 75 seconds the first time and 0.1 seconds after;
-the list opens in 0.1 seconds. Not done: albums split over folders with other names, and
-one-file albums with a cue sheet, which show as one track.
+the list opens in 0.1 seconds. Not done: albums split over folders with other names.
+
+**One-file albums** (`music_sheet.rs`): when a `.cue` sheet beside a long file names it, the
+album shows its songs. A song is cut out as FLAC into the cache when it is first played, so
+every device can play it; the album's own file is not changed. **Names** (`music_names.rs`):
+years, bit rates and disc numbers added to an album's name are left out, only in Marquee,
+and a band spelled with other capitals is one band.
 
 The **Media → Music** tab browses every saved album, including albums
 unlinked from games. Search matches album titles, artists and track names. Open

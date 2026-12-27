@@ -99,6 +99,7 @@ export function commands(call: Call): Omit<LibraryApi, 'kind' | 'pickRoot' | 'su
     devicesRemove:(id)=>call('devices_remove',{id}),
     computers:()=>call('computers_state'),
     computersLibrary:()=>call('computers_library'),
+    computersMedia:()=>call('computers_media'),
     computersCode:()=>call('computers_code'),
     computersCodeCancel:()=>call('computers_code_cancel'),
     computersFind:()=>call('computers_find'),

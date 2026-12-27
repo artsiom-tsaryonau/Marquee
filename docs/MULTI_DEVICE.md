@@ -111,9 +111,12 @@ games when a pairing ends. **Still to try: three real computers**, with a Linux 
 among them, and the Windows firewall's question on first use.
 
 Part of phase 5 is done (2026-12-27): installed Windows games and music folders are listed
-where they are, and Play starts a game ([details](LAUNCHERS.md)). Still open: finding a
-disk by its volume ID when its letter changes, running one game in Japanese, and showing
-films and music on another computer; phones and TVs already have both.
+where they are, and Play starts a game ([details](LAUNCHERS.md)). Paired
+computers also tell each other the names of their films and albums, and on which disk each
+game, film and album is, by the disk's own name, also while that disk is not connected
+(`crates/core/src/drives.rs`, `computers/media.rs`). File paths are not sent. Still open:
+finding a disk by its volume ID when its letter changes, running one game in Japanese, and
+playing films and music from another computer; phones and TVs already do.
 
 Phase 4 does not depend on Windows code and can be built and tested between
 Linux and Mac if phase 1 runs long. Phase 6 does not depend on 3 or 4.

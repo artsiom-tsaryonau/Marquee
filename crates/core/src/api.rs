@@ -252,6 +252,7 @@ fn run(core: &Arc<Core>, cmd: &str, args: Value) -> Result<Value> {
         "devices_code_cancel" => out(core.devices_code_cancel()?),
         "computers_state" => out(core.computers_state()?),
         "computers_library" => out(core.computers_library()?),
+        "computers_media" => out(core.computers_media()?),
         "computers_code" => out(core.computers_code()?),
         "computers_code_cancel" => out(core.computers_code_cancel()?),
         "computers_find" => out(core.computers_find()?),

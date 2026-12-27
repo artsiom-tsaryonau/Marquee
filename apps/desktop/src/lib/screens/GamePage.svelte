@@ -232,7 +232,7 @@
   </div>
   {/if}
   {#snippet installationDetails()}
-      {#if app.shared?.computers.length && (g.source === 'rom' || g.source === 'computer')}<WhereItIs game={g} />{/if}
+      {#if (app.shared?.computers.length || app.shared?.drives[g.id]) && (g.source === 'rom' || g.source === 'computer')}<WhereItIs game={g} />{/if}
       {#if tab !== 'media'}<h3>Installation details</h3>{/if}
       <dl>
         <dt>{g.source === 'rom' || g.source === 'port' ? 'Run method' : 'Library source'}</dt>

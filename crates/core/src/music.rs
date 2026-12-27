@@ -42,6 +42,8 @@ pub struct Album {
     pub cover: Option<String>,
     pub cover_data_url: Option<String>,
     pub cover_source: Option<String>,
+    /// The disk with its folder.
+    pub drive: Option<String>,
     pub game_keys: Vec<String>,
     pub tracks: Vec<Track>,
 }
@@ -394,6 +396,7 @@ impl Core {
                             .map(|name| art.join(name).to_string_lossy().into_owned()),
                         cover_data_url: chosen,
                         cover_source: r.get(5)?,
+                        drive: None,
                         game_keys: vec![],
                         tracks: vec![],
                     })
@@ -424,9 +427,14 @@ impl Core {
             }
             Ok((albums, tracks))
         })?;
+        let (places, mut drives) = (self.music_places()?, self.drives()?);
         // One look at each folder says whether its disk is connected.
         let mut connected: HashMap<String, bool> = HashMap::new();
         for album in &mut albums {
+            let place = places.get(&album.id);
+            album.drive = place
+                .and_then(|folder| drives.of(folder))
+                .map(|(drive, _)| drive.to_string());
             for (id, title, media, duration, folder) in tracks.remove(&album.id).unwrap_or_default()
             {
                 let (available, duration_seconds) = match folder {

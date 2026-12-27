@@ -441,6 +441,8 @@ pub struct Film {
     pub can_enhance: bool,
     /// Its entry in [`Films::info`], once looked up.
     pub info_key: String,
+    /// The disk with its folder.
+    pub drive: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -712,12 +714,29 @@ fn arguments(
 
 impl Core {
     pub fn films(&self) -> Result<Films> {
-        let (folders, films) = self.with_db(|db| {
-            let mut statement = db.conn.prepare("SELECT path FROM film_folders ORDER BY path")?;
-            let folders = statement
-                .query_map([], |r| r.get(0))?
-                .collect::<rusqlite::Result<Vec<String>>>()?;
-            let mut statement = db.conn.prepare("SELECT id,title,year,season,episode,duration,width,height,hdr,position,watched,path,video,audio,added FROM film_items ORDER BY title COLLATE NOCASE,year,season,episode")?;
+        let folders = self.with_db(|db| {
+            let mut statement = db
+                .conn
+                .prepare("SELECT path FROM film_folders ORDER BY path")?;
+            let folders = statement.query_map([], |r| r.get(0))?;
+            Ok(folders.collect::<rusqlite::Result<Vec<String>>>()?)
+        })?;
+        let mut drives = self.drives()?;
+        let films = self.film_places()?.into_iter().map(|(film, _, folder)| {
+            let drive = drives.of(&folder).map(|(drive, _)| drive.to_string());
+            Film { drive, ..film }
+        });
+        Ok(Films {
+            folders,
+            films: films.collect(),
+            info: self.film_infos()?,
+        })
+    }
+
+    /// Every film, its size (zero for a DVD, which is many files) and its folder.
+    pub(crate) fn film_places(&self) -> Result<Vec<(Film, u64, PathBuf)>> {
+        self.with_db(|db| {
+            let mut statement = db.conn.prepare("SELECT id,title,year,season,episode,duration,width,height,hdr,position,watched,path,video,audio,added,size,folder FROM film_items ORDER BY title COLLATE NOCASE,year,season,episode")?;
             let films = statement
                 .query_map([], |r| {
                     let (path, video, audio): (String, String, String) =
@@ -725,7 +744,12 @@ impl Core {
                     let height = r.get(7)?;
                     let title: String = r.get(1)?;
                     let (year, episode): (_, Option<u32>) = (r.get(2)?, r.get(4)?);
-                    Ok(Film {
+                    let folder: String = r.get(16)?;
+                    let bytes = match dvd::is_title(Path::new(&path)) {
+                        true => 0,
+                        false => r.get::<_, i64>(15)? as u64,
+                    };
+                    let film = Film {
                         id: r.get(0)?,
                         info_key: crate::film_info::key(&title, year, episode.is_some()),
                         title,
@@ -742,15 +766,12 @@ impl Core {
                         available: dvd::file(Path::new(&path)).is_file(),
                         direct: direct(&path, &video, &audio).is_some(),
                         can_enhance: enhanceable(height),
-                    })
+                        drive: None,
+                    };
+                    Ok((film, bytes, folder.into()))
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
-            Ok((folders, films))
-        })?;
-        Ok(Films {
-            folders,
-            films,
-            info: self.film_infos()?,
+            Ok(films)
         })
     }
 

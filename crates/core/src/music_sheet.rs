@@ -141,7 +141,7 @@ mod tests {
         .unwrap();
         let bytes = fs::read(&path).unwrap();
         assert!(decode(&bytes).starts_with("TITLE \"Белая акация\""));
-        assert!(of(Path::new("x/band - moon.FLAC"), &[path.clone()]).is_some());
+        assert!(of(Path::new("x/band - moon.FLAC"), std::slice::from_ref(&path)).is_some());
         assert!(of(Path::new("x/other.flac"), &[path]).is_none());
     }
 }
