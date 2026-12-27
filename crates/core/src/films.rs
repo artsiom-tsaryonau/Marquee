@@ -5,6 +5,7 @@
 //! by ffmpeg while it plays, and `Enhance` adds a neural upscaler (ArtCNN) to
 //! that conversion.
 use crate::{
+    dvd,
     error::{AppError, Result},
     film_tracks::Burn,
     Core,
@@ -238,6 +239,19 @@ fn name(relative: &Path) -> Name {
     found
 }
 
+/// A disc of a set is a season of its own: its films have no other order.
+fn on_disc(place: dvd::Place) -> Name {
+    let mut name = words(&place.name);
+    if name.title.is_empty() {
+        name.title = place.name;
+    }
+    if place.disc.is_some() || place.of > 1 {
+        name.season = Some(place.disc.or(name.season).unwrap_or(1));
+        name.episode = Some(place.number);
+    }
+    name
+}
+
 fn words(text: &str) -> Name {
     // A name with spaces keeps its dots: "Mr. Robot"; without, dots are the spaces.
     let text = if text.contains(' ') {
@@ -326,11 +340,14 @@ fn parse_probe(json: &[u8]) -> Option<Probe> {
     (!probe.video.is_empty()).then_some(probe)
 }
 
-/// ffmpeg reads names such as `concat:x` as protocols; `file:` rules that out.
-pub(crate) fn input(path: &Path) -> std::ffi::OsString {
-    let mut value = std::ffi::OsString::from("file:");
-    value.push(path);
-    value
+/// `-i` and the film. ffmpeg reads names such as `concat:x` as protocols; `file:` rules
+/// that out.
+pub(crate) fn input(path: &Path) -> Vec<std::ffi::OsString> {
+    dvd::input(path).unwrap_or_else(|| {
+        let mut value = std::ffi::OsString::from("file:");
+        value.push(path);
+        vec!["-i".into(), value]
+    })
 }
 
 fn probe(ffprobe: &Path, path: &Path) -> Option<Probe> {
@@ -338,9 +355,14 @@ fn probe(ffprobe: &Path, path: &Path) -> Option<Probe> {
     read.command()
         .args(["-v", "error", "-protocol_whitelist", "file"])
         .args(["-show_entries", "format=duration:stream=codec_type,codec_name,width,height,color_transfer:stream_disposition=attached_pic"])
-        .args(["-of", "json", "-i"])
-        .arg(input(path));
-    parse_probe(&read.output().ok()?.stdout)
+        .args(["-of", "json"])
+        .args(input(path));
+    let mut found = parse_probe(&read.output().ok()?.stdout)?;
+    if dvd::is_title(path) {
+        // DVD pixels are not square. Conversions make them so.
+        found.width = dvd::width(path, found.height);
+    }
+    Some(found)
 }
 
 /// The folder of a transfer that `file` belongs to: `<folder>/<hash>/…`, which the
@@ -369,6 +391,7 @@ fn walk(folder: &Path, depth: usize, found: &mut Vec<PathBuf>) {
         let path = entry.path();
         // `file_type` does not follow links, so a link cannot lead out of the folder.
         match entry.file_type() {
+            Ok(kind) if kind.is_dir() && dvd::is_disc(&path) => found.extend(dvd::titles(&path)),
             Ok(kind) if kind.is_dir() && depth < MAX_DEPTH => walk(&path, depth + 1, found),
             Ok(kind) if kind.is_file() => {
                 let known = path
@@ -575,15 +598,20 @@ fn arguments(
     }
     args.extend(["-protocol_whitelist", "file,pipe", "-ss"].map(Into::into));
     args.push(format!("{start:.3}").into());
-    args.push("-i".into());
-    args.push(input(Path::new(&source.path)));
+    args.extend(input(Path::new(&source.path)));
     let beside = source.burn.as_ref().and_then(|b| b.file.as_deref());
     if let Some(file) = beside {
-        args.extend(["-ss".into(), format!("{start:.3}").into(), "-i".into()]);
-        args.push(input(file));
+        args.extend(["-ss".into(), format!("{start:.3}").into()]);
+        args.extend(input(file));
     }
     let mut size = (source.width, source.height);
     let mut filter = Vec::new();
+    let disc = dvd::is_title(Path::new(&source.path));
+    if disc {
+        // Made for old televisions: every picture is two halves.
+        filter.push("bwdif=mode=send_frame:deint=interlaced".to_string());
+        filter.push(format!("scale={}:{},setsar=1", source.width, source.height));
+    }
     if gpu {
         let mut step = String::from(
             "libplacebo=format=yuv420p:colorspace=bt709:color_primaries=bt709:color_trc=bt709",
@@ -711,7 +739,7 @@ impl Core {
                         position: r.get(9)?,
                         watched: r.get(10)?,
                         added: r.get(14)?,
-                        available: Path::new(&path).is_file(),
+                        available: dvd::file(Path::new(&path)).is_file(),
                         direct: direct(&path, &video, &audio).is_some(),
                         can_enhance: enhanceable(height),
                     })
@@ -792,9 +820,16 @@ impl Core {
         .ok_or_else(|| err("Add a films folder first; received films are kept there"))
     }
 
+    /// The one file of a film. A DVD is many.
     pub fn film_path(&self, id: &str) -> Result<PathBuf> {
         self.film_ready(id)?;
-        Ok(self.film_source(id)?.path.into())
+        let path = PathBuf::from(self.film_source(id)?.path);
+        if dvd::is_title(&path) {
+            return Err(err(
+                "This film is on a copied DVD, which cannot be sent yet",
+            ));
+        }
+        Ok(path)
     }
 
     /// Files that are gone keep their row, and with it their watch history: a
@@ -841,7 +876,7 @@ impl Core {
             // A folder that is new here holds old and new films, which only their own dates tell apart.
             let first = !paths.iter().any(|p| Path::new(p).starts_with(&folder));
             for file in files {
-                let (Some(path), Ok(meta)) = (file.to_str(), file.metadata()) else {
+                let (Some(path), Ok(meta)) = (file.to_str(), dvd::file(&file).metadata()) else {
                     scan.unreadable += 1;
                     continue;
                 };
@@ -901,7 +936,10 @@ impl Core {
                             scan.unreadable += 1;
                             continue;
                         };
-                        let name = name(file.strip_prefix(folder).unwrap_or(file));
+                        let name = match dvd::place(Path::new(folder), file) {
+                            Some(place) => on_disc(place),
+                            None => name(file.strip_prefix(folder).unwrap_or(file)),
+                        };
                         // The folder may have been forgotten while ffprobe ran. Guard
                         // both the insert and the conflict update in the write itself.
                         let written = save.prepare_cached(
@@ -997,7 +1035,7 @@ impl Core {
 
     /// Checks that a film can be played before a player is pointed at it.
     pub fn film_ready(&self, id: &str) -> Result<()> {
-        if Path::new(&self.film_source(id)?.path).is_file() {
+        if dvd::file(Path::new(&self.film_source(id)?.path)).is_file() {
             Ok(())
         } else {
             Err(err("The file is missing. Connect its disk or scan again."))
@@ -1261,6 +1299,81 @@ pub(crate) mod tests {
         assert_eq!((scan.added, scan.updated, scan.unreadable), (0, 0, 0));
         let library = core.films().unwrap();
         assert!(library.folders.is_empty() && library.films.is_empty());
+    }
+
+    #[test]
+    fn a_copied_dvd_is_listed_read_and_converted() {
+        if crate::runners::which("ffmpeg").is_none() {
+            eprintln!("skipped: ffmpeg is not installed");
+            return;
+        }
+        let data = tempfile::tempdir().unwrap();
+        own_ffmpeg(data.path());
+        let films = tempfile::tempdir().unwrap();
+        // The quote and the bar mean something to ffmpeg's lists.
+        let folder = films.path().join("Moon's Lessons/DISC 2/VIDEO_TS");
+        fs::create_dir_all(&folder).unwrap();
+        let whole = data.path().join("whole.vob");
+        let made = Command::new("ffmpeg")
+            .args([
+                "-v",
+                "error",
+                "-f",
+                "lavfi",
+                "-i",
+                "testsrc2=s=720x480:d=62:r=30",
+            ])
+            .args(["-f", "lavfi", "-i", "sine=d=62:r=48000"])
+            .args([
+                "-c:v",
+                "mpeg2video",
+                "-aspect",
+                "16:9",
+                "-g",
+                "15",
+                "-c:a",
+                "ac3",
+            ])
+            .args(["-f", "vob"])
+            .arg(&whole)
+            .status()
+            .unwrap();
+        assert!(made.success());
+        // One title that goes on from one file to the next.
+        let bytes = fs::read(&whole).unwrap();
+        let sectors = bytes.len() / 2048;
+        let (one, two) = bytes.split_at(sectors / 2 * 2048);
+        fs::write(folder.join("VTS_01_1.VOB"), one).unwrap();
+        fs::write(folder.join("VTS_01_2.VOB"), two).unwrap();
+        fs::write(folder.join("VTS_01_0.VOB"), b"menu").unwrap();
+        let mut ifo = crate::dvd::tests::ifo(&[&[(0, sectors as u32 - 1, 1, 1)]]);
+        ifo[0x200] = 0x4c;
+        fs::write(folder.join("VTS_01_0.IFO"), ifo).unwrap();
+        let core = Core::open_isolated(Some(data.path().join("library")), true).unwrap();
+        core.films_add_folder(films.path()).unwrap();
+        let library = core.films().unwrap();
+        assert_eq!(library.films.len(), 1);
+        let film = &library.films[0];
+        assert_eq!(film.title, "Moon's Lessons");
+        assert_eq!((film.season, film.episode), (Some(2), Some(1)));
+        assert!((film.duration - 60.0).abs() < 3.0, "{}", film.duration);
+        let source = core.film_source(&film.id).unwrap();
+        assert_eq!((source.width, source.height), (854, 480));
+        assert_eq!(core.film_tracks(&film.id).unwrap().audio.len(), 1);
+        assert!(core
+            .film_previews(&film.id, 0)
+            .unwrap()
+            .starts_with(b"\xff\xd8"));
+        // It has no one file to hand out.
+        assert!(core.film_path(&film.id).is_err() && core.film_open(&film.id).is_err());
+        // A second scan finds nothing new, and a disc that is away keeps its place.
+        assert_eq!(core.films_scan().unwrap().added, 0);
+        fs::rename(
+            films.path().join("Moon's Lessons"),
+            data.path().join("away"),
+        )
+        .unwrap();
+        assert!(core.film_ready(&film.id).is_err());
     }
 
     #[test]

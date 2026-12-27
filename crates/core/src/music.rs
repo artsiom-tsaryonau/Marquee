@@ -412,9 +412,10 @@ impl Core {
                 album.game_keys = links.remove(&album.id).unwrap_or_default();
             }
             let mut tracks: HashMap<String, Vec<Row>> = HashMap::new();
-            let mut statement = db.conn.prepare(&format!("SELECT album_id,t.id,title,media,duration,folder FROM music_tracks t
-                LEFT JOIN music_folder_files ON substr(media,1,5)='file:' AND path=substr(media,6)
-                WHERE album_id IN (SELECT id FROM music_albums WHERE {wanted}) ORDER BY position,media,t.id"))?;
+            let mut statement = db.conn.prepare(&format!("SELECT album_id,t.id,title,t.media,IFNULL(length,duration),folder FROM music_tracks t
+                LEFT JOIN music_pieces piece ON piece.media=t.media
+                LEFT JOIN music_folder_files file ON file.path=IFNULL(piece.path,CASE WHEN substr(t.media,1,5)='file:' THEN substr(t.media,6) END)
+                WHERE album_id IN (SELECT id FROM music_albums WHERE {wanted}) ORDER BY position,t.media,t.id"))?;
             for row in statement.query_map([game_key], |r| {
                 Ok((r.get(0)?, (r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))
             })? {
@@ -569,17 +570,33 @@ impl Core {
     }
 
     pub fn music_open(&self, track: &str) -> Result<(File, &'static str)> {
-        let name = self
+        let (name, piece) = self
             .with_db(|db| {
                 Ok(db
                     .conn
-                    .query_row("SELECT media FROM music_tracks WHERE id=?1", [track], |r| {
-                        r.get::<_, String>(0)
-                    })
+                    .query_row(
+                        "SELECT t.media,path,start,length FROM music_tracks t
+                         LEFT JOIN music_pieces piece ON piece.media=t.media WHERE id=?1",
+                        [track],
+                        |r| {
+                            let path: Option<String> = r.get(1)?;
+                            let piece = match path {
+                                Some(path) => Some((path, r.get(2)?, r.get(3)?)),
+                                None => None,
+                            };
+                            Ok((r.get::<_, String>(0)?, piece))
+                        },
+                    )
                     .optional()?)
             })?
             .ok_or_else(|| AppError::new("MUSIC_MISSING", "Track is no longer attached"))?;
-        self.music_open_name(&name)
+        match piece {
+            Some((path, start, length)) => Ok((
+                open_regular(&self.music_piece(track, Path::new(&path), start, length)?)?,
+                "audio/flac",
+            )),
+            None => self.music_open_name(&name),
+        }
     }
 }
 

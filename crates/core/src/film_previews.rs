@@ -27,7 +27,7 @@ static MAKING: Mutex<()> = Mutex::new(());
 
 /// A name that changes with the file, for what is derived from it.
 pub(crate) fn mark(path: &Path, id: &str) -> Result<String> {
-    let changed = fs::metadata(path)?.modified()?;
+    let changed = fs::metadata(crate::dvd::file(path))?.modified()?;
     let seconds = changed
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
@@ -35,7 +35,7 @@ pub(crate) fn mark(path: &Path, id: &str) -> Result<String> {
 }
 
 /// Deletes the oldest files until the folder is small enough again.
-fn prune(folder: &Path, most: u64) -> Result<()> {
+pub(crate) fn prune(folder: &Path, most: u64) -> Result<()> {
     let mut files: Vec<_> = fs::read_dir(folder)?
         .flatten()
         .filter_map(|e| {
@@ -95,9 +95,8 @@ impl Core {
                 &start.to_string(),
                 "-t",
                 &SECONDS.to_string(),
-                "-i",
             ])
-            .arg(input(&path))
+            .args(input(&path))
             .args(["-map", "0:v:0", "-vf"])
             .arg(format!(
                 "fps=1/{EVERY}:start_time=0,scale=240:-2{hdr},format=yuvj420p,tile={ACROSS}x{DOWN}"

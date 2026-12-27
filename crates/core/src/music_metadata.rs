@@ -202,8 +202,8 @@ pub(crate) fn probe_tags(ffprobe: &std::path::Path, path: &std::path::Path) -> O
             "-show_entries",
             "format=duration:format_tags:stream=codec_type:stream_tags",
         ])
-        .args(["-of", "json", "-i"])
-        .arg(crate::films::input(path));
+        .args(["-of", "json"])
+        .args(crate::films::input(path));
     let value: serde_json::Value = serde_json::from_slice(&read.output().ok()?.stdout).ok()?;
     // Without sound it is not a song, whatever its name says.
     let stream = value["streams"].as_array()?.first()?;

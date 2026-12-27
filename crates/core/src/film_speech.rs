@@ -159,7 +159,8 @@ impl Core {
 
     /// What has been written for a film, with the lines from number `after` on.
     pub fn film_speech(&self, id: &str, after: usize) -> Result<Speech> {
-        let path = self.film_path(id)?;
+        self.film_ready(id)?;
+        let path = PathBuf::from(self.film_source(id)?.path);
         let view = |written: &Written| Speech {
             available: true,
             sound: written.sound,
@@ -180,7 +181,7 @@ impl Core {
         }
         let busy = job.running;
         drop(job);
-        let size = fs::metadata(&path)?.len();
+        let size = fs::metadata(crate::dvd::file(&path))?.len();
         let saved = fs::read(self.speech_file(id))
             .ok()
             .and_then(|bytes| serde_json::from_slice::<Written>(&bytes).ok())
@@ -201,7 +202,8 @@ impl Core {
         if !cfg!(all(target_os = "linux", target_arch = "x86_64")) {
             return Err(err("Subtitles from speech need a 64-bit Linux computer"));
         }
-        let path = self.film_path(id)?;
+        self.film_ready(id)?;
+        let path = PathBuf::from(self.film_source(id)?.path);
         let tracks = self.film_tracks(id)?.audio;
         let track = match sound {
             Some(sound) => tracks.iter().find(|t| t.id == sound),
@@ -210,7 +212,7 @@ impl Core {
         .ok_or_else(|| err("This film has no such sound"))?;
         let (stream, spoken) = (track.id, language(&track.language));
         let written = Written {
-            size: fs::metadata(&path)?.len(),
+            size: fs::metadata(crate::dvd::file(&path))?.len(),
             sound: Some(stream),
             cues: Vec::new(),
         };
@@ -255,8 +257,7 @@ impl Core {
             marquee_platform::background(
                 Command::new(tool(&self.paths.data_dir, "ffmpeg")?)
                     .args(["-v", "error", "-nostdin", "-protocol_whitelist", "file"])
-                    .arg("-i")
-                    .arg(input(film))
+                    .args(input(film))
                     .args(["-map", &format!("0:{stream}")])
                     // Its first sample is the film's first moment, even when sound starts late.
                     .args(["-af", "aresample=async=1:first_pts=0"])

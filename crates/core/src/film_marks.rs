@@ -11,11 +11,7 @@ use crate::{
 };
 use rusqlite::params;
 use serde::Serialize;
-use std::{
-    collections::HashMap,
-    fs,
-    path::{Path, PathBuf},
-};
+use std::{collections::HashMap, fs, path::PathBuf};
 
 #[derive(Serialize, Debug, Clone, Copy, PartialEq)]
 #[serde(rename_all = "lowercase")]
@@ -171,14 +167,8 @@ impl Core {
                         "-protocol_whitelist",
                         "file,pipe",
                     ])
-                    .args([
-                        "-ss",
-                        &format!("{start:.3}"),
-                        "-t",
-                        &format!("{length:.3}"),
-                        "-i",
-                    ])
-                    .arg(input(&episode.path))
+                    .args(["-ss", &format!("{start:.3}"), "-t", &format!("{length:.3}")])
+                    .args(input(&episode.path))
                     .args([
                         "-map",
                         "0:a:0",
@@ -233,7 +223,7 @@ impl Core {
         if let Some((this, others)) = season.split_first() {
             let others: Vec<_> = others
                 .iter()
-                .filter(|o| Path::is_file(&o.path))
+                .filter(|o| crate::dvd::file(&o.path).is_file())
                 .take(2)
                 .collect();
             for (part, at, longest) in [(Part::Intro, 0, LONGEST_INTRO), (Part::Credits, 1, 300.0)]

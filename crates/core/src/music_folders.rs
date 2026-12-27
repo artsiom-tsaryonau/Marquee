@@ -4,6 +4,8 @@
 //! only the database, because a USB disk with thousands of songs is slow to ask.
 use crate::error::{AppError, Result};
 use crate::music_metadata::Tags;
+use crate::music_names::tidy;
+use crate::music_sheet::{self, Sheet};
 use crate::Core;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
@@ -11,6 +13,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
 use uuid::Uuid;
 
@@ -23,6 +26,12 @@ const READERS: usize = 4;
 const COVER: u32 = 400;
 /// Scans of a booklet can be large; more than this is not worth the wait.
 const MAX_COVER_FILE: u64 = 20 * 1024 * 1024;
+/// Songs cut out of long files, about sixty hours of them.
+const MAX_PIECES: u64 = 20 * 1024 * 1024 * 1024;
+const TIDIED: &str = "music_names_tidied";
+
+/// One song at a time is cut out of its file.
+static CUTTING: Mutex<()> = Mutex::new(());
 
 pub(crate) fn ensure_tables(db: &Connection) -> Result<()> {
     db.execute_batch(
@@ -31,6 +40,9 @@ pub(crate) fn ensure_tables(db: &Connection) -> Result<()> {
             album_id TEXT NOT NULL UNIQUE,cover TEXT);
          CREATE TABLE IF NOT EXISTS music_folder_files(path TEXT PRIMARY KEY,folder TEXT NOT NULL,
             size INTEGER NOT NULL,modified INTEGER NOT NULL,duration REAL);
+         CREATE TABLE IF NOT EXISTS music_pieces(media TEXT PRIMARY KEY,path TEXT NOT NULL,
+            start REAL NOT NULL,length REAL);
+         CREATE INDEX IF NOT EXISTS music_pieces_path ON music_pieces(path);
          CREATE INDEX IF NOT EXISTS music_folder_files_folder ON music_folder_files(folder);",
     )?;
     Ok(())
@@ -89,6 +101,8 @@ struct Song {
     size: i64,
     modified: i64,
     disc: u32,
+    /// Where its songs begin, when it is a whole album not yet cut.
+    sheet: Option<Sheet>,
 }
 
 /// Songs by album folder, and the pictures beside them.
@@ -96,6 +110,7 @@ struct Song {
 struct Walk {
     albums: BTreeMap<PathBuf, Vec<Song>>,
     pictures: HashMap<PathBuf, Vec<PathBuf>>,
+    sheets: HashMap<PathBuf, Vec<PathBuf>>,
     songs: usize,
     unreadable: usize,
 }
@@ -130,6 +145,18 @@ fn walk(folder: &Path, directory: &Path, depth: usize, found: &mut Walk) {
                     .or_default()
                     .push(path);
             }
+            Ok(kind)
+                if kind.is_file()
+                    && path
+                        .extension()
+                        .is_some_and(|e| e.eq_ignore_ascii_case("cue")) =>
+            {
+                found
+                    .sheets
+                    .entry(directory.to_path_buf())
+                    .or_default()
+                    .push(path);
+            }
             Ok(kind) if kind.is_file() && mime(&path).is_some() && found.songs < MAX_FILES => {
                 let (Some(text), Ok(meta)) = (path.to_str().map(str::to_owned), entry.metadata())
                 else {
@@ -150,10 +177,37 @@ fn walk(folder: &Path, directory: &Path, depth: usize, found: &mut Walk) {
                             .and_then(|m| m.duration_since(UNIX_EPOCH).ok())
                             .map_or(0, |d| d.as_secs() as i64),
                         disc: part.unwrap_or(0),
+                        sheet: None,
                         path,
                     });
             }
             _ => {}
+        }
+    }
+}
+
+impl Walk {
+    /// Finds the sheets of the files that `wanted` names. Most sheets lie beside songs
+    /// that are files already; those are not opened.
+    fn read_sheets(&mut self, wanted: impl Fn(&Song) -> bool) {
+        for songs in self.albums.values_mut() {
+            let mut beside: HashMap<PathBuf, usize> = HashMap::new();
+            for song in songs.iter() {
+                if let Some(parent) = song.path.parent() {
+                    *beside.entry(parent.to_path_buf()).or_default() += 1;
+                }
+            }
+            for song in songs.iter_mut() {
+                let Some(parent) = song.path.parent() else {
+                    continue;
+                };
+                song.sheet = self
+                    .sheets
+                    .get(parent)
+                    .filter(|sheets| beside[parent] <= sheets.len())
+                    .filter(|_| wanted(song))
+                    .and_then(|sheets| music_sheet::of(&song.path, sheets));
+            }
         }
     }
 }
@@ -249,7 +303,13 @@ fn read<'a>(
     let mut unreadable = 0;
     for song in songs {
         match tags(&song.path) {
-            Some(tags) => readable.push((*song, tags)),
+            Some(mut tags) => {
+                if let Some(sheet) = &song.sheet {
+                    tags.album = sheet.title.clone().or(tags.album);
+                    tags.artist = sheet.artist.clone().or(tags.artist);
+                }
+                readable.push((*song, tags));
+            }
             None => unreadable += 1,
         }
     }
@@ -333,6 +393,7 @@ impl Core {
             forget.execute(&format!("DELETE FROM music_album_artwork WHERE album_id IN {empty}"), [path])?;
             forget.execute(&format!("DELETE FROM music_albums WHERE id IN ({albums}) AND id NOT IN (SELECT album_id FROM music_tracks)"), [path])?;
             forget.execute("DELETE FROM music_folder_albums WHERE folder=?1", [path])?;
+            forget.execute("DELETE FROM music_pieces WHERE path IN (SELECT path FROM music_folder_files WHERE folder=?1)", [path])?;
             forget.execute("DELETE FROM music_folder_files WHERE folder=?1", [path])?;
             forget.execute("DELETE FROM music_folders WHERE path=?1", [path])?;
             forget.commit()?;
@@ -368,7 +429,8 @@ impl Core {
         tags: &(impl Fn(&Path) -> Option<Tags> + Sync),
     ) -> Result<MusicScan> {
         let folders = self.music_folders()?;
-        let (known, covered) = self.with_db(|db| {
+        self.tidy_albums()?;
+        let (known, covered, cut) = self.with_db(|db| {
             let known = db
                 .conn
                 .prepare("SELECT path,size,modified FROM music_folder_files")?
@@ -379,7 +441,12 @@ impl Core {
                 .prepare("SELECT directory FROM music_folder_albums WHERE cover IS NOT NULL")?
                 .query_map([], |r| r.get(0))?
                 .collect::<rusqlite::Result<HashSet<String>>>()?;
-            Ok((known, covered))
+            let cut = db
+                .conn
+                .prepare("SELECT DISTINCT path FROM music_pieces")?
+                .query_map([], |r| r.get(0))?
+                .collect::<rusqlite::Result<HashSet<String>>>()?;
+            Ok((known, covered, cut))
         })?;
         let mut scan = MusicScan::default();
         for folder in &folders {
@@ -389,13 +456,15 @@ impl Core {
             let mut found = Walk::default();
             walk(Path::new(folder), Path::new(folder), 0, &mut found);
             scan.unreadable += found.unreadable;
+            let changed = |s: &Song| known.get(&s.text) != Some(&(s.size, s.modified));
+            found.read_sheets(|song| changed(song) || !cut.contains(&song.text));
             let fresh: Vec<(&PathBuf, Vec<&Song>)> = found
                 .albums
                 .iter()
                 .filter_map(|(directory, songs)| {
                     let new: Vec<&Song> = songs
                         .iter()
-                        .filter(|s| known.get(&s.text) != Some(&(s.size, s.modified)))
+                        .filter(|s| changed(s) || s.sheet.is_some())
                         .collect();
                     (!new.is_empty()).then_some((directory, new))
                 })
@@ -489,6 +558,31 @@ impl Core {
                         ON CONFLICT(path) DO UPDATE SET size=?3,modified=?4,duration=?5")?
                         .execute(params![song.text, folder, song.size, song.modified, tags.duration])?;
                     let media = format!("{IN_PLACE}{}", song.text);
+                    let disc = i64::from(if song.disc > 0 { song.disc } else { tags.disc }) * 1000;
+                    let sheet = song.sheet.as_ref().filter(|sheet| {
+                        let last = sheet.songs.last().map_or(0.0, |s| s.start);
+                        tags.duration.is_none_or(|length| last < length)
+                    });
+                    if let Some(sheet) = sheet {
+                        // The whole file was one long song before; if its owner took it
+                        // out, its songs stay out too.
+                        let listed = save.execute("DELETE FROM music_tracks WHERE media=?1", [&media])? > 0
+                            || !known.contains_key(&song.text);
+                        save.execute("UPDATE music_albums SET artist=?2 WHERE id=?1 AND artist=''", params![id, tags.artist.as_deref().unwrap_or_default()])?;
+                        save.execute("DELETE FROM music_pieces WHERE path=?1", [&song.text])?;
+                        for (i, piece) in sheet.songs.iter().enumerate() {
+                            let end = sheet.songs.get(i + 1).map(|next| next.start).or(tags.duration);
+                            let media = format!("{media}#{}", piece.number);
+                            let title = piece.title.clone().unwrap_or_else(|| format!("Track {}", piece.number));
+                            save.prepare_cached("INSERT OR REPLACE INTO music_pieces(media,path,start,length) VALUES(?1,?2,?3,?4)")?
+                                .execute(params![media, song.text, piece.start, end.map(|end| end - piece.start)])?;
+                            if listed {
+                                scan.added += save.prepare_cached("INSERT OR IGNORE INTO music_tracks(id,album_id,title,media,position) VALUES(?1,?2,?3,?4,?5)")?
+                                    .execute(params![Uuid::new_v4().to_string(), id, title, media, disc + i64::from(piece.number)])?;
+                            }
+                        }
+                        continue;
+                    }
                     if known.contains_key(&song.text) {
                         // A song the owner took out of the album stays out.
                         save.prepare_cached("UPDATE music_tracks SET title=?2 WHERE media=?1")?
@@ -496,8 +590,7 @@ impl Core {
                         scan.updated += 1;
                         continue;
                     }
-                    let place = i64::from(if song.disc > 0 { song.disc } else { tags.disc }) * 1000
-                        + i64::from(tags.track);
+                    let place = disc + i64::from(tags.track);
                     save.prepare_cached("INSERT OR IGNORE INTO music_tracks(id,album_id,title,media,position) VALUES(?1,?2,?3,?4,?5)")?
                         .execute(params![Uuid::new_v4().to_string(), id, title(song, tags), media, place])?;
                     scan.added += 1;
@@ -507,6 +600,97 @@ impl Core {
             Ok(())
         })
     }
+
+    /// Albums that were listed before names were tidied, once.
+    fn tidy_albums(&self) -> Result<()> {
+        self.with_db(|db| {
+            if db.get_setting(TIDIED)?.is_some() {
+                return Ok(());
+            }
+            let save = db.conn.unchecked_transaction()?;
+            let albums = save
+                .prepare("SELECT a.id,a.title,a.artist,
+                      (SELECT COUNT(DISTINCT position/1000) FROM music_tracks WHERE album_id=a.id)
+                    FROM music_albums a JOIN music_folder_albums f ON f.album_id=a.id ORDER BY a.title")?
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+                .collect::<rusqlite::Result<Vec<(String, String, String, i64)>>>()?;
+            let mut spellings: HashMap<String, BTreeMap<&str, usize>> = HashMap::new();
+            for (_, _, artist, _) in &albums {
+                *spellings.entry(artist.to_lowercase()).or_default().entry(artist).or_default() += 1;
+            }
+            for (id, title, artist, discs) in &albums {
+                let usual = spellings[&artist.to_lowercase()].iter().max_by_key(|(_, n)| **n);
+                let usual = usual.map_or(artist.as_str(), |(name, _)| *name);
+                let (mut short, year) = tidy(title, *discs > 1);
+                if short != *title && taken(&save, &short, usual)? {
+                    short = match year {
+                        Some(year) => format!("{short} ({year})"),
+                        None => title.clone(),
+                    };
+                }
+                if short != *title || usual != artist {
+                    save.execute("UPDATE music_albums SET title=?2,artist=?3 WHERE id=?1", params![id, short, usual])?;
+                }
+            }
+            save.execute("INSERT OR REPLACE INTO settings(key,value) VALUES(?1,'1')", [TIDIED])?;
+            save.commit()?;
+            Ok(())
+        })
+    }
+
+    /// One song of a long file as a file of its own, so that every player can play it.
+    /// It is cut when it is first played.
+    pub(crate) fn music_piece(
+        &self,
+        track: &str,
+        path: &Path,
+        start: f64,
+        length: Option<f64>,
+    ) -> Result<PathBuf> {
+        let folder = self.paths.cache_dir.join("music-songs");
+        let name = crate::film_previews::mark(path, track)?;
+        let file = folder.join(format!("{name}.flac"));
+        let _one = CUTTING.lock().unwrap_or_else(|e| e.into_inner());
+        if file.is_file() {
+            return Ok(file);
+        }
+        fs::create_dir_all(&folder)?;
+        let part = folder.join(format!("{name}.part"));
+        let ffmpeg = crate::films::tool(&self.paths.data_dir, "ffmpeg")?;
+        let mut cut = marquee_platform::Limited::new(&ffmpeg, 120);
+        let command = cut.command();
+        command
+            .args(["-v", "error", "-nostdin", "-y"])
+            .args(["-protocol_whitelist", "file"])
+            .args(["-ss", &format!("{start:.3}")])
+            .args(crate::films::input(path));
+        if let Some(length) = length {
+            command.args(["-t", &format!("{length:.3}")]);
+        }
+        command
+            .args(["-map", "0:a:0", "-map_metadata", "-1"])
+            .args(["-compression_level", "2", "-f", "flac"])
+            .arg(&part);
+        let made = cut.output()?;
+        if !made.status.success() {
+            let _ = fs::remove_file(&part);
+            return Err(err("This song could not be cut out of its album's file"));
+        }
+        fs::rename(&part, &file)?;
+        // A song that is playing cannot be deleted on Windows; the next time will do.
+        let _ = crate::film_previews::prune(&folder, MAX_PIECES);
+        Ok(file)
+    }
+}
+
+/// Whether an album in a folder has this name already.
+fn taken(db: &Connection, title: &str, artist: &str) -> Result<bool> {
+    Ok(db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM music_albums a JOIN music_folder_albums f ON f.album_id=a.id
+          WHERE a.title=?1 COLLATE NOCASE AND a.artist=?2 COLLATE NOCASE)",
+        [title, artist],
+        |r| r.get(0),
+    )?)
 }
 
 fn clean(text: &str) -> String {
@@ -532,6 +716,21 @@ fn name(db: &Connection, album: &Read) -> Result<(String, String)> {
                 String::new()
             }
         });
+    // A band is spelled as it was the first time.
+    let artist = db
+        .prepare_cached("SELECT DISTINCT artist FROM music_albums")?
+        .query_map([], |r| r.get(0))?
+        .collect::<rusqlite::Result<Vec<String>>>()?
+        .into_iter()
+        .find(|known| known.to_lowercase() == artist.to_lowercase())
+        .unwrap_or(artist);
+    let discs = album
+        .songs
+        .iter()
+        .map(|(song, tags)| if song.disc > 0 { song.disc } else { tags.disc })
+        .collect::<HashSet<_>>()
+        .len()
+        > 1;
     let folder = clean(
         &album
             .directory
@@ -539,17 +738,18 @@ fn name(db: &Connection, album: &Read) -> Result<(String, String)> {
             .unwrap_or_default()
             .to_string_lossy(),
     );
-    let Some(title) = shared(songs().map(|t| t.album.as_ref())) else {
-        return Ok((folder, artist));
-    };
+    let from_tags = shared(songs().map(|t| t.album.as_ref()));
+    let (title, year) = tidy(from_tags.as_ref().unwrap_or(&folder), discs);
+    if !taken(db, &title, &artist)? {
+        return Ok((title, artist));
+    }
     // Two editions of an album have the same name in their songs, not in their folders.
-    let taken: bool = db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM music_albums a JOIN music_folder_albums f ON f.album_id=a.id
-          WHERE a.title=?1 COLLATE NOCASE AND a.artist=?2 COLLATE NOCASE)",
-        [&title, &artist],
-        |r| r.get(0),
-    )?;
-    Ok((if taken { folder } else { title }, artist))
+    let (other, folder_year) = tidy(&folder, discs);
+    Ok(match folder_year.or(year) {
+        _ if other != title && !taken(db, &other, &artist)? => (other, artist),
+        Some(year) => (format!("{title} ({year})"), artist),
+        None => (folder, artist),
+    })
 }
 
 #[cfg(test)]
@@ -692,5 +892,78 @@ mod tests {
         core.music_remove_folder(folder).unwrap();
         assert!(core.music_albums(None).unwrap().is_empty());
         assert!(away.join("One").is_dir());
+    }
+
+    #[test]
+    fn one_file_albums_are_cut_into_songs() {
+        let temp = tempfile::tempdir().unwrap();
+        let core = Core::open_isolated(Some(temp.path().join("library")), true).unwrap();
+        let music = temp.path().join("music");
+        let song = music.join("Moon (1990)/Band - Moon.flac");
+        fs::create_dir_all(song.parent().unwrap()).unwrap();
+        let ffmpeg = crate::runners::which("ffmpeg");
+        match &ffmpeg {
+            Some(ffmpeg) => {
+                let made = std::process::Command::new(ffmpeg)
+                    .args(["-v", "error", "-f", "lavfi", "-i", "sine=d=9"])
+                    .arg(&song)
+                    .status();
+                assert!(made.unwrap().success());
+            }
+            None => fs::write(&song, b"a").unwrap(),
+        }
+        let folder = marquee_platform::canonicalize(&music).unwrap();
+        let folder = folder.to_str().unwrap();
+        core.with_db(|db| {
+            db.conn
+                .execute("INSERT INTO music_folders VALUES(?1)", [folder])?;
+            Ok(())
+        })
+        .unwrap();
+        let whole = |_: &Path| {
+            Some(Tags {
+                duration: Some(9.0),
+                ..Tags::default()
+            })
+        };
+        // Listed as one song, as it was before Marquee read sheets.
+        core.music_scan_with(&whole).unwrap();
+        assert_eq!(core.music_albums(None).unwrap()[0].tracks.len(), 1);
+        put(
+            &music,
+            "Moon (1990)/a.cue",
+            b"PERFORMER \"Band\"\nTITLE \"Moon\"\nFILE \"Band - Moon.wav\" WAVE\nTRACK 01 AUDIO\nTITLE \"One\"\nINDEX 01 00:00:00\nTRACK 02 AUDIO\nTITLE \"Two\"\nINDEX 01 00:05:00",
+        );
+        assert_eq!(core.music_scan_with(&whole).unwrap().added, 2);
+        let albums = core.music_albums(None).unwrap();
+        assert_eq!((albums.len(), albums[0].artist.as_str()), (1, "Band"));
+        let songs: Vec<_> = albums[0]
+            .tracks
+            .iter()
+            .map(|t| (t.title.as_str(), t.duration_seconds, t.available))
+            .collect();
+        assert_eq!(songs, [("One", Some(5.0), true), ("Two", Some(4.0), true)]);
+        assert_eq!(
+            core.music_scan_with(&|_| panic!("read twice")).unwrap(),
+            MusicScan::default()
+        );
+        if ffmpeg.is_some() {
+            let path = core
+                .music_piece(&albums[0].tracks[1].id, &song, 5.0, Some(4.0))
+                .unwrap();
+            let length = crate::music_metadata::duration(fs::File::open(path).unwrap(), "flac");
+            assert!((length.unwrap() - 4.0).abs() < 0.05);
+            let (_, mime) = core.music_open(&albums[0].tracks[1].id).unwrap();
+            assert_eq!(mime, "audio/flac");
+        }
+        core.music_remove_folder(folder).unwrap();
+        let left: i64 = core
+            .with_db(|db| {
+                Ok(db
+                    .conn
+                    .query_row("SELECT COUNT(*) FROM music_pieces", [], |r| r.get(0))?)
+            })
+            .unwrap();
+        assert_eq!(left, 0);
     }
 }

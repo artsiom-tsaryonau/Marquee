@@ -178,8 +178,8 @@ impl Core {
         let mut read = marquee_platform::Limited::new(&ffprobe, 20);
         read.command()
             .args(["-v", "error", "-protocol_whitelist", "file"])
-            .args(["-show_entries", entries, "-of", "json", "-i"])
-            .arg(input(file));
+            .args(["-show_entries", entries, "-of", "json"])
+            .args(input(file));
         Ok(read.output()?.stdout)
     }
 
@@ -250,8 +250,7 @@ impl Core {
                 .args(["-protocol_whitelist", "file,pipe"])
                 .args(["-copyts", "-ss", &start])
                 .args(read)
-                .arg("-i")
-                .arg(input(&path))
+                .args(input(&path))
                 .args(["-map", &format!("0:{stream}"), "-ss", &start])
                 .args(["-output_ts_offset", &format!("-{start}")])
                 .args(["-f", "webvtt", "-flush_packets", "1", "pipe:1"]),
