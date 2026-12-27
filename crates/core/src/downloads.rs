@@ -234,6 +234,23 @@ fn installed(dir: &Path, top: &Path, depth: usize, out: &mut Vec<PathBuf>) {
     }
 }
 
+/// Of several programs in one game's folder, leave out launchers beside the game and
+/// the 32-bit twin of a 64-bit one.
+fn without_twins(programs: Vec<PathBuf>) -> Vec<PathBuf> {
+    let launcher =
+        |p: &Path| letters(&p.file_name().unwrap_or_default().to_string_lossy()).contains("launch");
+    let all_launch = programs.iter().all(|p| launcher(p));
+    let twin = |p: &Path| {
+        let path = p.to_string_lossy();
+        path.contains("32") && programs.contains(&PathBuf::from(path.replace("32", "64")))
+    };
+    programs
+        .iter()
+        .filter(|p| (all_launch || !launcher(p)) && !twin(p))
+        .cloned()
+        .collect()
+}
+
 /// Names for the games found in one folder: the folder's own, and what tells several
 /// of them apart.
 fn installed_names(top: &Path, programs: &[PathBuf]) -> Vec<String> {
@@ -446,6 +463,7 @@ impl Core {
                 if cfg!(windows) {
                     let mut programs = Vec::new();
                     installed(&download, &download, 1, &mut programs);
+                    let programs = without_twins(programs);
                     let names = installed_names(&download, &programs);
                     for (program, name) in programs.into_iter().zip(names) {
                         let dir = program.parent().unwrap_or(&download).to_path_buf();
@@ -636,6 +654,7 @@ mod tests {
         let find = |top: &str| {
             let mut out = Vec::new();
             installed(&at(top), &at(top), 1, &mut out);
+            let out = without_twins(out);
             let names = installed_names(&at(top), &out);
             out.iter()
                 .map(|p| {
@@ -671,6 +690,11 @@ mod tests {
         put(&at("Repack/bonus/viewer.exe"));
         put(&at("Notes/readme.txt"));
         assert!(find("Repack").is_empty() && find("Notes").is_empty());
+        // A launcher beside the game, and the same program twice.
+        put(&at("Sun/LaunchPad/LaunchPad.exe"));
+        put(&at("Sun/bin32/sun.exe"));
+        put(&at("Sun/bin64/sun.exe"));
+        assert_eq!(find("Sun"), one("Sun/bin64/sun.exe", "Sun"));
         // Several games in one folder.
         put(&at("月/games/一/a.exe"));
         put(&at("月/games/二/b.exe"));
