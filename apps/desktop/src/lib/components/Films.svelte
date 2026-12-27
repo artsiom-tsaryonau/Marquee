@@ -191,7 +191,7 @@
       <h3>{row.name}</h3>
       <div class="strip">{#each row.list as { title, shelf } (title.imdb)}
         <button class="media-browse-card" data-nav onclick={() => { if (shelf) choose(shelf); else { elsewhere = title; void show(); } }}>
-          <span class="media-browse-art film-art" aria-hidden="true">{#if title.poster}<img src={coverSrc(title.poster)} alt="" loading="lazy"/>{:else}<Icon name="play" size={34}/>{/if}{#if shelf}<span class="seen">In your library</span>{/if}</span>
+          <span class="media-browse-art film-art" aria-hidden="true">{#if title.poster}<img src={coverSrc(title.poster)} alt="" loading="lazy"/>{:else}<span class="no-cover"><Icon name="play" size={34}/>No cover</span>{/if}{#if shelf}<span class="seen">In your library</span>{/if}</span>
           <strong>{title.title}</strong><span class="media-browse-meta">{title.year ?? ''}</span>
         </button>{/each}</div>
     {/if}{/each}
@@ -223,7 +223,7 @@
 
 {#snippet card(title: string, detail: string, action: () => void, film: Film, enabled: boolean)}
   <button class="media-browse-card" data-nav disabled={!enabled} onclick={action} aria-label={`${title}. ${detail}`}>
-    <span class="media-browse-art film-art" aria-hidden="true">{#if infoFor(film)?.poster}<img src={coverSrc(infoFor(film)?.poster ?? null)} alt="" loading="lazy"/>{:else}<Icon name="play" size={34}/>{/if}{#if film.watched}<span class="seen">Watched</span>{/if}{#if film.position > 0}<span class="bar"><i style={`width:${progress(film)}%`}></i></span>{/if}</span>
+    <span class="media-browse-art film-art" aria-hidden="true">{#if infoFor(film)?.poster}<img src={coverSrc(infoFor(film)?.poster ?? null)} alt="" loading="lazy"/>{:else}<span class="no-cover"><Icon name="play" size={34}/>No cover</span>{/if}{#if film.watched}<span class="seen">Watched</span>{/if}{#if film.position > 0}<span class="bar"><i style={`width:${progress(film)}%`}></i></span>{/if}</span>
     <strong {title}>{title}</strong><span class="media-browse-meta">{detail}</span>
   </button>
 {/snippet}
@@ -237,6 +237,8 @@
   .stage:focus { outline: none; }
   .film-art { position: relative; aspect-ratio: 2 / 3; }
   .film-art img { object-fit: cover; }
+  .no-cover { display: grid; justify-items: center; gap: 10px; color: var(--text-soft); font-size: var(--font-small); }
+  .no-cover :global(svg) { color: var(--music-text); }
   .strip { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 8px; min-width: 0; }
   .strip .media-browse-card { flex: 0 0 150px; }
   .about { display: flex; gap: 24px; align-items: flex-start; scroll-margin-top: 24px; }

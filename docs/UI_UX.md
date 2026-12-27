@@ -13,7 +13,7 @@ Windows and Linux show the same pages. The Android app (`marquee-tv`) and the iP
 
 | Thing | Word |
 | --- | --- |
-| A game or album without a picture | No cover |
+| A game, album or film without a picture | No cover |
 | Artwork, screenshots and photos in Media | Pictures |
 | Films: seen, and the button for it | Watched; Mark as watched / Mark as not watched |
 | Shelf of new things | Recently added |
