@@ -46,6 +46,34 @@ The browser version is enough on Windows. A native Windows window is not planned
 | Windows game | Run | Run through Proton (per title) | Stream |
 | Console game | Stream from Linux until phase 7 | Run | Stream |
 
+## One computer, two systems
+
+The RTX 5090 PC also has a Windows installation with its own games. Its Linux
+and Windows are never running together, so:
+
+- each is its own peer with its own library, and the merged view shows both as
+  one computer, with the system each copy is on;
+- a copy on the system that is not booted shows as offline there;
+- files cannot go between them over the network. Linux can read the Windows
+  NTFS drives, so reconciling (finding duplicates, moving, adopting a game in
+  place) starts from Linux. Windows cannot read ext4 or Btrfs without extra
+  software.
+
+Still to decide: which games stay on NTFS, and whether a game usable from both
+systems is kept once or twice. Running games under Proton straight from NTFS is
+unreliable, so test before relying on it. This work belongs with phases 4 and 5.
+
+## Later: saves and emulators
+
+Wanted long term, not part of phases 1 to 7:
+
+- **Saves** managed by Marquee and transferred between computers. Needs to know
+  where each game and emulator keeps them, keep earlier versions, and ask when
+  two computers both changed one. Never overwrite silently.
+- **Emulators** managed the same way on every computer: versions, settings, and
+  moving them alongside games. BIOS, firmware and keys stay under the rules
+  above.
+
 ## Phases
 
 Each phase is finished only when its check has been run on real computers.
@@ -88,8 +116,8 @@ Linux and Mac if phase 1 runs long. Phase 6 does not depend on 3 or 4.
 
 ## Not included
 
-- **Save sync.** A moved game starts without its saves. Doing this safely needs
-  conflict handling and its own plan.
+- **Save sync.** Until it is built (see Later), a moved game starts without its
+  saves.
 - Access from outside the home network.
 - A native Windows window.
 
