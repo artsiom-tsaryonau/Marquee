@@ -598,6 +598,18 @@ fn serve_art(core: &Core, req: Request, name: &str) {
     }
 }
 
+/// A game's cover for a paired computer.
+pub(crate) fn serve_cover(core: &Core, req: Request, allowed: bool, game: &str) {
+    if !allowed {
+        let error = AppError::new("UNAUTHORIZED", "This computer is not paired");
+        return respond_error(req, 401, error);
+    }
+    match core.cover_for_computer(game) {
+        Some((path, bytes)) => respond(req, 200, mime_for(&path), bytes, true),
+        None => respond_error(req, 404, AppError::new("NOT_FOUND", "not found")),
+    }
+}
+
 /// The commands that answer with an item's address or key, made from `secret`.
 pub(crate) fn item_url(
     core: &Core,

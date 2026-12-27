@@ -307,6 +307,35 @@ It is off until **Settings → Local sharing → TV and phone** turns it on.
 - **Home network only.** Callers from public addresses are dropped; nothing opens a
   port on the router.
 
+### Your other computers
+
+`computers.rs`. Each computer keeps its own library; paired ones show each other's games
+in **Games**, one entry per game, and a game's page says where it is. Set it up under
+**Settings → Local sharing → Your computers**: *Show code* on one, *Enter code* on the
+other. It uses the same service, port and certificate as a TV or phone.
+
+- **Own table, own rights.** A computer may ask for `catalogue`, a cover and `unpair`,
+  nothing else. A code for a TV does not let a computer in, and the other way round.
+- **Both ways.** Each side stores a secret to call the other with (a private file in
+  `<data>/devices/computers/`) and the hash of the one it is called with, and accepts only
+  the certificate compared while pairing.
+- **What is sent:** titles, facts, serials, file sizes, content hashes and covers. No
+  paths, playtime, saves, firmware or keys.
+- **Asked every 30 seconds.** The last list is kept, so a computer that is off still
+  shows, as offline. After a change of address it is found again by its certificate.
+- **Same game:** system and serial agree, or the SHA-256 of the file (read for files up to
+  512 MB without a serial). A title is never enough; the owner can link and unlink copies
+  on the game's page. Links stay on the computer where they were made.
+- **Removing** a computer ends the pairing on both sides. One that is off finds out when it
+  next asks. No game is deleted.
+
+| Request | Answer |
+| --- | --- |
+| `POST /pair-computer` `{"code","id","name","os","token","address","fingerprint"}` | `{"id","name","os","token"}` |
+| `POST /api/catalogue` `{"have","address"}` | `{"name","os","tag","games"}`; `games` is null when `have` is the current `tag` |
+| `GET /cover/<game>` | the picture |
+| `POST /api/unpair` | ends the pairing |
+
 ### Games on a TV or phone
 
 The game runs on this computer's private screen

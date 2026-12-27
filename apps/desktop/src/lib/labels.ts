@@ -18,6 +18,7 @@ export const sourceLabel: Record<Source, string> = {
   port: 'Native port',
   rom: 'Emulated',
   catalogue: 'Catalogue',
+  computer: 'Another computer',
 };
 
 export const platformLabel: Record<Platform, string> = {

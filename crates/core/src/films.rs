@@ -1262,7 +1262,7 @@ pub(crate) mod tests {
             .status()
             .unwrap();
         assert!(made.success());
-        marquee_platform::symlink(&file, films.path().join("Link (2002).mkv")).unwrap();
+        marquee_platform::plant_link(&file, films.path().join("Link (2002).mkv"));
         let old = UNIX_EPOCH + Duration::from_secs(1_000_000_000);
         File::options()
             .write(true)

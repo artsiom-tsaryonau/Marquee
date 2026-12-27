@@ -3,9 +3,10 @@ import { SetupRunner } from './setup.svelte';
 import { createApi, loadArtKey, type LibraryApi } from './api';
 import { activityCounts } from './downloads';
 import { gamesFromSnapshot, pickRunner, runnerSupports } from './api/map';
-import type { BiosFile, CoreEvent, TorrentSettings, TransferItem, TransferStatus, EmulatorInfo, KeyInfo, LauncherConfig, LauncherInfo, LutrisConfig, LutrisSnapshot, LibraryRoot, LibrarySnapshot, PortInfo, Runner, ScanReport, Session } from './api/contracts';
+import type { BiosFile, CoreEvent, TorrentSettings, TransferItem, TransferStatus, EmulatorInfo, KeyInfo, LauncherConfig, LauncherInfo, LutrisConfig, LutrisSnapshot, LibraryRoot, LibrarySnapshot, GamePlace, SharedGame, SharedLibrary, PortInfo, Runner, ScanReport, Session } from './api/contracts';
 import { nativePortGame, canonicalId } from './unified';
 import { lutrisToGame } from './lutris';
+import { gamesElsewhere } from './computers';
 import { artFromSeed } from './art';
 import { libraryView } from './libraryView.svelte';
 import { music } from './music.svelte';
@@ -153,7 +154,7 @@ class AppState {
 
   /** What the home page opens on: what you played last, else a favourite, else a game with a cover. */
   defaultHero(): GameEntry | null {
-    const games = this.games.filter((g) => g.source !== 'catalogue');
+    const games = this.games.filter((g) => g.source !== 'catalogue' && g.source !== 'computer');
     const played = games.filter((g) => g.lastPlayed).sort((a, b) => b.lastPlayed!.localeCompare(a.lastPlayed!));
     return played[0] ?? games.find((g) => g.favorite) ?? games.find((g) => g.coverUrl) ?? games[0] ?? null;
   }
@@ -234,7 +235,7 @@ class AppState {
       const snap = await this.api.snapshot();
       if (this.api.kind === 'web') this.unlisten = this.api.subscribe((event) => this.onEvent(event));
       this.applySnapshot(snap);
-      await Promise.all([this.loadPorts(), this.loadLaunchers(), this.loadLutris(), this.loadEmulators(), this.loadBios()]);
+      await Promise.all([this.loadPorts(), this.loadLaunchers(), this.loadLutris(), this.loadEmulators(), this.loadBios(), this.loadComputers()]);
       this.webUrl = await this.api.webUrl().catch(() => null);
     } catch (err) {
       this.disconnect();
@@ -262,7 +263,7 @@ class AppState {
     this.runners = snap.runners;
     this.runnerSettings = snap.settings;
     this.selectedRunner = pickRunner(snap);
-    this.games = [...gamesFromSnapshot(snap), ...this.games.filter((g) => g.source === 'port' || !!g.lutris)];
+    this.games = [...gamesFromSnapshot(snap), ...this.games.filter((g) => g.source === 'port' || g.source === 'computer' || !!g.lutris)];
     this.libraryStatus = this.games.length ? 'loaded' : 'empty';
     this.loadError = null;
     if (this.heroId && !this.games.some((g) => g.id === this.heroId)) {
@@ -285,6 +286,7 @@ class AppState {
 
   onEvent(event: CoreEvent) {
     if (event.type === 'preferences_changed') void this.loadPreferences().catch(() => {});
+    if (event.type === 'computers_changed') void this.loadComputers();
     if (event.type === 'lutris_changed') void this.loadLutris();
     if (event.type === 'launchers_changed') void this.loadLaunchers();
     if (event.type === 'scan_finished') this.lastScan = event.report;
@@ -320,7 +322,7 @@ class AppState {
       });
     }
     if (event.type === 'library_changed' || event.type === 'scan_finished') {
-      void this.api.snapshot().then((snap) => this.applySnapshot(snap)).catch(() => {});
+      void this.api.snapshot().then((snap) => { this.applySnapshot(snap); if (this.shared?.computers.length) void this.loadComputers(); }).catch(() => {});
       void this.api.listPorts().then((list) => this.applyPorts(list)).catch(() => {});
     }
     if (event.type === 'tool_install_started' && event.tool_id === 'pcsx2') {
@@ -446,6 +448,7 @@ class AppState {
       return;
     }
     music.pauseForGame();
+    if (game.source === 'computer') { this.notify(`This game is on ${game.elsewhere?.label ?? 'another computer'}. Start it there.`); return; }
     if (game.source === 'catalogue') { this.notify('Catalogue entry only. Open its source page or link an existing installation.'); return; }
     this.heroId = game.id;
     if (game.lutris) { void this.openLutrisGame(game); return; }
@@ -493,7 +496,7 @@ class AppState {
   toggleFavorite(game: GameEntry) {
     const entry = this.games.find((x) => x.id === game.id);
     if (!entry) return;
-    if (entry.source === 'port' || entry.source === 'catalogue' || entry.lutris) return;
+    if (entry.source === 'port' || entry.source === 'catalogue' || entry.source === 'computer' || entry.lutris) return;
     entry.favorite = !entry.favorite;
     void this.api.setFavourite(entry.id, entry.favorite).catch((err) => {
       entry.favorite = !entry.favorite;
@@ -868,6 +871,36 @@ class AppState {
     }));
     this.games = [...this.games.filter((g) => g.source !== 'port'), ...this.ports.filter((p) => p.status !== 'not-installed').map(nativePortGame)];
     this.libraryStatus = this.games.length ? 'loaded' : 'empty';
+  }
+
+  /** The other computers and their games; null until read. */
+  shared = $state.raw<SharedLibrary | null>(null);
+  /** Changes when a computer came, went or was paired. */
+  computersRevision = $state(0);
+  private readonly sharedByEntry = $derived(new Map((this.shared?.games ?? []).flatMap((game) => [game.id, ...game.local].map((id) => [id, game] as const))));
+  private computersAsked = 0;
+  sharedGame(game: GameEntry): SharedGame | undefined { return this.sharedByEntry.get(game.id); }
+  async loadComputers() {
+    const asked = ++this.computersAsked;
+    const shared = await this.api.computersLibrary().catch(() => null);
+    // A later question has the newer answer.
+    if (!shared || asked !== this.computersAsked) return;
+    this.shared = shared;
+    this.computersRevision++;
+    this.games = [...this.games.filter((g) => g.source !== 'computer'), ...gamesElsewhere(shared)];
+    if (this.libraryStatus === 'loaded' || this.libraryStatus === 'empty') this.libraryStatus = this.games.length ? 'loaded' : 'empty';
+  }
+  /** Link or unlink copies, and stay on the entry that then has `follow`. */
+  async changeLinks(action: () => Promise<void>, follow: GamePlace) {
+    try {
+      await action();
+      await this.loadComputers();
+      const entry = this.shared?.games.find((game) => follow.computer ? game.copies.some((copy) => copy.computer === follow.computer && copy.game === follow.game) : game.local.includes(follow.game));
+      const id = follow.computer ? entry?.local[0] ?? entry?.id : follow.game;
+      if (id && this.route === 'game' && this.games.some((g) => g.id === id)) this.gameId = id;
+    } catch (error) {
+      this.notify((error as { message?: string }).message ?? 'Could not change the link.');
+    }
   }
 
   private applyLutris(snapshot: LutrisSnapshot) {

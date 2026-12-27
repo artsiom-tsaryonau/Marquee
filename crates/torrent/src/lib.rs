@@ -201,6 +201,12 @@ impl Engine {
             is_local_ip(cfg.listen.ip()),
             "The transfer listener must use a local-network address"
         );
+        // The engine reuses addresses, and there Windows lets two programs listen on one
+        // port, with each caller reaching either. This plain one fails when it is taken.
+        #[cfg(windows)]
+        if cfg.listen.port() != 0 {
+            std::net::TcpListener::bind(cfg.listen).context("the transfer port is in use")?;
+        }
         let mut allowlist = tempfile::NamedTempFile::new()?;
         allowlist.write_all(LOCAL_PEERS.as_bytes())?;
         let rt = tokio::runtime::Builder::new_multi_thread()
@@ -621,6 +627,17 @@ mod network_policy_tests {
             let ip = address.parse().unwrap();
             assert_eq!(list.has(ip), is_local_ip(ip), "{address}");
         }
+        engine.shutdown();
+    }
+
+    #[test]
+    fn a_port_in_use_is_refused() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut config = Config::private(temp.path());
+        config.listen = "127.0.0.1:0".parse().unwrap();
+        let engine = Engine::start(&config).unwrap();
+        config.listen = engine.listen_addr().unwrap();
+        assert!(Engine::start(&config).is_err());
         engine.shutdown();
     }
 }

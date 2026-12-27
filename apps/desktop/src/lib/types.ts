@@ -1,6 +1,6 @@
 // Mirrors the unified game entry in docs/ROADMAP.md (Architecture → Unified game entry).
 
-export type Source = 'steam' | 'gog' | 'epic' | 'lutris' | 'port' | 'rom' | 'catalogue';
+export type Source = 'steam' | 'gog' | 'epic' | 'lutris' | 'port' | 'rom' | 'catalogue' | 'computer';
 
 export type Platform =
   | 'unknown'
@@ -68,6 +68,8 @@ export interface GameEntry {
   platform: Platform;
   source: Source;
   installed: boolean;
+  /** Only other computers have it: which, and whether one of them is on. */
+  elsewhere?: { label: string; online: boolean };
   genre: string;
   year: number;
   playtimeMin: number;

@@ -20,6 +20,7 @@
   import InstallMenu from '../components/InstallMenu.svelte';
   import CatalogueImport from '../components/CatalogueImport.svelte';
   import NativeDiscovery from '../components/NativeDiscovery.svelte';
+  import { computerLabel, placesOf } from '../computers';
   import { metadataMatches, playerModeLabel, regionValues, versions, providerScore } from '../metadata';
 
   let { collection = null }: { collection?: 'ps2' | null } = $props();
@@ -57,17 +58,23 @@
   const missingLabel = $derived(metadataFields.find(([id])=>id===view.missingMetadata)?.[1]);
   function reviewMetadata(game: typeof app.games[number]) { const details=gameDetailContext(canonicalId(game));details.tab='metadata';details.metadataProvider=view.missingMetadata==='cover'?'artwork':'details';app.open(game); }
 
+  const computers = $derived(app.shared?.computers.filter((c) => !c.ended) ?? []);
+  const machines = $derived(computers.filter((c) => !computers.some((other) => other.id === c.same_as)));
+  // A computer that was removed no longer filters.
+  const place = $derived(view.place === 'here' && machines.length || machines.some((c) => c.id === view.place) ? view.place : '');
+
   const shown = $derived.by(() => {
     let list = inScope.filter(
       (g) =>
         (!collection || g.platform === collection) &&
         matchesVariant(g, view.platform, '') &&
         metadataMatches(g, view.region, view.language, view.revision, view.playerMode) &&
-        (!view.missingMetadata || metadataMissing(g, view.missingMetadata)) &&
+        (!view.missingMetadata || g.source !== 'computer' && metadataMissing(g, view.missingMetadata)) &&
         (!view.sourceFilter || g.source === view.sourceFilter) &&
         (!view.installedOnly || g.installed) &&
         (!view.noFiles || !!g.wanted || !!g.mediaMissing) &&
-        (!view.favOnly || g.favorite),
+        (!view.favOnly || g.favorite) &&
+        (!place || placesOf(g, app.sharedGame(g), computers).has(place)),
     );
     const query = view.query;
     if (query.trim()) {
@@ -102,16 +109,16 @@
 
   // A changed search or filter starts again at the top; a restored one must not.
   $effect(() => {
-    const signature = JSON.stringify([view.discovery, view.query, view.platform, view.sourceFilter, view.region, view.language, view.revision, view.playerMode, view.missingMetadata, view.installedOnly, view.noFiles, view.favOnly, view.sort, collection]);
+    const signature = JSON.stringify([view.discovery, view.query, view.platform, view.sourceFilter, view.region, view.language, view.revision, view.playerMode, view.missingMetadata, view.installedOnly, view.noFiles, view.favOnly, view.place, view.sort, collection]);
     untrack(() => { if (view.signature !== signature) { view.signature = signature; view.visibleCount = PAGE; } });
   });
   const grouped = $derived(groupGames(shown, app.variantPreferences));
   const shelves = $derived(platformShelves(grouped.map(g => g.game)));
   const showShelves = $derived(app.libraryLayout === 'platform' && !view.platform && !view.query.trim() && !view.discovery && !view.missingMetadata && grouped.length > 0);
 
-  const filtering = $derived(!!view.query || !!view.platform || !!view.sourceFilter || !!view.region || !!view.language || !!view.revision || !!view.playerMode || !!view.missingMetadata || view.installedOnly || view.noFiles || view.favOnly);
+  const filtering = $derived(!!view.query || !!view.platform || !!view.sourceFilter || !!view.region || !!view.language || !!view.revision || !!view.playerMode || !!view.missingMetadata || view.installedOnly || view.noFiles || view.favOnly || !!place);
   function changeScope(discovery: boolean) { clearFilters(); view.discovery = discovery; }
-  function clearFilters() { Object.assign(view, { query: '', platform: '', sourceFilter: '', region: '', language: '', revision: '', playerMode: '', missingMetadata:'', installedOnly: false, noFiles: false, favOnly: false }); }
+  function clearFilters() { Object.assign(view, { query: '', platform: '', sourceFilter: '', region: '', language: '', revision: '', playerMode: '', missingMetadata:'', installedOnly: false, noFiles: false, favOnly: false, place: '' }); }
   const dur = $derived(app.motionReduced || app.visualEffects === 'balanced' ? 0 : 260);
 
   // Cards load as the end of the list comes near; the button stays as a fallback.
@@ -218,6 +225,7 @@
       <button class="chip" class:on={view.installedOnly} data-nav aria-pressed={view.installedOnly} onclick={() => (view.installedOnly = !view.installedOnly)}>Installed</button>
       <button class="chip" class:on={view.noFiles} data-nav aria-pressed={view.noFiles} onclick={() => (view.noFiles = !view.noFiles)} title="Wishlist and games whose files are not here">Without files{#if noFilesCount} <span>{noFilesCount}</span>{/if}</button>
       <button class="chip" class:on={view.favOnly} data-nav aria-pressed={view.favOnly} onclick={() => (view.favOnly = !view.favOnly)}><Icon name="star" size={14} filled={view.favOnly} /> Favourites</button>
+      {#if machines.length && !view.discovery}<select class="ui-select" value={place} onchange={(e) => (view.place = e.currentTarget.value)} data-nav aria-label="Computer"><option value="">On: all computers</option><option value="here">On: this computer</option>{#each machines as computer}<option value={computer.id}>On: {computers.some((c) => c.same_as === computer.id) ? computer.name : computerLabel(computer.id, computers)}</option>{/each}</select>{/if}
       <button class="chip filter-toggle" class:on={secondaryActive > 0} data-nav aria-expanded={view.filtersOpen} aria-controls="more-filters" onclick={() => (view.filtersOpen = !view.filtersOpen)}>Filters{#if secondaryActive}<span class="badge">{secondaryActive}</span>{/if}</button>
       <select class="ui-select" bind:value={app.libraryLayout} data-nav aria-label="Library layout"><option value="platform">Layout: Platform shelves</option><option value="grid">Layout: Grid</option></select>
       <select class="ui-select" bind:value={view.sort} data-nav aria-label="Sort by">

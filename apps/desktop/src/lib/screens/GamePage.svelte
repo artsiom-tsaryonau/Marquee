@@ -25,11 +25,14 @@
   import PlayHistory from '../components/PlayHistory.svelte';
   import XeniaSaves from '../components/XeniaSaves.svelte';
   import ShareControl from '../components/ShareControl.svelte';
+  import WhereItIs from '../components/WhereItIs.svelte';
   import GameControls from '../components/GameControls.svelte';
   import { genreTags } from '../gameMedia';
   let headlessActive = $state(false);
   const savedDetails = untrack(() => gameDetailContext(app.current ? canonicalId(app.current) : ''));
   let tab = $state<GameDetailTab>(savedDetails.tab);
+  // Another computer's game has no media or metadata here.
+  $effect(() => { if (g?.source === 'computer') tab = 'overview'; });
   onDestroy(() => { savedDetails.tab = tab; });
   let streamedSeconds = $state(0);
 
@@ -49,7 +52,7 @@
   $effect(() => { if (app.torrentsOn) return app.watchTransfers(); });
   $effect(() => {
     streamedSeconds = 0;
-    if (!g || g.source === 'port' || g.source === 'catalogue') return;
+    if (!g || g.source === 'port' || g.source === 'catalogue' || g.source === 'computer') return;
     const id = g.id;
     void app.api.gameSessions(id).then((history) => {
       if (g?.id === id) streamedSeconds = history.stream_seconds ?? 0;
@@ -89,6 +92,7 @@
           port: 'Native port binary',
           rom: offline ? (g.runnerName ?? emulator) : 'Emulator',
           catalogue: 'Catalogue only · no local installation',
+          computer: 'Files are on another computer',
         }[g.source]
       : '',
   );
@@ -163,6 +167,8 @@
         <button class="btn glass" data-nav onclick={() => app.removeWantedGame(g)}><Icon name="x" /> Remove</button>
       {:else if g.source === 'catalogue'}
         <p class="catalogue-note" role="status">Not in your library — catalogue discovery only. Open the source page from the facts panel when you want to browse Vimm’s Lair.</p>
+      {:else if g.source === 'computer'}
+        <p class="catalogue-note" role="status">The files are on {g.elsewhere?.label ?? 'another computer'}{g.elsewhere?.online === false ? ', which is off at the moment' : ''}. Start the game there.</p>
       {:else if g.launchPending}<button class="btn glass" data-nav disabled title={g.launchPending}><Icon name="play"/>Launch pending</button>
       {:else if offline && g.setupState === 'runner_missing'}
         {#if g.platform === 'ps2'}<InstallMenu tone="primary" />
@@ -188,19 +194,20 @@
       {#if g.portStatus === 'update'}
         <button class="btn glass" data-nav onclick={() => port && app.installPort(port)}><Icon name="refresh" /> Update</button>
       {/if}
-      <button class="btn glass icon" data-nav aria-label="Favourite" aria-pressed={g.favorite} disabled={g.source === 'port' || g.source === 'catalogue' || !!g.lutris} onclick={() => app.toggleFavorite(g)}>
+      <button class="btn glass icon" data-nav aria-label="Favourite" aria-pressed={g.favorite} disabled={g.source === 'port' || g.source === 'catalogue' || g.source === 'computer' || !!g.lutris} onclick={() => app.toggleFavorite(g)}>
         <Icon name="star" filled={g.favorite} />
       </button>
     </div>
   {#if app.runnerSelectionBusy}<span class="selection-status" role="status">Saving emulator…</span>{:else if app.runnerSelectionUnconfirmed}<span class="selection-status" role="status">Select the emulator again to confirm it before playing.</span>{/if}
   <div class="play-strip" aria-label="Game activity">
-    <div><span><small><Icon name="clock" size={14} />PLAYTIME</small><strong>{g.source === 'catalogue' ? 'Not tracked' : g.playtimeMin ? `${hours(g.playtimeMin)}${streamedSeconds ? ` (${hours(streamedSeconds / 60)} streamed)` : ''}` : 'Not played yet'}</strong></span></div>
+    <div><span><small><Icon name="clock" size={14} />PLAYTIME</small><strong>{g.source === 'catalogue' || g.source === 'computer' ? 'Not tracked' : g.playtimeMin ? `${hours(g.playtimeMin)}${streamedSeconds ? ` (${hours(streamedSeconds / 60)} streamed)` : ''}` : 'Not played yet'}</strong></span></div>
     <div><span><small><Icon name="clock" size={14} />LAST PLAYED</small><strong>{g.lastPlayed ? ago(g.lastPlayed) : '—'}</strong></span></div>
     <div><span><small><Icon name="controller" size={14} />PLAY WITH</small><strong>{launchVia}</strong></span></div>
   </div>
 
   </div>
 
+  {#if g.source !== 'computer'}
   <div class="game-tabs" role="tablist" tabindex="-1" aria-label="Game details" onkeydown={(event) => {
     if (isTabNavigationKey(event)) {
       event.preventDefault(); tab = nextGameDetailTab(tab, event.key);
@@ -209,6 +216,7 @@
   }}>
     {#each gameDetailTabs as item}<button id={`${item}-tab`} data-tab={item} role="tab" aria-selected={tab === item} aria-controls={`${item}-panel`} tabindex={tab === item ? 0 : -1} data-nav onclick={() => tab = item}>{item === 'overview' ? 'Overview' : item === 'media' ? 'Media' : 'Metadata'}</button>{/each}
   </div>
+  {/if}
   <div id={`${tab}-panel`} role="tabpanel" aria-labelledby={`${tab}-tab`} tabindex="0">
   {#if tab === 'overview'}
   <div class="feature-layout">
@@ -223,6 +231,7 @@
   </div>
   {/if}
   {#snippet installationDetails()}
+      {#if app.shared?.computers.length && (g.source === 'rom' || g.source === 'computer')}<WhereItIs game={g} />{/if}
       {#if tab !== 'media'}<h3>Installation details</h3>{/if}
       <dl>
         <dt>{g.source === 'rom' || g.source === 'port' ? 'Run method' : 'Library source'}</dt>
@@ -299,7 +308,7 @@
         {#if g.lutris}<h3>Managed by Lutris</h3><p class="about">Lutris manages installation and compatibility settings. Refresh its connection in Tools after installing or playing.</p>{/if}
         {#if keys}<GameControls summary={keys}/>{/if}
         {#if port}<h3>Requirements</h3><ul class="reqs glass-panel"><li>{port.name}{port.version ? ` · ${port.version}` : ''} · {port.status === 'not-installed' ? 'Not installed' : 'Installed'}</li><li>{port.requirement}</li></ul>{/if}
-        {#if g.source === 'port' && port}<PlayHistory portId={port.id} />{:else if g.source !== 'catalogue'}<PlayHistory editionId={g.id} />{/if}
+        {#if g.source === 'port' && port}<PlayHistory portId={port.id} />{:else if g.source !== 'catalogue' && g.source !== 'computer'}<PlayHistory editionId={g.id} />{/if}
         {#if g.platform === 'xbox360' && offline}<XeniaSaves editionId={g.id} />{/if}
       {/if}
     </div>

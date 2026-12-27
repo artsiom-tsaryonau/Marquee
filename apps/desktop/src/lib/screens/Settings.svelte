@@ -12,13 +12,14 @@
   import StoragePanel from '../components/StoragePanel.svelte';
   import WindowsGames from '../components/WindowsGames.svelte';
   import OtherDevices from '../components/OtherDevices.svelte';
+  import OtherComputers from '../components/OtherComputers.svelte';
 
   const categories = [['appearance', 'Appearance'], ['games', 'Games and controls'], ['library', 'Library and import'], ['emulation', 'Emulators and firmware'], ['maintenance', 'Library maintenance'], ['storage', 'Storage'], ['providers', 'Artwork and API keys'], ['devices', 'Local sharing']] as const;
   let category = $state<string>(settingsContext.category);
   let scroll: BrowseScroll | undefined;
   let drafts = $state<Record<string, string>>({});
   async function reviewMissing(field: MetadataField) {
-    Object.assign(libraryView('all'), { discovery:false, query:'', platform:'', sourceFilter:'', region:'', language:'', revision:'', playerMode:'', installedOnly:false, noFiles:false, favOnly:false, missingMetadata:field, filtersOpen:true, scrollY:0 });
+    Object.assign(libraryView('all'), { discovery:false, query:'', platform:'', sourceFilter:'', region:'', language:'', revision:'', playerMode:'', installedOnly:false, noFiles:false, favOnly:false, place:'', missingMetadata:field, filtersOpen:true, scrollY:0 });
     app.go('library');
     await tick();window.scrollTo(0,0);
     document.querySelector<HTMLInputElement>('input[aria-label="Search games"]')?.focus({preventScroll:true});
@@ -50,7 +51,7 @@
     </nav>
     <div class="settings-content">
   {#if category === 'storage'}<StoragePanel />{/if}
-  {#if category === 'devices'}<OtherDevices />{/if}
+  {#if category === 'devices'}<OtherComputers /><OtherDevices />{/if}
   {#if category === 'library'}<section class="glass-panel"><h2>Game folders and imports</h2><p class="hint">Choose where Marquee looks for game files. Emulator defaults and firmware are under Emulators and firmware; scans and artwork refresh are under Library maintenance.</p></section><WindowsGames />{/if}
   {#if category === 'emulation'}<section class="glass-panel"><h2>Emulators and firmware</h2><p class="hint">Set platform defaults here. Individual games can override them. Install, update and configure emulators or import firmware in Tools.</p><button class="btn glass small" data-nav onclick={()=>app.go('tools')}>Manage software and firmware in Tools</button></section>{/if}
 

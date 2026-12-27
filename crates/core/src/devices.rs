@@ -7,7 +7,9 @@
 //! keeps its fingerprint, and both screens show the start of it while pairing.
 
 use crate::error::{AppError, Result};
+use crate::model::CoreEvent;
 use crate::server::{self, Reply};
+use crate::sessions::EventSink;
 use crate::Core;
 use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
@@ -26,7 +28,7 @@ use tokio_rustls::TlsAcceptor;
 mod door;
 use door::Door;
 
-const PORT: u16 = 47830;
+pub(crate) const PORT: u16 = 47830;
 const CODE_LIFE: Duration = Duration::from_secs(180);
 const CODE_TRIES: u8 = 5;
 const MAX_DEVICES: usize = 32;
@@ -61,7 +63,15 @@ pub(crate) struct State {
     code: Option<Code>,
 }
 
+/// A TV's code must not let a computer in, which may ask for other things.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum CodeFor {
+    Device,
+    Computer,
+}
+
 struct Code {
+    who: CodeFor,
     digits: String,
     made: Instant,
     tries: u8,
@@ -72,6 +82,8 @@ struct Service {
     fingerprint: String,
     runtime: Option<tokio::runtime::Runtime>,
     http: Arc<tiny_http::Server>,
+    /// Asks the other computers for their games; ends with this.
+    computers: std::sync::mpsc::Sender<()>,
 }
 
 impl Drop for Service {
@@ -113,7 +125,7 @@ fn hash(secret: &str) -> String {
     format!("{:x}", Sha256::digest(format!("marquee-device:{secret}")))
 }
 
-fn now() -> i64 {
+pub(crate) fn now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |t| t.as_secs() as i64)
@@ -121,7 +133,7 @@ fn now() -> i64 {
 
 /// The address this computer uses on its network. Connecting a UDP socket only picks
 /// a route; nothing is sent.
-fn own_address() -> Option<IpAddr> {
+pub(crate) fn own_address() -> Option<IpAddr> {
     let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
     socket.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).ok()?;
     let ip = socket.local_addr().ok()?.ip();
@@ -140,7 +152,7 @@ fn new_code() -> String {
     }
 }
 
-fn private_file(path: &Path, bytes: &[u8]) -> Result<()> {
+pub(crate) fn private_file(path: &Path, bytes: &[u8]) -> Result<()> {
     use marquee_platform::OpenOptionsExt;
     let mut options = fs::OpenOptions::new();
     options.write(true).create(true).truncate(true).mode(0o600);
@@ -234,7 +246,7 @@ async fn answer_searches(port: u16, asked_on: u16) {
 }
 
 /// What the owner calls this computer, without the network's ending.
-fn computer_name() -> String {
+pub(crate) fn computer_name() -> String {
     let name = marquee_platform::computer_name();
     match name.split('.').next().unwrap_or_default() {
         "" | "localhost" => "Your computer".to_string(),
@@ -300,6 +312,7 @@ fn start_service(core: &Arc<Core>) -> Result<Service> {
         fingerprint,
         runtime: Some(runtime),
         http,
+        computers: crate::computers::start(core),
     })
 }
 
@@ -320,13 +333,26 @@ fn without_paths(value: &mut serde_json::Value) {
     }
 }
 
-/// One request from a device: say hello, pair, ask, or fetch a film.
+/// Names are shown on other screens.
+pub(crate) fn check_name(name: &str) -> Result<()> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 60 || name.chars().any(char::is_control) {
+        return Err(err("The device needs a name of at most 60 letters"));
+    }
+    Ok(())
+}
+
+/// One request from a device or computer: say hello, pair, ask, or fetch a film.
 fn handle(core: &Arc<Core>, mut request: Request) {
     let url = request.url().to_string();
     let (path, query) = url.split_once('?').unwrap_or((&url, ""));
     if let Some(item) = server::Item::parse(path) {
         let secrets = core.device_hashes().unwrap_or_default();
         return server::serve_item(core, &secrets, request, item, query);
+    }
+    if let Some(game) = path.strip_prefix("/cover/") {
+        let known = core.computer_from(server::bearer(&request).as_deref());
+        return server::serve_cover(core, request, known.is_some(), game);
     }
     let reply = match (request.method(), path) {
         (Method::Get, "/hello") => Reply::ok(serde_json::json!({
@@ -336,12 +362,19 @@ fn handle(core: &Arc<Core>, mut request: Request) {
             let text = |name| body.get(name).and_then(|v| v.as_str()).unwrap_or_default();
             Reply::ok(core.device_pair(text("code"), text("name"))?)
         }),
+        (Method::Post, "/pair-computer") => server::body(&mut request)
+            .and_then(|body| Reply::ok(crate::computers::admit(core, body)?)),
         (Method::Post, path) if path.starts_with("/api/") => {
             let command = &path["/api/".len()..];
-            match core.device_from(server::bearer(&request).as_deref()) {
-                Some(secret) => server::body(&mut request)
+            let token = server::bearer(&request);
+            let device = core.device_from(token.as_deref());
+            match (device, core.computer_from(token.as_deref())) {
+                (Some(secret), _) => server::body(&mut request)
                     .and_then(|args| device_command(core, &secret, command, args)),
-                None => Err(AppError::new("UNAUTHORIZED", "This device is not paired")),
+                (None, Some(computer)) => server::body(&mut request).and_then(|args| {
+                    Reply::ok(crate::computers::command(core, &computer, command, &args)?)
+                }),
+                (None, None) => Err(AppError::new("UNAUTHORIZED", "This device is not paired")),
             }
         }
         _ => Err(AppError::new("NOT_FOUND", "not found")),
@@ -410,12 +443,14 @@ impl Core {
             self.close_device_host()?;
         }
         self.set_setting(SETTING, if on { "1" } else { "0" })?;
+        // Both panels in the settings show this switch.
+        self.events.emit(CoreEvent::ComputersChanged);
         self.devices_state()
     }
 
     pub fn devices_state(&self) -> Result<Devices> {
-        let on = self.devices_on()?;
-        let devices = self.with_db(|db| {
+        let mut state = self.devices_access(CodeFor::Device)?;
+        state.devices = self.with_db(|db| {
             let mut statement = db.conn.prepare(
                 "SELECT id,name,paired_at,seen_at FROM paired_devices ORDER BY paired_at",
             )?;
@@ -429,6 +464,29 @@ impl Core {
             })?;
             Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
         })?;
+        Ok(state)
+    }
+
+    /// The port and certificate others reach this computer by, while it is on.
+    pub(crate) fn devices_identity(&self) -> Option<(u16, String)> {
+        let state = self.devices_guard();
+        let service = state.service.as_ref()?;
+        Some((service.port, service.fingerprint.clone()))
+    }
+
+    pub(crate) fn devices_port(&self) -> Option<u16> {
+        self.devices_guard().service.as_ref().map(|s| s.port)
+    }
+
+    pub(crate) fn wake_computers(&self) {
+        if let Some(service) = &self.devices_guard().service {
+            let _ = service.computers.send(());
+        }
+    }
+
+    /// The switch, the address and the code, without the devices.
+    pub(crate) fn devices_access(&self, who: CodeFor) -> Result<Devices> {
+        let on = self.devices_on()?;
         let mut state = self.devices_guard();
         if state
             .code
@@ -445,6 +503,7 @@ impl Core {
             _ => "",
         };
         let service = state.service.as_ref();
+        let code = state.code.as_ref().filter(|c| c.who == who);
         Ok(Devices {
             on,
             error: error.to_string(),
@@ -453,28 +512,47 @@ impl Core {
                 .map(|(s, ip)| format!("{ip}:{}", s.port))
                 .unwrap_or_default(),
             check: service.map(|s| check(&s.fingerprint)).unwrap_or_default(),
-            code: state.code.as_ref().map(|c| c.digits.clone()),
-            code_seconds: state.code.as_ref().map_or(0, |c| {
+            code: code.map(|c| c.digits.clone()),
+            code_seconds: code.map_or(0, |c| {
                 (CODE_LIFE.saturating_sub(c.made.elapsed())).as_secs()
             }),
-            devices,
+            devices: Vec::new(),
         })
     }
 
     /// Show a code for one new device.
     pub fn devices_code(&self) -> Result<Devices> {
-        {
-            let mut state = self.devices_guard();
-            if state.service.is_none() {
-                return Err(err("Turn on access from other devices first"));
-            }
-            state.code = Some(Code {
-                digits: new_code(),
-                made: Instant::now(),
-                tries: 0,
-            });
-        }
+        self.show_code(CodeFor::Device)?;
         self.devices_state()
+    }
+
+    pub(crate) fn show_code(&self, who: CodeFor) -> Result<()> {
+        let mut state = self.devices_guard();
+        if state.service.is_none() {
+            return Err(err("Turn on access from other devices first"));
+        }
+        state.code = Some(Code {
+            who,
+            digits: new_code(),
+            made: Instant::now(),
+            tries: 0,
+        });
+        Ok(())
+    }
+
+    /// One code pairs one device, and a few wrong guesses end it.
+    pub(crate) fn use_code(&self, who: CodeFor, code: &str) -> Result<()> {
+        let mut state = self.devices_guard();
+        let wrong = || err("Wrong or old code. Show a new one in Marquee's settings");
+        let shown = state.code.as_mut().ok_or_else(wrong)?;
+        shown.tries += 1;
+        let right = shown.who == who
+            && shown.made.elapsed() < CODE_LIFE
+            && server::same(code.trim(), &shown.digits);
+        if right || shown.tries >= CODE_TRIES {
+            state.code = None;
+        }
+        right.then_some(()).ok_or_else(wrong)
     }
 
     pub fn devices_code_cancel(&self) -> Result<Devices> {
@@ -494,25 +572,9 @@ impl Core {
     }
 
     fn device_pair(&self, code: &str, name: &str) -> Result<Paired> {
+        check_name(name)?;
         let name = name.trim();
-        if name.is_empty() || name.chars().count() > 60 || name.chars().any(char::is_control) {
-            return Err(err("The device needs a name of at most 60 letters"));
-        }
-        {
-            let mut state = self.devices_guard();
-            let wrong = || err("Wrong or old code. Show a new one in Marquee's settings");
-            let shown = state.code.as_mut().ok_or_else(wrong)?;
-            shown.tries += 1;
-            let right =
-                shown.made.elapsed() < CODE_LIFE && server::same(code.trim(), &shown.digits);
-            // One code pairs one device, and a few wrong guesses end it.
-            if right || shown.tries >= CODE_TRIES {
-                state.code = None;
-            }
-            if !right {
-                return Err(wrong());
-            }
-        }
+        self.use_code(CodeFor::Device, code)?;
         let id = uuid::Uuid::new_v4().to_string();
         let random = || uuid::Uuid::new_v4().simple().to_string();
         let token = format!("{}{}", random(), random());
@@ -566,7 +628,7 @@ impl Core {
 }
 
 /// `3F9A 01C2`: enough to compare two screens by eye.
-fn check(fingerprint: &str) -> String {
+pub(crate) fn check(fingerprint: &str) -> String {
     let start = fingerprint[..8].to_uppercase();
     format!("{} {}", &start[..4], &start[4..])
 }

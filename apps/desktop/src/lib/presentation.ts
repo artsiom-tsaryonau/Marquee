@@ -4,6 +4,7 @@ import { systemLabel } from './labels';
 /** Availability is installation-specific; installed files alone do not imply readiness. */
 export function gameStatus(game: GameEntry): { label: string; tone: 'ok' | 'warn' | 'dim' | 'note' } | null {
   if (game.source === 'catalogue') return { label: 'Catalogue only', tone: 'dim' };
+  if (game.elsewhere) return { label: `On ${game.elsewhere.label}${game.elsewhere.online ? '' : ' · offline'}`, tone: 'dim' };
   if (game.launchPending) return {label:game.launchPending,tone:'note'};
   if (game.wanted) return { label: game.wanted === 'wishlist' ? 'Wishlist' : 'Game files required', tone: 'note' };
   if (game.rootOffline) return { label: 'Drive unavailable', tone: 'warn' };
@@ -19,7 +20,7 @@ export function gameStatus(game: GameEntry): { label: string; tone: 'ok' | 'warn
 }
 
 export function canPlay(game: GameEntry): boolean {
-  return !game.launchPending && game.source !== 'catalogue' && !game.wanted && game.installed && !game.rootOffline && !game.mediaMissing &&
+  return !game.launchPending && game.source !== 'catalogue' && game.source !== 'computer' && !game.wanted && game.installed && !game.rootOffline && !game.mediaMissing &&
     game.setupState !== 'runner_missing' && game.setupState !== 'missing' &&
     (!game.portStatus || game.portStatus === 'ready');
 }

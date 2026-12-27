@@ -1,6 +1,6 @@
 # One library across computers: build plan
 
-Written 2026-12-27. **Phases 1 and 2 are built; the rest is not.** This is the plan for
+Written 2026-12-27. **Phases 1 to 3 are built; the rest is not.** This is the plan for
 running Marquee on Windows and making the owner's computers (Windows, Linux, Mac) share
 one view of their games.
 
@@ -52,7 +52,8 @@ The RTX 5090 PC also has a Windows installation with its own games. Its Linux
 and Windows are never running together, so:
 
 - each is its own peer with its own library, and the merged view shows both as
-  one computer, with the system each copy is on;
+  one computer, with the system each copy is on. The owner says which two belong
+  together (Settings → Local sharing → Your computers → Same computer as);
 - a copy on the system that is not booted shows as offline there;
 - files cannot go between them over the network. Linux can read the Windows
   NTFS drives, so reconciling (finding duplicates, moving, adopting a game in
@@ -102,7 +103,13 @@ the frames itself. The pages say that emulators and native ports need Linux. Not
 converting films on an AMD card's own encoder (the processor does it), and writing
 subtitles from speech, which downloads a Linux program.
 
-Phases 3 and 4 do not depend on Windows code and can be built and tested between
+Phase 3 is built (2026-12-27): [how it works](MEDIA_LIBRARY.md#your-other-computers).
+Tested with three copies of Marquee on one Windows PC, each with its own library: they
+pair, list each other's games, show one that is turned off as offline, and drop the
+games when a pairing ends. **Still to try: three real computers**, with a Linux and a Mac
+among them, and the Windows firewall's question on first use.
+
+Phase 4 does not depend on Windows code and can be built and tested between
 Linux and Mac if phase 1 runs long. Phase 6 does not depend on 3 or 4.
 
 ## To settle before the phase that needs it

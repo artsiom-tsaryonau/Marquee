@@ -302,6 +302,10 @@ Ctrl+C stops it. Paths are written the Windows way, `D:\Games`. Marquee keeps it
 `%LOCALAPPDATA%\Marquee`, which other users cannot read, and downloads its own ffmpeg when
 the first film folder is added.
 
+To see the games of all your computers in one library, pair them under **Settings → Local
+sharing → Your computers** ([details](docs/MEDIA_LIBRARY.md#your-other-computers)). Windows may
+ask whether Marquee may use the network: allow it for private networks.
+
 ### On a Mac
 
 The library, the browser version, films, music and sharing with your other computers.

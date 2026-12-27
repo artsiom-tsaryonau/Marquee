@@ -19,7 +19,7 @@ export function metadataMissing(game: GameEntry, field: MetadataField): boolean 
 
 /** Coverage and review filtering deliberately use the same presence rules. */
 export function metadataCoverage(games: GameEntry[]) {
-  const personal = games.filter(game => game.source !== 'catalogue');
+  const personal = games.filter(game => game.source !== 'catalogue' && game.source !== 'computer');
   return { total: personal.length, fields: metadataFields.map(([id, label]) => ({
     id, label, count: personal.filter(game => !metadataMissing(game, id)).length,
   })) };

@@ -412,6 +412,8 @@ pub enum CoreEvent {
     LibraryChanged,
     /// Shared look-and-feel choices changed in one of the views.
     PreferencesChanged,
+    /// Another computer came, went or has other games.
+    ComputersChanged,
     LaunchersChanged,
     LutrisChanged,
     ToolInstallStarted {

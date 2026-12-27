@@ -20,6 +20,8 @@ const PLATFORM: Record<string, GameEntry['platform']> = {
   ps1: 'ps1', ps2: 'ps2', ps3:'ps3', xbox360:'xbox360', genesis: 'genesis', ds: 'ds', neogeo: 'neogeo', dreamcast: 'dreamcast', nes: 'nes', snes: 'snes', gb: 'gb', gbc: 'gbc', pce: 'tg16', n64: 'n64', saturn: 'saturn', '3ds': '3ds', wiiu: 'wiiu', xbox: 'xbox', psp: 'psp', gamecube: 'gamecube', switch: 'switch', ps4: 'ps4', ps5: 'ps5',
 };
 
+export const platformOf = (system: string): GameEntry['platform'] => PLATFORM[system] ?? 'unknown';
+
 export function runnerSupports(runner: Runner, system: string): boolean {
   system = system === 'tg16' ? 'pce' : system;
   if (runner.systems) return runner.systems.includes(system);
@@ -91,7 +93,7 @@ export function editionToGame(edition: Edition, snap: LibrarySnapshot): GameEntr
   };
 }
 
-export function coverSrc(path: string | null): string | undefined {
+export function coverSrc(path: string | null | undefined): string | undefined {
   if (!path) return undefined;
   if (isDesktopRuntime()) {
     try {

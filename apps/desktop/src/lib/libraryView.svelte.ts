@@ -25,6 +25,8 @@ export interface LibraryView {
   installedOnly: boolean;
   noFiles: boolean;
   favOnly: boolean;
+  /** `here`, a paired computer's id, or everywhere. */
+  place: string;
   sort: SortKey;
   filtersOpen: boolean;
   visibleCount: number;
@@ -39,7 +41,7 @@ const views = new Map<string, LibraryView>();
 function fresh(): LibraryView {
   const view = $state<LibraryView>({
     query: '', discovery: false, discoveryKind: 'native', addMenuOpen: false, platform: '', sourceFilter: '', region: '', language: '', revision: '', playerMode: '',
-    missingMetadata: '', installedOnly: false, noFiles: false, favOnly: false, sort: 'title', filtersOpen: false,
+    missingMetadata: '', installedOnly: false, noFiles: false, favOnly: false, place: '', sort: 'title', filtersOpen: false,
     visibleCount: PAGE, scrollY: 0, signature: '',
   });
   return view;

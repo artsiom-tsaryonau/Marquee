@@ -28,6 +28,12 @@ fn flag(args: &Value, key: &str) -> Result<bool> {
         .ok_or_else(|| AppError::new("BAD_REQUEST", format!("missing argument: {key}")))
 }
 
+/// A game on this or another computer.
+fn place(args: &Value, key: &str) -> Result<crate::computers::Place> {
+    serde_json::from_value(args.get(key).cloned().unwrap_or_default())
+        .map_err(|_| AppError::new("BAD_REQUEST", format!("missing argument: {key}")))
+}
+
 fn out<T: Serialize>(value: T) -> Result<Value> {
     Ok(serde_json::to_value(value)?)
 }
@@ -244,6 +250,24 @@ fn run(core: &Arc<Core>, cmd: &str, args: Value) -> Result<Value> {
         "devices_turn" => out(core.devices_turn(flag(&args, "on")?)?),
         "devices_code" => out(core.devices_code()?),
         "devices_code_cancel" => out(core.devices_code_cancel()?),
+        "computers_state" => out(core.computers_state()?),
+        "computers_library" => out(core.computers_library()?),
+        "computers_code" => out(core.computers_code()?),
+        "computers_code_cancel" => out(core.computers_code_cancel()?),
+        "computers_find" => out(core.computers_find()?),
+        "computers_look" => out(core.computers_look(&text(&args, "address")?)?),
+        "computers_pair" => out(core.computers_pair(
+            &text(&args, "address")?,
+            &text(&args, "fingerprint")?,
+            &text(&args, "code")?,
+        )?),
+        "computers_remove" => out(core.computers_remove(&text(&args, "id")?)?),
+        "computers_same" => {
+            out(core.computers_same(&text(&args, "id")?, maybe(&args, "other").as_deref())?)
+        }
+        "computers_refresh" => out(core.computers_refresh()?),
+        "computers_link" => out(core.computers_link(place(&args, "a")?, place(&args, "b")?)?),
+        "computers_unlink" => out(core.computers_unlink(place(&args, "copy")?)?),
         "devices_remove" => out(core.devices_remove(&text(&args, "id")?)?),
         "film_speech" => out(core.film_speech(
             &text(&args, "id")?,

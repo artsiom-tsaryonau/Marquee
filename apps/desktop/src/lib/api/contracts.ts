@@ -303,6 +303,7 @@ export type CoreEvent =
   | { type: 'session_ended'; session: Session }
   | { type: 'session_failed'; session: Session }
   | { type: 'preferences_changed' }
+  | { type: 'computers_changed' }
   | { type: 'library_changed' }
   | { type: 'launchers_changed' }
   | { type: 'lutris_changed' }
@@ -599,6 +600,19 @@ export interface LibraryApi {
   devicesCode():Promise<PairedDevices>;
   devicesCodeCancel():Promise<PairedDevices>;
   devicesRemove(id:string):Promise<PairedDevices>;
+  computers():Promise<PairedComputers>;
+  /** The games of the owner's other computers, matched with the ones here. */
+  computersLibrary():Promise<SharedLibrary>;
+  /** Shows a code that pairs one computer. */
+  computersCode():Promise<PairedComputers>;
+  computersCodeCancel():Promise<PairedComputers>;
+  computersFind():Promise<FoundComputer[]>;
+  computersLook(address:string):Promise<ComputerLook>;
+  computersPair(address:string,fingerprint:string,code:string):Promise<PairedComputers>;
+  computersRemove(id:string):Promise<PairedComputers>;
+  computersSame(id:string,other:string|null):Promise<PairedComputers>;
+  computersLink(a:GamePlace,b:GamePlace):Promise<void>;
+  computersUnlink(copy:GamePlace):Promise<void>;
   /** Looks up the next few posters and descriptions; resolves to how many titles are left. */
   filmsLookup():Promise<number>;
   filmsPopular():Promise<FilmInfo[]>;
@@ -827,6 +841,28 @@ export interface FilmTrack { id: number; language: string; title: string; pictur
 export interface FilmTracks { audio: FilmTrack[]; subtitles: FilmTrack[] }
 export interface FilmCue { start: number; end: number; text: string }
 /** Subtitles written from a film's speech. `reached` is the second written up to. */
+export interface SharedComputer {
+  id: string; name: string; os: string; online: boolean; seen_at: number;
+  /** The other system of the same computer. */
+  same_as: string | null;
+  /** The pairing was ended on the other side. */
+  ended: boolean; games: number;
+}
+export interface PairedComputers {
+  on: boolean; error: string; address: string; check: string;
+  code: string | null; code_seconds: number; name: string; os: string; computers: SharedComputer[];
+}
+export interface FoundComputer { name: string; address: string }
+export interface ComputerLook { name: string; address: string; fingerprint: string; check: string }
+/** A game on one computer; `computer` is empty for this one. */
+export interface GamePlace { computer: string; game: string }
+export interface SharedCopy { computer: string; game: string; title: string; bytes: number; linked: boolean }
+export interface SharedGame {
+  id: string; local: string[]; copies: SharedCopy[]; cover_path: string | null;
+  system: string; title: string; serial: string | null; region: string | null; bytes: number; discs: number;
+  year: number | null; genre: string | null; developer: string | null; publisher: string | null; players: number | null; description: string | null;
+}
+export interface SharedLibrary { name: string; os: string; computers: SharedComputer[]; games: SharedGame[]; linked: string[] }
 /** The owner's TV and phones that may play from this library. */
 export interface PairedDevices {
   on: boolean; error: string; address: string; check: string;

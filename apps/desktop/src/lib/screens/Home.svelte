@@ -19,7 +19,7 @@
   import { genreTags } from '../gameMedia';
 
 
-  const personal = $derived(app.games.filter((g) => g.source !== 'catalogue'));
+  const personal = $derived(app.games.filter((g) => g.source !== 'catalogue' && g.source !== 'computer'));
   const unique = (games: typeof app.games) => groupGames(games, app.variantPreferences).map((group) => group.game);
   const continuePlaying = $derived(unique(personal.filter((g) => g.lastPlayed).sort((a, b) => b.lastPlayed!.localeCompare(a.lastPlayed!))).slice(0, 10));
   const recentlyAdded = $derived(unique([...personal].sort((a, b) => b.addedAt.localeCompare(a.addedAt))).slice(0, 12));
@@ -44,9 +44,9 @@
     for (const [platform, ids] of identities) m.set(platform, ids.size);
     return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4) as [import('../types').Platform, number][];
   });
-  function browse(p: import('../types').Platform) { Object.assign(libraryView('all'), { discovery:false, platform:p, query:'', sourceFilter:'', region:'', language:'', revision:'', playerMode:'', missingMetadata:'', installedOnly:false, noFiles:false, favOnly:false }); app.go('library'); }
+  function browse(p: import('../types').Platform) { Object.assign(libraryView('all'), { discovery:false, platform:p, query:'', sourceFilter:'', region:'', language:'', revision:'', playerMode:'', missingMetadata:'', installedOnly:false, noFiles:false, favOnly:false, place:'' }); app.go('library'); }
 
-  const g = $derived(app.mode === 'big' && app.hero?.source !== 'catalogue' ? app.hero : app.defaultHero());
+  const g = $derived(app.mode === 'big' && app.hero?.source !== 'catalogue' && app.hero?.source !== 'computer' ? app.hero : app.defaultHero());
   const artwork=new GameArtwork();
   $effect(()=>{if(g)void artwork.load(app.api,canonicalId(g));});
   onDestroy(()=>artwork.dispose());

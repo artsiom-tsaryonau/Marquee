@@ -16,7 +16,7 @@ export function toolPlatform(platform: string) {
 
 /** Include saved games (even without files) and configured folders, not catalogue discovery. */
 export function libraryToolPlatforms(games: { source: string; platform: string }[], roots: { system: string }[]) {
-  const platforms = new Set([...games.filter(game => game.source !== 'catalogue').map(game => game.platform), ...roots.map(root => root.system)]
+  const platforms = new Set([...games.filter(game => game.source !== 'catalogue' && game.source !== 'computer').map(game => game.platform), ...roots.map(root => root.system)]
     .filter(platform => platform && platform !== 'unknown').map(toolPlatform));
   // General PC launchers/connections serve PC games without claiming console support.
   if (['windows', 'pc-linux', 'renpy'].some(platform => platforms.has(platform))) platforms.add('pc');

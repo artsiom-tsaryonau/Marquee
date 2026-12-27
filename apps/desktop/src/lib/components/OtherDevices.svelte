@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy } from 'svelte';
   import type { PairedDevices } from '../api/contracts';
   import { app } from '../state.svelte';
   import { ago } from '../format';
@@ -22,7 +22,8 @@
     try { show(await ask()); } catch (error) { if (!closed) failure = (error as { message?: string }).message ?? 'Could not change access from other devices.'; }
     if (!quiet) busy = false;
   }
-  onMount(() => void run(() => app.api.devices()));
+  // The panel for computers has the same switch.
+  $effect(() => { void app.computersRevision; void run(() => app.api.devices(), true); });
   onDestroy(() => { closed = true; clearTimeout(timer); if (info?.code) void app.api.devicesCodeCancel(); });
   const seen = (seconds: number) => ago(new Date(seconds * 1000).toISOString());
 </script>

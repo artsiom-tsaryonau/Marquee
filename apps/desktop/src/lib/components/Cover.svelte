@@ -55,7 +55,7 @@
         </div>
       {/if}
     </div>
-    <span class="source" title={gameSourceLabel(game)}>{#if hasMark(game.source)}<Mark id={game.source} size={14} /><span class="sr">{gameSourceLabel(game)}</span>{:else}{gameSourceLabel(game)}{/if}</span>
+    {#if game.source !== 'computer'}<span class="source" title={gameSourceLabel(game)}>{#if hasMark(game.source)}<Mark id={game.source} size={14} /><span class="sr">{gameSourceLabel(game)}</span>{:else}{gameSourceLabel(game)}{/if}</span>{/if}
     {#if game.favorite}<span class="fav"><Icon name="star" size={14} filled /></span>{/if}
     {#if status}
       <span class="status {status.tone}">{status.label}</span>
