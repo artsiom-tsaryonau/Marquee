@@ -12,6 +12,7 @@ ready games must remain launchable without the manager.
 | Document | Owns |
 | --- | --- |
 | [Roadmap](ROADMAP.md) | Product priority and open work |
+| [Multi-device library](MULTI_DEVICE.md) | Plan: Windows browser version, one library across computers, transfers and streaming between them. Not built |
 | [Marquee manager](MARQUEE_MANAGER.md) | Acquisition flow, architecture, process/data ownership, M0–M6 gates, migration and recovery |
 | [Console preparation](CONSOLE_PREPARATION.md) | Added Switch/PS3/PS4/Xbox/Xbox 360 collection: inventory, format/recipe work and per-platform acceptance |
 | [PS3](PS3.md) | Verified ISO registration/direct RPCS3 launch; menu/video/audio and clean exit accepted |

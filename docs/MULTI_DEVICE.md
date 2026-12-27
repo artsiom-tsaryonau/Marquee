@@ -1,0 +1,101 @@
+# One library across computers: build plan
+
+Written 2026-12-27. **Nothing here is built.** This is the plan for running
+Marquee on Windows and making the owner's computers (Windows, Linux, Mac) share
+one view of their games.
+
+## Goal
+
+From any of the computers:
+
+- see every game on every computer, and where each copy is;
+- start a game on this Windows PC and play it on another computer;
+- send a game to another computer over the private network, so it runs there
+  (better hardware, or to free space here).
+
+The browser version is enough on Windows. A native Windows window is not planned.
+
+## Starting point (checked 2026-12-27)
+
+| Area | State |
+| --- | --- |
+| Windows build | UI builds. `cargo check` fails in `marquee-media` on Unix-only code; later crates were not reached. About 50 Rust files use Unix APIs |
+| Sharing between computers | [LAN torrents](TORRENTS.md), one item at a time, by copying a link. No common view |
+| Paired devices | TVs and phones only, read-only media commands (`crates/core/src/devices.rs`) |
+| Streaming | [Wolf on Linux](HEADLESS_STREAMING.md). Nothing for a Windows host |
+| Game packages | [Export and import](PORTABLE_PACKAGES.md) work; network transfer is open |
+| macOS | Compiler-checked only, not yet run |
+
+## Design
+
+- **No central server and no shared database.** Each computer keeps its own
+  library. Paired computers read each other's catalogue and cache it, so an
+  offline computer still shows, marked as offline.
+- **One entry per game.** Copies are matched by system and title ID, or content
+  hash. Uncertain matches stay separate until the owner links them.
+- **Computers pair like TVs do** (code, pinned certificate), with their own set of
+  allowed commands. TVs and phones gain nothing from this.
+- **Transfers use the existing LAN torrent engine.** The share link travels over
+  the paired connection instead of being copied by hand.
+- **Files are sent as they are**, not packed into `.marquee` first, which would
+  need the space twice. The package manifest describes them.
+- **Each entry offers only what can work:**
+
+| Game | Windows | Linux | Mac |
+| --- | --- | --- | --- |
+| Windows game | Run | Run through Proton (per title) | Stream |
+| Console game | Stream from Linux until phase 7 | Run | Stream |
+
+## Phases
+
+Each phase is finished only when its check has been run on real computers.
+
+| # | Work | Done when |
+| --- | --- | --- |
+| 1 | **Compile on Windows.** A platform layer for the manager's local connection, the paired-device listener, private files, locks, disk space, process control and the computer name. Linux-only features (managed emulators, private screen, Proton, Purple, source builds) say they are unavailable | `marquee-cli` and `marquee-manager` build and their tests pass or are skipped with a reason |
+| 2 | **Browser version on Windows.** Data folders, drive-letter paths, FFmpeg, a start script | `marquee run web` opens; a folder on an NTFS drive is added; a film plays |
+| 3 | **Shared library.** Pair computers, exchange catalogues, merged view with a "where it is" line | All three computers list each other's games; one turned off shows as offline |
+| 4 | **Send, copy, move.** Pick a destination computer; check free space and that it can run the game; resume after a restart. Move deletes the source only after the other side has verified every file and registered the game, and after a second confirmation | A game goes Windows to Linux and back, byte for byte; an interrupted transfer resumes |
+| 5 | **Windows games on Windows.** Add installed folders, launch the `.exe`, identify external drives by volume ID rather than letter, show unplugged ones as "drive not connected" | A game on an external drive starts, also after its letter changes |
+| 6 | **Play elsewhere.** A streaming host on Windows, with Moonlight on the other computers. Start, reconnect and end from any paired computer | A game on this PC is played from the Mac and from Linux |
+| 7 | **Emulators on Windows** (optional). Windows builds in the emulator catalogue, one console at a time | Decided per console |
+
+Phases 3 and 4 do not depend on Windows code and can be built and tested between
+Linux and Mac if phase 1 runs long. Phase 6 does not depend on 3 or 4.
+
+## To settle before the phase that needs it
+
+- **Streaming host (before 6).** [Sunshine or Apollo](STREAMING.md#project-roles-and-backend-choice).
+  Apollo adds a virtual display on Windows, so the game need not take over the
+  real screen. Try both on this PC's Radeon RX 9060 XT: encoding, launching one
+  game by command, ending it, and the licence terms. Both are GPL-3.0: run them
+  as separate programs, never link them.
+- **Installed Windows folders (before 4).** Whether a copied folder starts on
+  another computer depends on the game. Registry entries, launchers and DRM do
+  not travel with it.
+- **Torrents for large folders (before 4).** Measure hashing time on a game with
+  many files.
+- **Sleeping computers.** Wake-on-LAN is not in this plan.
+
+## Safety rules
+
+- Private network only. The Windows firewall rule covers private networks only.
+- Only a paired computer may list, send, start or delete. Revoking it stops all
+  four.
+- Nothing is deleted as a side effect of a transfer.
+- Never sent: saves, BIOS, firmware, keys, licences, account data (the
+  [package rules](PORTABLE_PACKAGES.md#using-game-packages)).
+
+## Not included
+
+- **Save sync.** A moved game starts without its saves. Doing this safely needs
+  conflict handling and its own plan.
+- Access from outside the home network.
+- A native Windows window.
+
+## Working rules
+
+- Code on a `windows-port` branch of this repository. Linux and macOS behaviour
+  stays the same.
+- `scripts/check.sh` must pass on Linux before merging. It cannot run on the
+  Windows PC.
