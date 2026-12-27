@@ -482,7 +482,7 @@ export interface StreamingState {
 
 export interface MusicTrack { id: string; title: string; available: boolean; duration_seconds?: number | null }
 export interface AudioDownload { running:boolean; album_id:string; title:string; message:string; added:number|null; error:AppError|null }
-export interface MusicAlbum { id: string; title: string; artist: string; source_url: string; cover_data_url?: string | null; cover_source?: string | null; game_keys?: string[]; tracks: MusicTrack[] }
+export interface MusicAlbum { id: string; title: string; artist: string; source_url: string; cover?: string | null; cover_data_url?: string | null; cover_source?: string | null; game_keys?: string[]; tracks: MusicTrack[] }
 export interface MusicDraft { game_key: string; album_id: string | null; title: string; artist: string; source_url: string }
 
 export interface Ps3FirmwareStatus {
@@ -630,6 +630,10 @@ export interface LibraryApi {
   musicAudioStart(albumId:string,url:string,title:string):Promise<void>;
   musicAudioCancel():Promise<void>;
   musicAlbums(gameKey?: string): Promise<MusicAlbum[]>;
+  musicFolders(): Promise<string[]>;
+  musicAddFolder(path: string): Promise<MusicScan>;
+  musicRemoveFolder(path: string): Promise<void>;
+  musicScan(): Promise<MusicScan>;
   musicFind(title: string): Promise<void>;
   musicOpenSource(albumId: string): Promise<void>;
   musicSaveAlbum(draft: MusicDraft): Promise<string>;
@@ -871,4 +875,5 @@ export interface PairedDevices {
 }
 export interface FilmSpeech { available: boolean; running: boolean; busy: boolean; message: string; error: string; reached: number; sound: number | null; total: number; cues: FilmCue[] }
 export interface FilmLibrary { folders: string[]; films: Film[]; info: Record<string, FilmInfo> }
+export interface MusicScan { albums: number; added: number; updated: number; unreadable: number }
 export interface FilmScan { added: number; updated: number; unreadable: number }

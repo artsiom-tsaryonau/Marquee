@@ -157,6 +157,16 @@ only and copies a selected member; originals stay put. Videos retain a spoiler f
 top-right; the badge is advisory and does not block playback. Raw M2V cinematics need conversion; audio pairing is not
 implemented. This is not films/series identity or a remote media service.
 
+**Music folders** (2026-12-27, `crates/core/src/music_folders.rs`): **Add folder** reads
+a folder of music where it is; nothing is copied, moved or written there. Each folder of
+songs is an album, and `CD1`/`Disc 2` folders belong to the album above them. Names,
+artists, track numbers and lengths come from the files' tags, also old Cyrillic
+Windows-1251 ones; the cover is a picture in the folder or in a song. **Scan again** reads
+only what changed. When the disk is away, its albums stay listed as unavailable. On an old
+USB disk 663 albums with 8,627 songs took 75 seconds the first time and 0.1 seconds after;
+the list opens in 0.1 seconds. Not done: albums split over folders with other names, and
+one-file albums with a cue sheet, which show as one track.
+
 The **Media → Music** tab browses every saved album, including albums
 unlinked from games. Search matches album titles, artists and track names. Open
 an album for its existing track list, file import and details controls. **Add
@@ -164,7 +174,7 @@ album** creates an independent album without a fabricated game link; game OST
 tabs can link it later. Album artwork now supports bounded embedded-image reads
 on audio import and explicitly chosen local JPEG/PNG images. A linked game's
 cover is a labelled fallback, never an asserted release cover. Embedded text
-tags, release discovery and folder rescans remain ML2 work. The
+tags on imported audio and release discovery remain ML2 work. The
 [soundtrack guide](SOUNDTRACKS.md) owns image limits and precedence.
 
 The player's **Queue** control opens the current selection and upcoming tracks.

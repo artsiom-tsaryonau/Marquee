@@ -45,6 +45,7 @@ pub mod model;
 pub mod music;
 mod music_discovery;
 mod music_download;
+pub mod music_folders;
 mod music_metadata;
 pub mod neogeo;
 pub mod owner;
@@ -205,6 +206,7 @@ impl Core {
         port_sessions::recover(&core.db, core.events.clone())?;
         streaming::headless::recover_stream(&core)?;
         core.refresh_runners()?;
+        core.with_db(windows::register)?;
         if let Ok(t) = core.torrent_settings() {
             if t.enabled && !core.paths.data_dir.join("manager/stopped").exists() {
                 let _ = core

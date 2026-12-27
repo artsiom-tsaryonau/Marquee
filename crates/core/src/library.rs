@@ -574,6 +574,10 @@ pub fn snapshot_media(db: &Db) -> Result<Vec<MediaFile>> {
                     }
                 }
             }
+            if cfg!(windows) && available && row.path.extension().is_some_and(|e| e == "mqwin") {
+                skip_reason = crate::windows::away(&row.path);
+                available = skip_reason.is_none();
+            }
             if kind == MediaKind::Ps1Cue && available {
                 if let Err(err) = crate::cue::manifest(&row.path) {
                     available = false;

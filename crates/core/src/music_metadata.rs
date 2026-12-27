@@ -44,7 +44,10 @@ impl MediaSource for ProbeFile {
 }
 
 pub(crate) fn duration(file: File, extension: &str) -> Option<f64> {
-    let probe = probe(file, extension, 0)?;
+    length(&probe(file, extension, 0)?)
+}
+
+fn length(probe: &ProbeResult) -> Option<f64> {
     let parameters = &probe.format.default_track()?.codec_params;
     let frames = parameters.n_frames?;
     let base = parameters.time_base.or_else(|| {
@@ -103,6 +106,122 @@ pub(crate) fn title(file: File, extension: &str) -> Option<String> {
     probe.format.metadata().current().and_then(choose)
 }
 
+/// What a song says about itself.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(crate) struct Tags {
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub album_artist: Option<String>,
+    pub album: Option<String>,
+    pub track: u32,
+    pub disc: u32,
+    pub duration: Option<f64>,
+}
+
+/// Text as it was meant: without control characters, and with Cyrillic that an old
+/// program saved in Windows' own code page under a Western label ("Êèíî").
+fn readable(value: &str) -> Option<String> {
+    let letters = || value.chars().filter(|c| c.is_alphabetic());
+    let high = letters().filter(|c| ('À'..='ÿ').contains(c)).count();
+    let cyrillic = high >= 3
+        && high * 3 >= letters().count() * 2
+        && value.chars().all(|c| u32::from(c) <= 0xff);
+    let value: String = value
+        .chars()
+        .filter(|c| !c.is_control())
+        .map(|c| match u32::from(c) {
+            code @ 0xc0..=0xff if cyrillic => char::from_u32(0x410 + code - 0xc0).unwrap_or(c),
+            0xa8 if cyrillic => 'Ё',
+            0xb8 if cyrillic => 'ё',
+            _ => c,
+        })
+        .take(300)
+        .collect();
+    let value = value.trim();
+    (!value.is_empty()).then(|| value.to_owned())
+}
+
+/// `3`, `03/12`.
+fn number(value: &str) -> u32 {
+    let digits = value.trim().split('/').next().unwrap_or_default();
+    digits.trim().parse().unwrap_or(0).min(999)
+}
+
+impl Tags {
+    fn set(&mut self, key: &str, value: &str) {
+        match key {
+            "title" => self.title = readable(value),
+            "artist" => self.artist = readable(value),
+            "album_artist" => self.album_artist = readable(value),
+            "album" => self.album = readable(value),
+            "track" => self.track = number(value),
+            "disc" => self.disc = number(value),
+            _ => {}
+        }
+    }
+}
+
+/// Reads one song's header once for everything a list needs.
+pub(crate) fn tags(path: &std::path::Path) -> Option<Tags> {
+    let extension = path.extension()?.to_str()?.to_ascii_lowercase();
+    let mut probe = probe(File::open(path).ok()?, &extension, 0)?;
+    let mut tags = Tags::default();
+    let mut read = |revision: &symphonia::core::meta::MetadataRevision| {
+        for tag in revision.tags() {
+            let key = match tag.std_key {
+                Some(StandardTagKey::TrackTitle) => "title",
+                Some(StandardTagKey::Artist) => "artist",
+                Some(StandardTagKey::AlbumArtist) => "album_artist",
+                Some(StandardTagKey::Album) => "album",
+                Some(StandardTagKey::TrackNumber) => "track",
+                Some(StandardTagKey::DiscNumber) => "disc",
+                _ => continue,
+            };
+            tags.set(key, &tag.value.to_string());
+        }
+    };
+    if let Some(metadata) = probe.metadata.get() {
+        if let Some(revision) = metadata.current() {
+            read(revision);
+        }
+    }
+    if let Some(revision) = probe.format.metadata().current() {
+        read(revision);
+    }
+    tags.duration = length(&probe);
+    Some(tags)
+}
+
+/// The same from ffprobe, for the formats the reader above does not know.
+pub(crate) fn probe_tags(ffprobe: &std::path::Path, path: &std::path::Path) -> Option<Tags> {
+    let mut read = marquee_platform::Limited::new(ffprobe, 20);
+    read.command()
+        .args(["-v", "error", "-protocol_whitelist", "file"])
+        .args(["-select_streams", "a:0"])
+        .args([
+            "-show_entries",
+            "format=duration:format_tags:stream=codec_type:stream_tags",
+        ])
+        .args(["-of", "json", "-i"])
+        .arg(crate::films::input(path));
+    let value: serde_json::Value = serde_json::from_slice(&read.output().ok()?.stdout).ok()?;
+    // Without sound it is not a song, whatever its name says.
+    let stream = value["streams"].as_array()?.first()?;
+    let mut tags = Tags::default();
+    for source in [&stream["tags"], &value["format"]["tags"]] {
+        for (key, value) in source.as_object().into_iter().flatten() {
+            if let Some(value) = value.as_str() {
+                tags.set(&key.to_ascii_lowercase(), value);
+            }
+        }
+    }
+    tags.duration = value["format"]["duration"]
+        .as_str()
+        .and_then(|d| d.parse().ok())
+        .filter(|d: &f64| d.is_finite() && *d > 0.0);
+    Some(tags)
+}
+
 fn probe(file: File, extension: &str, visual_bytes: usize) -> Option<ProbeResult> {
     let source = ProbeFile {
         file,
@@ -152,6 +271,32 @@ pub(crate) mod tests {
             bytes.extend([0; 413]);
         }
         bytes
+    }
+    #[test]
+    fn a_song_says_what_it_is() {
+        let mut file = tempfile::Builder::new().suffix(".mp3").tempfile().unwrap();
+        file.write_all(&tagged_mp3("Opening")).unwrap();
+        let read = tags(file.path()).unwrap();
+        assert_eq!(read.title.as_deref(), Some("Opening"));
+        assert_eq!((number("03/12"), number(" 7 "), number("A1")), (3, 7, 0));
+    }
+    #[test]
+    fn cyrillic_under_a_western_label_is_put_right() {
+        assert_eq!(
+            readable("Êèíî - Ãðóïïà êðîâè").unwrap(),
+            "Кино - Группа крови"
+        );
+        for right in [
+            "Blümchen",
+            "Motörhead",
+            "Sigur Rós",
+            "Кино",
+            "Ágætis byrjun",
+            "ゲーム",
+        ] {
+            assert_eq!(readable(right).unwrap(), right);
+        }
+        assert_eq!(readable(" \n "), None);
     }
     #[test]
     fn embedded_titles_are_bounded_cleaned_and_empty_tags_fall_back() {

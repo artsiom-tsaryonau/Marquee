@@ -194,6 +194,7 @@ impl Db {
         crate::romfacts::ensure_table(&self.conn)?;
         crate::wanted::ensure_table(&self.conn)?;
         crate::music::ensure_tables(&self.conn)?;
+        crate::music_folders::ensure_tables(&self.conn)?;
         crate::game_media::ensure_tables(&self.conn)?;
         crate::films::ensure_tables(&self.conn)?;
         crate::devices::ensure_tables(&self.conn)?;

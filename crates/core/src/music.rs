@@ -6,6 +6,7 @@ use marquee_platform::OpenOptionsExt;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -37,6 +38,8 @@ pub struct Album {
     pub title: String,
     pub artist: String,
     pub source_url: String,
+    /// A picture in the art folder, for albums in the owner's own folders.
+    pub cover: Option<String>,
     pub cover_data_url: Option<String>,
     pub cover_source: Option<String>,
     pub game_keys: Vec<String>,
@@ -368,47 +371,81 @@ impl Core {
     }
 
     pub fn music_albums(&self, game_key: Option<&str>) -> Result<Vec<Album>> {
-        let records = self.with_db(|db| {
-            let mut stmt = db.conn.prepare("SELECT id,title,artist,source_url FROM music_albums WHERE ?1 IS NULL OR id IN (SELECT album_id FROM music_links WHERE game_key=?1) ORDER BY title,id")?;
-            let rows = stmt.query_map([game_key], |r| Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?)))?;
-            let mut albums = vec![];
-            for row in rows {
-                let (id,title,artist,source_url) = row?;
-                let mut tracks = db.conn.prepare("SELECT id,title,media FROM music_tracks WHERE album_id=?1 ORDER BY position,id")?;
-                let tracks = tracks.query_map([&id], |r| Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?)))?.collect::<std::result::Result<Vec<_>,_>>()?;
-                let artwork = db.conn.query_row("SELECT data_url,source FROM music_album_artwork WHERE album_id=?1", [&id], |r| Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?))).optional()?;
-                let mut links = db.conn.prepare("SELECT game_key FROM music_links WHERE album_id=?1 ORDER BY game_key")?;
-                let game_keys = links.query_map([&id], |r| r.get::<_,String>(0))?.collect::<std::result::Result<Vec<_>,_>>()?;
-                albums.push((id,title,artist,source_url,tracks,artwork,game_keys));
+        /// What the database knows of a song: file, and its length if in place.
+        type Row = (String, String, String, Option<f64>, Option<String>);
+        let art = self.paths.cache_dir.join("art");
+        let (mut albums, mut tracks) = self.with_db(|db| {
+            let wanted = "(?1 IS NULL OR id IN (SELECT album_id FROM music_links WHERE game_key=?1))";
+            let mut albums = db
+                .conn
+                .prepare(&format!("SELECT id,title,artist,source_url,data_url,source,cover FROM music_albums
+                    LEFT JOIN music_album_artwork art ON art.album_id=id
+                    LEFT JOIN music_folder_albums place ON place.album_id=id
+                    WHERE {wanted} ORDER BY title,id"))?
+                .query_map([game_key], |r| {
+                    let (chosen, cover): (Option<String>, Option<String>) = (r.get(4)?, r.get(6)?);
+                    Ok(Album {
+                        id: r.get(0)?,
+                        title: r.get(1)?,
+                        artist: r.get(2)?,
+                        source_url: r.get(3)?,
+                        cover: cover
+                            .filter(|_| chosen.is_none())
+                            .map(|name| art.join(name).to_string_lossy().into_owned()),
+                        cover_data_url: chosen,
+                        cover_source: r.get(5)?,
+                        game_keys: vec![],
+                        tracks: vec![],
+                    })
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            // Whole tables at once: one question per album is slow for a large library.
+            let mut links: HashMap<String, Vec<String>> = HashMap::new();
+            let mut statement = db
+                .conn
+                .prepare("SELECT album_id,game_key FROM music_links ORDER BY game_key")?;
+            for row in statement.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))? {
+                let (album, key): (String, String) = row?;
+                links.entry(album).or_default().push(key);
             }
-            Ok(albums)
+            for album in &mut albums {
+                album.game_keys = links.remove(&album.id).unwrap_or_default();
+            }
+            let mut tracks: HashMap<String, Vec<Row>> = HashMap::new();
+            let mut statement = db.conn.prepare(&format!("SELECT album_id,t.id,title,media,duration,folder FROM music_tracks t
+                LEFT JOIN music_folder_files ON substr(media,1,5)='file:' AND path=substr(media,6)
+                WHERE album_id IN (SELECT id FROM music_albums WHERE {wanted}) ORDER BY position,media,t.id"))?;
+            for row in statement.query_map([game_key], |r| {
+                Ok((r.get(0)?, (r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))
+            })? {
+                let (album, track): (String, Row) = row?;
+                tracks.entry(album).or_default().push(track);
+            }
+            Ok((albums, tracks))
         })?;
-        Ok(records
-            .into_iter()
-            .map(
-                |(id, title, artist, source_url, tracks, artwork, game_keys)| Album {
+        // One look at each folder says whether its disk is connected.
+        let mut connected: HashMap<String, bool> = HashMap::new();
+        for album in &mut albums {
+            for (id, title, media, duration, folder) in tracks.remove(&album.id).unwrap_or_default()
+            {
+                let (available, duration_seconds) = match folder {
+                    Some(folder) => {
+                        let there = connected
+                            .entry(folder)
+                            .or_insert_with_key(|folder| Path::new(folder).is_dir());
+                        (*there, duration)
+                    }
+                    None => self.music_media_info(&media),
+                };
+                album.tracks.push(Track {
                     id,
                     title,
-                    artist,
-                    source_url,
-                    cover_data_url: artwork.as_ref().map(|a| a.0.clone()),
-                    cover_source: artwork.map(|a| a.1),
-                    game_keys,
-                    tracks: tracks
-                        .into_iter()
-                        .map(|(id, title, media)| {
-                            let (available, duration_seconds) = self.music_media_info(&media);
-                            Track {
-                                id,
-                                title,
-                                available,
-                                duration_seconds,
-                            }
-                        })
-                        .collect(),
-                },
-            )
-            .collect())
+                    available,
+                    duration_seconds,
+                });
+            }
+        }
+        Ok(albums)
     }
 
     pub fn music_save_album(&self, draft: AlbumDraft) -> Result<String> {
@@ -520,6 +557,12 @@ impl Core {
     }
 
     fn music_open_name(&self, name: &str) -> Result<(File, &'static str)> {
+        if let Some(path) = name.strip_prefix(crate::music_folders::IN_PLACE) {
+            let path = Path::new(path);
+            let mime = crate::music_folders::mime(path)
+                .ok_or_else(|| AppError::new("MUSIC_MEDIA", "Unsupported audio format"))?;
+            return Ok((open_regular(path)?, mime));
+        }
         let mime = media_name(name)?;
         let directory = storage(&self.paths.data_dir)?;
         Ok((open_regular(&directory.join(name))?, mime))

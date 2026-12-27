@@ -222,7 +222,7 @@
   </div>
 
   {#if app.launcherError}<div class="empty glass-panel" role="alert"><p>{app.launcherError}</p><button class="btn glass" data-nav onclick={() => app.loadLaunchers()}>Try again</button></div>{/if}
-  {#if app.linuxOnly}<div class="empty glass-panel" role="note"><p>Emulators and native ports need Linux for now. On Windows, Marquee keeps your library and plays films, music and pictures.</p></div>{/if}
+  {#if app.linuxOnly}<div class="empty glass-panel" role="note"><p>Emulators and native ports need Linux for now. On Windows, Marquee keeps your library, starts your Windows games and plays films, music and pictures.</p></div>{/if}
   <div class="tool-grid">
     {#each items as item (item.key)}
       {#if item.t === 'emulator'}

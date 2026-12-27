@@ -355,6 +355,12 @@ fn run(core: &Arc<Core>, cmd: &str, args: Value) -> Result<Value> {
         "music_find" => out(core.music_find(&text(&args, "title")?)?),
         "music_open_source" => out(core.music_open_source(&text(&args, "album_id")?)?),
         "music_albums" => out(core.music_albums(maybe(&args, "game_key").as_deref())?),
+        "music_folders" => out(core.music_folders()?),
+        "music_add_folder" => {
+            out(core.music_add_folder(PathBuf::from(text(&args, "path")?).as_path())?)
+        }
+        "music_remove_folder" => out(core.music_remove_folder(&text(&args, "path")?)?),
+        "music_scan" => out(core.music_scan()?),
         "music_save_album" => out(core.music_save_album(serde_json::from_value(args)?)?),
         "music_set_cover" => out(core.music_set_cover(
             &text(&args, "album_id")?,

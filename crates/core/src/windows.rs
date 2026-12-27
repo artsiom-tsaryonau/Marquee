@@ -17,6 +17,8 @@ use std::process::{Command, Stdio};
 /// The build Marquee downloads when the PC has none: the one the owner's games
 /// were checked with.
 pub const PINNED_PROTON: &str = "GE-Proton11-7-x86_64";
+/// Stands where a Proton build is named when Windows itself runs the game.
+pub const NATIVE: &str = "windows";
 const PINNED_PROTON_URL: &str = "https://github.com/GloriousEggroll/proton-ge-custom/releases/download/GE-Proton11-7/GE-Proton11-7-x86_64.tar.gz";
 const PINNED_PROTON_SHA256: &str =
     "c5448b76a230384e2d7bc6beb5ccb97bafb7e2c3b6c527cb03a1a546bbcb00a0";
@@ -355,6 +357,34 @@ fn fetch_proton(target: &Path) -> Result<()> {
 
 fn home() -> Result<PathBuf> {
     marquee_platform::home_dir().ok_or_else(|| invalid("HOME is not set"))
+}
+
+/// On Windows: why this game cannot start now, if its program is not there.
+pub(crate) fn away(game_file: &Path) -> Option<String> {
+    let game = read(game_file).ok()?;
+    (!game.exe.is_file()).then(|| {
+        format!(
+            "{} is not there. Connect its disk, or add the game's new folder.",
+            game.exe.display()
+        )
+    })
+}
+
+/// Windows runs its own games; the library asks for a runner all the same.
+pub(crate) fn register(db: &crate::db::Db) -> Result<()> {
+    if !cfg!(windows) {
+        return Ok(());
+    }
+    let program = std::env::current_exe()?;
+    db.upsert_runner(
+        &crate::emulators::runner_id("windows"),
+        "emulator",
+        "Windows",
+        &[program.to_string_lossy().into_owned()],
+        crate::model::BiosState::Unverified,
+        None,
+        "windows",
+    )
 }
 
 impl Core {

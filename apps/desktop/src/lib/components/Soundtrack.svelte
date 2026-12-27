@@ -10,7 +10,7 @@
   import MusicMenu from './MusicMenu.svelte';
   import YoutubeSearch from './YoutubeSearch.svelte';
   import { asError } from '../api/core';
-  import type { MusicAlbum, AudioDownload } from '../api/contracts';
+  import type { MusicAlbum, MusicScan, AudioDownload } from '../api/contracts';
   import { mediaContext, BrowseScroll } from '../browseContext';
   import { albumArtwork, albumAvailability } from '../musicArtwork';
   let { gameKey = '', gameTitle = '', library = false }: { gameKey?: string; gameTitle?: string; library?: boolean } = $props();
@@ -35,6 +35,8 @@
   const albums = $derived(collection.albums);
   const all = $derived(collection.all);
   let busy = $state(false);
+  let working = $state('');
+  let folders = $state<string[]>([]);
   let error = $state('');
   let note = $state('');
   // Remember failures by URL so a replacement cover can load without a reload.
@@ -75,6 +77,7 @@
     await run(async () => { const path = await app.api.pickMusicCover(); if (path) await app.api.musicSetCover(album.id, path); });
   }
   async function refresh() {
+    if (library) folders = await app.api.musicFolders().catch(() => folders);
     if (!await collection.load(app.api, library ? undefined : gameKey)) return;
     if(selected&&!albums.some(album=>album.id===selected))selected=null;
     await tick();scroll?.restore();
@@ -102,6 +105,24 @@
     if (music.current?.albumId === album.id) await music.toggle(app.api);
     else { const first = album.tracks.find(t => t.available); if (first) await music.play(app.api, forPlayback(album), first.id); }
   }
+  async function inFolders(what: string, action: () => Promise<string>) {
+    if (busy) return;
+    working = what;
+    try { await run(async () => { note = await action(); }); } finally { working = ''; }
+  }
+  function found(scan: MusicScan): string {
+    const songs = `${scan.added} ${scan.added === 1 ? 'song' : 'songs'} added${scan.updated ? `, ${scan.updated} updated` : ''}.`;
+    return `${scan.added || scan.updated ? songs : 'Nothing new found.'}${scan.unreadable ? ` ${scan.unreadable} could not be read.` : ''}`;
+  }
+  async function addFolder() {
+    const path = await app.api.pickRoot('Choose a folder of music');
+    if (path) await inFolders('Reading your music… A large folder takes a few minutes.', async () => found(await app.api.musicAddFolder(path)));
+  }
+  const scanFolders = () => inFolders('Looking for new music…', async () => found(await app.api.musicScan()));
+  const removeFolder = (path: string) => inFolders('Removing the folder…', async () => {
+    await app.api.musicRemoveFolder(path);
+    return 'Folder removed from Marquee. Your files are unchanged.';
+  });
   async function save(event: SubmitEvent) {
     event.preventDefault();
     await run(async () => { const id = await app.api.musicSaveAlbum({ game_key: gameKey, album_id: albumId, title, artist, source_url: source.trim() }); if (library) selected = id; editing = false; });
@@ -119,7 +140,9 @@
 <section bind:this={root} class="soundtrack media-browse" aria-label={library ? 'Music library' : 'Game original soundtracks'}>
   <MediaHeader eyebrow={library ? 'YOUR MEDIA LIBRARY' : 'MUSIC FOR THIS GAME'} title={library ? 'Music' : 'Soundtracks'} description={library ? 'Your albums and soundtracks, together. Keep listening while you browse.' : 'Original, remastered or arranged albums, linked to this game.'}>
     <button class="btn glass" data-nav aria-expanded={discovering} onclick={() => {discoveryTitle=gameTitle;discoveryAlbumId='';discovering = !discovering;}}><Icon name="search" size={16} />{library?'Find audio':'Find soundtrack'}</button>{#if !library}<a class="btn glass" data-nav href={findUrl} onclick={openSearch} target="_blank" rel="noreferrer">YouTube ↗</a>{/if}
-    <button class="btn primary" data-nav bind:this={addAlbumButton} disabled={busy} onclick={() => edit()}>{library ? 'Add album' : 'Add soundtrack'}</button>
+    {#if folders.length}<button class="btn glass" data-nav disabled={busy} onclick={scanFolders}><Icon name="refresh" size={16} />Scan again</button>{/if}
+    <button class={['btn', library ? 'glass' : 'primary']} data-nav bind:this={addAlbumButton} disabled={busy} onclick={() => edit()}>{library ? 'Add album' : 'Add soundtrack'}</button>
+    {#if library}<button class="btn primary" data-nav disabled={busy} onclick={addFolder}>Add folder</button>{/if}
   </MediaHeader>
   {#if download?.title}<section class="audio-download glass-panel" aria-label="Soundtrack audio download"><div><strong>{download.title}</strong><p role="status">{download.message}</p>{#if download.error}<p class="error" role="alert">{download.error.message}</p>{/if}</div>{#if download.running}<button class="btn glass small" data-nav onclick={()=>run(async()=>{await app.api.musicAudioCancel();await checkDownload();})}>Cancel download</button>{/if}</section>{/if}
   {#if downloadError}<p class="error" role="alert">Audio download status: {downloadError}</p>{/if}
@@ -127,7 +150,7 @@
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if collection.error}<div class="load-error"><p class="error" role="alert">{collection.loaded ? 'Could not refresh albums' : 'Could not load albums'}: {collection.error}</p><button class="btn glass small" data-nav disabled={busy} onclick={retryLoading}>Retry loading albums</button></div>{/if}
   {#if note}<p role="status">{note}</p>{/if}
-  {#if busy}<p class="hint" role="status">Updating soundtracks…</p>{/if}
+  {#if busy}<p class="hint" role="status">{working || (library ? 'Loading your music…' : 'Updating soundtracks…')}</p>{/if}
   {#if editing}<form class="glass-panel editor" onsubmit={save}>
     <h3>{albumId ? 'Edit soundtrack details' : 'Add a soundtrack'}</h3>
     <label>Album title<input data-nav bind:this={titleInput} bind:value={title} maxlength="300" required disabled={busy} /></label>
@@ -148,12 +171,15 @@
             {#key art.url}<img src={art.url} alt="" loading="lazy" decoding="async" onerror={(event) => failArtwork(album.id, event.currentTarget.getAttribute('src') ?? art.url)} />{/key}
           {:else}<span class="artwork-fallback"><Icon name="music" size={44} /><span>{art ? 'Cover unavailable' : 'No cover'}</span></span>{/if}
         </span>
-        <strong>{album.title}</strong><span class="media-browse-meta">{album.artist || 'Soundtrack'} · {albumAvailability(album)}</span>
+        <strong>{album.title}</strong><span class="media-browse-meta">{album.artist ? `${album.artist} · ` : ''}{albumAvailability(album)}</span>
       </button>
     {/each}</div>
+    {#if folders.length}<details class="folders"><summary data-nav>Folders ({folders.length})</summary><ul>
+      {#each folders as folder}<li><span>{folder}</span><button class="btn glass small" data-nav disabled={busy} title="Forgets the albums from this folder. Files are kept." onclick={() => removeFolder(folder)}>Remove</button></li>{/each}
+    </ul></details>{/if}
     {#if albums.length && !matches.length}<p>No music matches “{query}”. Try an album, artist or track name.</p>{/if}
   {/if}
-{#if collection.loaded && !albums.length && !busy && !error && !collection.error && !editing}<div class="glass-panel empty"><span class="disc" aria-hidden="true">♫</span><h3>{library ? 'Build your music library' : 'Give this game a soundtrack'}</h3><p>Add an album, then choose its local audio files. Music keeps playing while you browse Marquee.</p><p class="hint">MP3, FLAC, OGG and WAV are accepted for import; playback depends on the decoder available in your browser or desktop runtime.</p></div>{/if}
+{#if collection.loaded && !albums.length && !busy && !error && !collection.error && !editing}<div class="glass-panel empty"><span class="disc" aria-hidden="true">♫</span><h3>{library ? 'Build your music library' : 'Give this game a soundtrack'}</h3><p>{library ? 'Add the folder where you keep your music. Files stay where they are, and each folder of songs becomes an album.' : 'Add an album, then choose its local audio files.'} Music keeps playing while you browse Marquee.</p><p class="hint">MP3, FLAC, OGG and WAV are accepted for import; playback depends on the decoder available in your browser or desktop runtime.</p></div>{/if}
   {#if !library && unlinked.length}<form class="reuse" onsubmit={(e) => { e.preventDefault(); if (existing) void run(async () => { await app.api.musicLink(gameKey, existing, true); existing = ''; }); }}><label>Link an existing soundtrack<select data-nav bind:value={existing} disabled={busy}><option value="">Choose album</option>{#each unlinked as album}<option value={album.id}>{album.title}{album.artist ? ` · ${album.artist}` : ''}</option>{/each}</select></label><button class="btn glass" data-nav disabled={busy || !existing}>Link album</button></form>{/if}
   {#each displayed as album (album.id)}
     {@const art = albumArtwork(album, app.games)}
@@ -195,6 +221,11 @@
 </section>
 
 <style>
+  .folders { color: var(--text-soft); font-size: var(--font-small); }
+  .folders summary { cursor: pointer; padding-block: 6px; }
+  .folders ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .folders li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .folders span { overflow-wrap: anywhere; min-width: 0; }
   .audio-download { display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:16px;padding:18px;border-radius:12px; }
   .audio-download>div { min-width:0;flex:1 1 240px;overflow-wrap:anywhere; }
   .audio-download p { margin:6px 0;font-size:var(--font-small); }

@@ -36,7 +36,7 @@
     if (found) await app.refreshImportedGames();
   }
   const watch = () => run('Looking for games…', async () => {
-    const folder = await app.api.pickRoot('Choose a folder you download games into');
+    const folder = await app.api.pickRoot(app.linuxOnly ? 'Choose the folder that holds your installed games' : 'Choose a folder you download games into');
     if (!folder) return;
     await app.api.windowsWatch(folder, true);
     await check();
@@ -61,17 +61,16 @@
 
 <section class="glass-panel windows" aria-label="Windows and Ren'Py games">
   <h2>Windows and Ren'Py games</h2>
-  {#if app.linuxOnly}<p>Marquee cannot add or start Windows and Ren'Py games on Windows yet.</p>
-  {:else}
-  <p>Marquee runs Windows games with its own Proton. Games you unpack into a watched folder appear by themselves; Ren'Py games with a Linux script run natively. These games are not sandboxed.</p>
+  {#if app.linuxOnly}<p>Choose a folder that holds your installed games, one folder per game. They are listed where they are; nothing is copied, installed or started until you press Play.</p>
+  {:else}<p>Marquee runs Windows games with its own Proton. Games you unpack into a watched folder appear by themselves; Ren'Py games with a Linux script run natively. These games are not sandboxed.</p>{/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if busy}<p role="status">{busy}</p>{:else if notice}<p role="status">{notice}</p>{/if}
-  <h3>Watched download folders</h3>
+  <h3>{app.linuxOnly ? 'Game folders' : 'Watched download folders'}</h3>
   {#each status?.watched ?? [] as folder (folder)}
     <div class="row"><code>{folder}</code><button class="btn glass small" data-nav disabled={!!busy} onclick={() => run('', async () => { await app.api.windowsWatch(folder, false); })}>Stop watching</button></div>
   {:else}<p>No folder is watched yet.</p>{/each}
   <div class="actions">
-    <button class="btn glass small" data-nav disabled={!!busy} onclick={watch}><Icon name="folder" size={15} />Watch a folder</button>
+    <button class="btn glass small" data-nav disabled={!!busy} onclick={watch}><Icon name="folder" size={15} />{app.linuxOnly ? 'Add a game folder' : 'Watch a folder'}</button>
     {#if status?.watched.length}<button class="btn glass small" data-nav disabled={!!busy} onclick={() => run('Looking for games…', check)}><Icon name="refresh" size={15} />Check now</button>{/if}
   </div>
   {#if report?.unclear.length}
@@ -79,7 +78,7 @@
     <p>Marquee does not guess which program starts these. Add the right one below.</p>
     <ul>{#each report.unclear as line (line)}<li>{line}</li>{/each}</ul>
   {/if}
-  <h3>Add one program</h3>
+  {#if !app.linuxOnly}<h3>Add one program</h3>
   <div class="actions"><button class="btn glass small" data-nav disabled={!!busy} onclick={choose}>Choose a Windows program</button></div>
   {#if exe}
     <form onsubmit={(event) => { event.preventDefault(); void add(); }}>
@@ -88,8 +87,7 @@
       <label>Proton <select data-nav bind:value={proton}>{#each status?.protons ?? [] as build}<option value={build}>{build}</option>{/each}</select></label>
       <button class="btn primary small" data-nav disabled={!!busy || !name.trim() || !proton}>Add game</button>
     </form>
-  {/if}
-  {/if}
+  {/if}{/if}
 </section>
 
 <style>

@@ -14,6 +14,8 @@ use std::time::Duration;
 
 /// Folder levels searched below the watched folder.
 const DEPTH: usize = 3;
+/// An installed game may keep its program deeper, as in `Base/Binaries/Win64`.
+const INSTALLED_DEPTH: usize = 5;
 /// A folder changed more recently than this may still be unpacking.
 const SETTLE: Duration = Duration::from_secs(60);
 
@@ -115,6 +117,152 @@ fn pick_program(dir: &Path, mut names: Vec<String>) -> std::result::Result<Strin
         [only] => Ok(only.clone()),
         _ => Err(names),
     }
+}
+
+/// Folders that hold runtimes, never the game.
+fn is_support(name: &str) -> bool {
+    let name = name.to_lowercase();
+    [
+        "redist",
+        "directx",
+        "dotnet",
+        "easyanticheat",
+        "adobe air",
+        "__installer",
+        "support",
+    ]
+    .iter()
+    .any(|word| name.contains(word))
+}
+
+fn letters(name: &str) -> String {
+    name.to_lowercase()
+        .chars()
+        .filter(|c| c.is_alphanumeric())
+        .collect()
+}
+
+/// The program that most likely starts an installed game, for Windows itself: many
+/// folders also hold patches, settings and a second build. `None` when no program
+/// there is a game.
+fn best_program(dir: &Path, top: &Path, names: &[String]) -> Option<String> {
+    let folders: Vec<String> = [dir, top]
+        .iter()
+        .filter_map(|d| Some(letters(&d.file_name()?.to_string_lossy())))
+        .collect();
+    let mut ranked: Vec<_> = names
+        .iter()
+        .filter(|n| !is_helper(n))
+        .filter_map(|name| {
+            let stem = letters(&name[..name.len() - 4]);
+            let has = |words: &[&str]| words.iter().any(|word| stem.contains(word));
+            let alike = if folders.contains(&stem) {
+                0
+            } else if stem.chars().count() >= 4
+                && folders
+                    .iter()
+                    .any(|f| f.contains(&stem) || stem.contains(f.as_str()))
+            {
+                1
+            } else {
+                2
+            };
+            let beside = has(&[
+                "config",
+                "setting",
+                "diag",
+                "crash",
+                "check",
+                "language",
+                "localiz",
+                "bench",
+                "editor",
+                "tool",
+                "sendlog",
+                "agth",
+                "clean",
+                "transfer",
+                "subprocess",
+                "webengine",
+                "sysinfo",
+                "autorun",
+                "report",
+            ]);
+            if beside && alike > 0 {
+                return None;
+            }
+            let around = has(&["patch", "update", "nodvd", "launch", "startup", "boot"]);
+            let size = fs::metadata(dir.join(name)).map_or(0, |m| m.len());
+            Some((around, alike, std::cmp::Reverse(size), name))
+        })
+        .collect();
+    ranked.sort();
+    ranked.first().map(|r| r.3.clone())
+}
+
+/// Installed games at or below `dir`, for Windows itself.
+fn installed(dir: &Path, top: &Path, depth: usize, out: &mut Vec<PathBuf>) {
+    let (mut folders, mut programs) = (Vec::new(), Vec::new());
+    for entry in fs::read_dir(dir).into_iter().flatten().flatten() {
+        let (Ok(kind), Ok(name)) = (entry.file_type(), entry.file_name().into_string()) else {
+            continue;
+        };
+        if kind.is_dir() && !name.starts_with('.') && !is_support(&name) {
+            folders.push(entry.path());
+        } else if kind.is_file() && name.to_ascii_lowercase().ends_with(".exe") {
+            programs.push(name);
+        }
+    }
+    if let Some(program) = best_program(dir, top, &programs) {
+        out.push(dir.join(program));
+        return;
+    }
+    // A setup program without an uninstaller: the game is still to be installed.
+    let starts = |word: &str| {
+        programs
+            .iter()
+            .any(|p| p.to_ascii_lowercase().starts_with(word))
+    };
+    if (starts("setup") || starts("install")) && !starts("unins") {
+        return;
+    }
+    if depth < INSTALLED_DEPTH {
+        folders.sort();
+        for folder in folders {
+            installed(&folder, top, depth + 1, out);
+        }
+    }
+}
+
+/// Names for the games found in one folder: the folder's own, and what tells several
+/// of them apart.
+fn installed_names(top: &Path, programs: &[PathBuf]) -> Vec<String> {
+    let name = top.file_name().unwrap_or_default().to_string_lossy();
+    let parts: Vec<Vec<String>> = programs
+        .iter()
+        .map(|p| {
+            p.parent()
+                .and_then(|dir| dir.strip_prefix(top).ok())
+                .into_iter()
+                .flat_map(Path::components)
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect()
+        })
+        .collect();
+    let same = (0..INSTALLED_DEPTH)
+        .take_while(|&i| {
+            parts
+                .iter()
+                .all(|p| p.get(i).is_some() && p.get(i) == parts[0].get(i))
+        })
+        .count();
+    parts
+        .iter()
+        .map(|p| match p.get(same) {
+            Some(part) if programs.len() > 1 => format!("{name} · {part}"),
+            _ => name.clone().into_owned(),
+        })
+        .collect()
 }
 
 /// What the game folder at or below `dir` is. Links are not followed.
@@ -251,6 +399,7 @@ impl Core {
         self.write_watch(&watch)?;
         // Linux Ren'Py games in the same folder come from the library scan.
         if on
+            && !cfg!(windows)
             && !self
                 .with_db(|db| db.list_roots())?
                 .iter()
@@ -283,6 +432,7 @@ impl Core {
             .filter_map(|p| Some((p.clone(), crate::windows::read(&p).ok()?)))
             .collect();
         let mut found = Vec::new();
+        let mut named = BTreeMap::new();
         for folder in &watch.folders {
             let mut downloads: Vec<_> = fs::read_dir(folder)
                 .into_iter()
@@ -293,7 +443,18 @@ impl Core {
                 .collect();
             downloads.sort();
             for download in downloads {
-                classify(&download, 1, &mut found);
+                if cfg!(windows) {
+                    let mut programs = Vec::new();
+                    installed(&download, &download, 1, &mut programs);
+                    let names = installed_names(&download, &programs);
+                    for (program, name) in programs.into_iter().zip(names) {
+                        let dir = program.parent().unwrap_or(&download).to_path_buf();
+                        named.insert(program.clone(), name);
+                        found.push((dir, Folder::Windows(program)));
+                    }
+                } else {
+                    classify(&download, 1, &mut found);
+                }
             }
         }
         let mut taken: BTreeSet<String> = existing
@@ -324,12 +485,15 @@ impl Core {
                         changed = true;
                         continue;
                     }
-                    let mut name = title(&program);
+                    let mut name = named.remove(&program).unwrap_or_else(|| title(&program));
                     let mut slug = crate::windows::slug(&name).unwrap_or_default();
                     // Another version of a listed game: name it after its folder.
                     if slug.is_empty() || taken.contains(&slug) {
-                        name = folder_name(&program).unwrap_or(name);
-                        slug = crate::windows::slug(&name)?;
+                        if !cfg!(windows) {
+                            name = folder_name(&program).unwrap_or(name);
+                        }
+                        // The file needs plain letters; the name shown may have none.
+                        slug = crate::windows::slug(&name).unwrap_or_else(|_| "game".into());
                     }
                     let base = slug.clone();
                     let mut number = 2;
@@ -359,6 +523,9 @@ impl Core {
         program: &Path,
         existing: &[(PathBuf, crate::windows::Game)],
     ) -> Result<()> {
+        if cfg!(windows) {
+            return self.add_installed_game(slug, name, program);
+        }
         let home = marquee_platform::home_dir();
         let proton = most_common(existing.iter().map(|(_, g)| g.proton.clone()))
             .or_else(|| {
@@ -409,6 +576,23 @@ impl Core {
         Ok(())
     }
 
+    /// Windows runs its own games: no Proton, and saves are where the game keeps them.
+    fn add_installed_game(&self, slug: &str, name: &str, program: &Path) -> Result<()> {
+        let games = self.ensure_windows_root()?;
+        let game = crate::windows::Game {
+            schema: 1,
+            name: name.to_owned(),
+            exe: program.to_path_buf(),
+            args: Vec::new(),
+            prefix: program.parent().unwrap_or(program).to_path_buf(),
+            proton: crate::windows::NATIVE.to_owned(),
+            env: BTreeMap::new(),
+            post_exit: None,
+            tried: Vec::new(),
+        };
+        crate::windows::write_new(&games, slug, &game).map(|_| ())
+    }
+
     /// Rescan only when the watched folders hold something new. True if they did.
     pub fn check_downloads(&self) -> Result<bool> {
         let report = self.discover_downloads(false)?;
@@ -443,6 +627,95 @@ mod tests {
         let mut out = Vec::new();
         classify(root, 1, &mut out);
         out.into_iter().map(|(_, f)| f).collect()
+    }
+
+    #[test]
+    fn installed_games_are_found_where_they_are() {
+        let temp = tempfile::tempdir().unwrap();
+        let at = |p: &str| temp.path().join(p);
+        let find = |top: &str| {
+            let mut out = Vec::new();
+            installed(&at(top), &at(top), 1, &mut out);
+            let names = installed_names(&at(top), &out);
+            out.iter()
+                .map(|p| {
+                    p.strip_prefix(temp.path())
+                        .unwrap()
+                        .to_string_lossy()
+                        .replace('\\', "/")
+                })
+                .zip(names)
+                .collect::<Vec<_>>()
+        };
+        let one = |program: &str, name: &str| vec![(program.to_string(), name.to_string())];
+        // The game, not its patch, settings or launcher.
+        for file in [
+            "Moon.exe",
+            "Moon English Patch.exe",
+            "setting.exe",
+            "launcher.exe",
+        ] {
+            put(&at("Moon").join(file));
+        }
+        assert_eq!(find("Moon"), one("Moon/Moon.exe", "Moon"));
+        // Only an uninstaller on top: the program is further down, past the runtimes.
+        put(&at("Space Six/unins000.exe"));
+        put(&at("Space Six/_CommonRedist/vc.exe"));
+        put(&at("Space Six/Base/Binaries/Win64/SpaceSix.exe"));
+        assert_eq!(
+            find("Space Six"),
+            one("Space Six/Base/Binaries/Win64/SpaceSix.exe", "Space Six")
+        );
+        // Still to be installed, or no game at all.
+        put(&at("Repack/setup.exe"));
+        put(&at("Repack/bonus/viewer.exe"));
+        put(&at("Notes/readme.txt"));
+        assert!(find("Repack").is_empty() && find("Notes").is_empty());
+        // Several games in one folder.
+        put(&at("月/games/一/a.exe"));
+        put(&at("月/games/二/b.exe"));
+        assert_eq!(
+            find("月"),
+            [
+                ("月/games/一/a.exe".into(), "月 · 一".into()),
+                ("月/games/二/b.exe".into(), "月 · 二".into())
+            ]
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_game_named_in_japanese_is_listed_and_startable() {
+        let temp = tempfile::tempdir().unwrap();
+        let core = Core::open_isolated(Some(temp.path().join("library")), true).unwrap();
+        let games = temp.path().join("games");
+        for name in ["月の歌", "星の歌"] {
+            put(&games.join(name).join("start.exe"));
+        }
+        core.watch_downloads(&games, true).unwrap();
+        assert_eq!(
+            core.discover_settled(false, Duration::ZERO)
+                .unwrap()
+                .windows
+                .len(),
+            2
+        );
+        core.scan(None, None).unwrap();
+        let seen = core.snapshot().unwrap();
+        let mut titles: Vec<_> = seen.editions.iter().map(|e| e.title.as_str()).collect();
+        titles.sort();
+        assert_eq!(titles, ["星の歌", "月の歌"]);
+        assert!(seen.media.iter().all(|m| m.available));
+        // Found once; and a disk that is not connected says so.
+        assert!(core
+            .discover_settled(false, Duration::ZERO)
+            .unwrap()
+            .is_empty());
+        fs::rename(&games, temp.path().join("away")).unwrap();
+        let media = core.snapshot().unwrap().media;
+        assert!(media
+            .iter()
+            .all(|m| !m.available && m.skip_reason.as_ref().unwrap().contains("Connect its disk")));
     }
 
     #[test]

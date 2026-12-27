@@ -28,6 +28,16 @@ saves. A folder changed in the last minute waits, and a game removed from the
 library is not added again. Archives are not unpacked. Code:
 `crates/core/src/downloads.rs`.
 
+**On Windows** (2026-12-27) a watched folder holds installed games, one folder per game.
+They are listed where they are and nothing is started, copied or changed. A game is named
+after its folder; several games in one folder are listed separately. The program is the
+one named like the folder, or the largest, leaving out patchers, settings, runtimes and
+launchers. A folder with only a setup program is not listed. When the program is not
+there, the game stays in the library with a note to connect its disk. **Play** starts the
+program from its own folder. A game that asks for administrator rights is not started.
+Checked with two folders on a USB disk (88 programs in 0.9 seconds) and with a small test
+program for Play and End; the games themselves were not started.
+
 **Before uninstalling Lutris:** keep `~/Games/` (the prefixes, including
 `umu/umu-default`) and `~/.local/share/umu/` (umu's Steam runtime). Marquee does
 not offer Lutris's online install scripts, a settings editor, or Epic/GOG sign-in;

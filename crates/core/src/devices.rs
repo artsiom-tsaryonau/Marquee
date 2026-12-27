@@ -316,14 +316,16 @@ fn start_service(core: &Arc<Core>) -> Result<Service> {
     })
 }
 
-/// Paths on this computer are nobody else's business. A poster is asked for by name.
+/// Paths on this computer are nobody else's business. A poster or cover is asked for by name.
 fn without_paths(value: &mut serde_json::Value) {
     match value {
         serde_json::Value::Object(fields) => {
             fields.retain(|name, _| !matches!(name.as_str(), "folders" | "path" | "source"));
-            if let Some(serde_json::Value::String(poster)) = fields.get_mut("poster") {
-                if let Some(at) = poster.rfind(['/', '\\']) {
-                    poster.drain(..=at);
+            for picture in ["poster", "cover"] {
+                if let Some(serde_json::Value::String(path)) = fields.get_mut(picture) {
+                    if let Some(at) = path.rfind(['/', '\\']) {
+                        path.drain(..=at);
+                    }
                 }
             }
             fields.values_mut().for_each(without_paths);

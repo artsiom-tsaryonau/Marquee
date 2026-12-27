@@ -155,7 +155,13 @@ pub(crate) fn prepare(
             }
         }
     }
-    let mut argv = runners::launch_argv(&runner, &image, extra_args, fullscreen)?;
+    let mut argv = if cfg!(windows) && system == "windows" {
+        let game = crate::windows::read(&image)?;
+        let program = game.exe.to_string_lossy().into_owned();
+        [vec![program], game.args, extra_args.to_vec()].concat()
+    } else {
+        runners::launch_argv(&runner, &image, extra_args, fullscreen)?
+    };
     // Both shadPS4 builds Marquee sets up share one data folder.
     if system == "ps4" && runner.source == "marquee" && runner.id.contains("shadps4") {
         if let (Some(data), Some(serial)) = (data_dir, media.serial.as_deref()) {
@@ -286,7 +292,7 @@ pub fn launch(
     let log = data_dir
         .filter(|_| matches!(system.as_str(), "windows" | "renpy" | "ps5"))
         .map(|data| data.join("logs/launch").join(format!("{edition_id}.log")));
-    let child = spawn(&argv, xdg_config.as_deref(), log.as_deref());
+    let child = spawn(&argv, xdg_config.as_deref(), log.as_deref()).map_err(rights);
     match child {
         Ok(mut child) => {
             let identity = ProcessIdentity::read(child.id());
@@ -321,9 +327,10 @@ pub fn launch(
             let session_id = session.id.clone();
             let edition_id = session.edition_id.clone();
             let runner_id = session.runner_id.clone();
-            let windows_game = (system == "windows" && runner_kind == RunnerKind::Emulator)
-                .then(|| data_dir.map(|d| (d.join("windows"), game_file.clone())))
-                .flatten();
+            let windows_game =
+                (!cfg!(windows) && system == "windows" && runner_kind == RunnerKind::Emulator)
+                    .then(|| data_dir.map(|d| (d.join("windows"), game_file.clone())))
+                    .flatten();
             thread::spawn(move || {
                 wait_and_finish(
                     db,
@@ -396,6 +403,17 @@ fn output(log: Option<&Path>) -> (Stdio, Stdio) {
     opened.unwrap_or_else(|| (Stdio::null(), Stdio::null()))
 }
 
+/// Windows says this in its own language, and not what to do about it.
+fn rights(error: std::io::Error) -> std::io::Error {
+    const ELEVATION_REQUIRED: i32 = 740;
+    if cfg!(windows) && error.raw_os_error() == Some(ELEVATION_REQUIRED) {
+        return std::io::Error::other(
+            "This game asks for administrator rights, which Marquee does not give. Start it from its folder.",
+        );
+    }
+    error
+}
+
 fn spawn(
     argv: &[String],
     xdg_config: Option<&Path>,
@@ -415,6 +433,13 @@ fn spawn(
     marquee_platform::own_group(&mut cmd);
     if let Some(home) = xdg_config {
         cmd.env("XDG_CONFIG_HOME", home);
+    }
+    // A Windows game looks for its files where it is started.
+    if let Some(folder) = Path::new(bin)
+        .parent()
+        .filter(|p| cfg!(windows) && p.is_dir())
+    {
+        cmd.current_dir(folder);
     }
     cmd.spawn()
 }
