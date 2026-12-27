@@ -1204,7 +1204,19 @@ impl Core {
                 });
                 let info = e.info.clone().unwrap_or_default();
                 let drive = file.and_then(|m| Core::game_drive(&mut drives, &m.path));
+                let installer = e.installer.as_deref();
+                let drive = drive.or_else(|| {
+                    let path = installer?;
+                    drives.of(match path.is_file() {
+                        true => path.parent()?,
+                        false => path,
+                    })
+                });
                 let away = e.missing && drive.as_ref().is_some_and(|(_, here)| !here);
+                let told = match installer {
+                    Some(path) => path.exists(),
+                    None => !e.missing && e.wanted.is_none(),
+                };
                 let game = Listing {
                     id: e.id.clone(),
                     system: e.system.clone(),
@@ -1223,8 +1235,9 @@ impl Core {
                     description: info.description,
                     drive: drive.map(|(drive, _)| drive),
                     away,
+                    installer: installer.is_some(),
                 };
-                (game, (!e.missing || away) && e.wanted.is_none())
+                (game, told || away)
             })
             .collect())
     }

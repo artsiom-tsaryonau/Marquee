@@ -148,6 +148,7 @@ test('an offline drive and a missing file retain different recovery states', () 
   assert.equal(gameStatus(game({ rootOffline: true, mediaMissing: true })).label, 'Drive unavailable');
   assert.equal(gameStatus(game({ mediaMissing: true })).label, 'Files unavailable');
   assert.equal(gameStatus(game({ installed: false })).label, 'Not installed');
+  assert.equal(gameStatus(game({ wanted: 'owned', installer: 'D:/Moon' })).label, 'Not installed');
   assert.equal(gameStatus(game({ source: 'catalogue', installed: false })).label, 'Catalogue only');
 });
 

@@ -38,6 +38,14 @@ program from its own folder. A game that asks for administrator rights is not st
 Checked with two folders on a USB disk (88 programs in 0.9 seconds) and with a small test
 program for Play and End; the games themselves were not started.
 
+**Add one game or installer** (2026-12-27, Windows) takes one folder outside the watched
+ones. A game is added as above. When only an installer or a disc image is there, or the
+folder is kept in one named `installers`, the game is listed as **Not installed** with the folder and the disk, and nothing is started or
+unpacked. It has no Play button until the installed game is found, and then the same entry
+becomes playable. An installer of a game that is installed already is not listed. Paired
+computers are told that only the installer is there. Whether an archive is complete is not
+checked. Code: `crates/core/src/game_folders.rs`.
+
 **Before uninstalling Lutris:** keep `~/Games/` (the prefixes, including
 `umu/umu-default`) and `~/.local/share/umu/` (umu's Steam runtime). Marquee does
 not offer Lutris's online install scripts, a settings editor, or Epic/GOG sign-in;

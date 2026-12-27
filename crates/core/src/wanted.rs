@@ -24,10 +24,23 @@ pub fn ensure_table(conn: &Connection) -> Result<()> {
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS wanted (
             edition_id TEXT PRIMARY KEY,
-            status TEXT NOT NULL
+            status TEXT NOT NULL,
+            path TEXT
         );",
     )?;
+    if conn.prepare("SELECT path FROM wanted").is_err() {
+        conn.execute_batch("ALTER TABLE wanted ADD COLUMN path TEXT")?;
+    }
     Ok(())
+}
+
+/// Where the installers of games that are not installed are kept.
+pub fn installers(db: &Db) -> Result<BTreeMap<String, String>> {
+    let mut stmt = db
+        .conn
+        .prepare("SELECT edition_id, path FROM wanted WHERE path IS NOT NULL")?;
+    let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 pub fn statuses(db: &Db) -> Result<BTreeMap<String, String>> {

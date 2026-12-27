@@ -618,6 +618,7 @@ pub fn snapshot_editions(db: &Db) -> Result<Vec<Edition>> {
     let covers: BTreeMap<String, String> = db.list_cover_paths()?.into_iter().collect();
     let infos = crate::romfacts::list(db)?;
     let wanted = crate::wanted::statuses(db)?;
+    let installers = crate::wanted::installers(db)?;
     let mut editions = db
         .list_editions()?
         .into_iter()
@@ -646,6 +647,7 @@ pub fn snapshot_editions(db: &Db) -> Result<Vec<Edition>> {
                 cover_path: covers.get(&row.id).map(PathBuf::from),
                 info: infos.get(&row.id).cloned(),
                 wanted: wanted.get(&row.id).cloned(),
+                installer: installers.get(&row.id).map(PathBuf::from),
                 id: row.id,
                 system: row.system,
                 title: row

@@ -41,6 +41,14 @@
     await app.api.windowsWatch(folder, true);
     await check();
   });
+  const addFolder = () => run('Reading the folder…', async () => {
+    const folder = await app.api.pickRoot('Choose the folder of one game or its installer');
+    if (!folder) return;
+    const added = await app.api.windowsAddFolder(folder);
+    const names = added.names.join(', ');
+    notice = added.known ? `${names} is in your library already.` : added.installed ? `Added ${names}.` : `Listed ${names} as not installed.`;
+    await app.refreshImportedGames();
+  });
   const choose = () => run('', async () => {
     const path = await app.api.pickExecutable();
     if (!path) return;
@@ -71,6 +79,7 @@
   {:else}<p>No folder is watched yet.</p>{/each}
   <div class="actions">
     <button class="btn glass small" data-nav disabled={!!busy} onclick={watch}><Icon name="folder" size={15} />{app.linuxOnly ? 'Add a game folder' : 'Watch a folder'}</button>
+    {#if app.linuxOnly}<button class="btn glass small" data-nav disabled={!!busy} title="An installer is listed as not installed; it is not started" onclick={addFolder}><Icon name="plus" size={15} />Add one game or installer</button>{/if}
     {#if status?.watched.length}<button class="btn glass small" data-nav disabled={!!busy} onclick={() => run('Looking for games…', check)}><Icon name="refresh" size={15} />Check now</button>{/if}
   </div>
   {#if report?.unclear.length}

@@ -42,14 +42,14 @@
   <h3 id="where-it-is">Where it is</h3>
   <ul>
     {#if here}
-      <li><span class="dot on" aria-hidden="true"></span><div><strong>This computer</strong><span>{game.wanted || game.mediaMissing || game.rootOffline ? 'No files here at the moment' : 'Files are here'}{drive ? ` · ${drive}` : ''}</span></div>
+      <li><span class="dot on" aria-hidden="true"></span><div><strong>This computer</strong><span>{game.installer ? 'Not installed, only its installer is here' : game.wanted || game.mediaMissing || game.rootOffline ? 'No files here at the moment' : 'Files are here'}{drive ? ` · ${drive}` : ''}</span></div>
         {#if linkedHere && own}<button class="btn glass small" data-nav disabled={busy} onclick={() => unlink(own!)}>Unlink</button>{/if}</li>
     {/if}
     {#each entry?.copies ?? [] as copy (`${copy.computer}:${copy.game}`)}
       {@const computer = computers.find((c) => c.id === copy.computer)}
       <li><span class="dot" class:on={computer?.online} aria-hidden="true"></span>
         <div><strong>{computerLabel(copy.computer, computers)}</strong>
-          <span>{computer?.online ? 'Online' : `Offline · last seen ${seen(computer?.seen_at ?? 0)}`}{copy.drive ? ` · ${copy.drive}${copy.away ? ', not connected' : ''}` : ''}{copy.bytes ? ` · ${bytes(copy.bytes)}` : ''}{cleanTitle(copy.title) !== cleanTitle(game.title) ? ` · “${cleanTitle(copy.title)}”` : ''}</span></div>
+          <span>{computer?.online ? 'Online' : `Offline · last seen ${seen(computer?.seen_at ?? 0)}`}{copy.drive ? ` · ${copy.drive}${copy.away ? ', not connected' : ''}` : ''}{copy.installer ? ' · Only the installer' : ''}{copy.bytes ? ` · ${bytes(copy.bytes)}` : ''}{cleanTitle(copy.title) !== cleanTitle(game.title) ? ` · “${cleanTitle(copy.title)}”` : ''}</span></div>
         {#if copy.linked && !linkedHere}<button class="btn glass small" data-nav disabled={busy} aria-label={`Unlink the copy on ${computerLabel(copy.computer, computers)}`} onclick={() => unlink({ computer: copy.computer, game: copy.game })}>Unlink</button>{/if}
       </li>
     {/each}

@@ -75,6 +75,7 @@ const CHANGES_LIBRARY: &[&str] = &[
     "uninstall_pcsx2",
     "unlink_catalogue",
     "windows_add",
+    "windows_add_folder",
     "windows_watch",
 ];
 
@@ -136,6 +137,10 @@ fn run(core: &Arc<Core>, cmd: &str, args: Value) -> Result<Value> {
             }
             out(report)
         }
+        "windows_add_folder" => out(core.add_game_folder(
+            &PathBuf::from(text(&args, "path")?),
+            maybe(&args, "name").as_deref(),
+        )?),
         "windows_add" => {
             let proton = text(&args, "proton")?;
             out(core.add_windows_game(

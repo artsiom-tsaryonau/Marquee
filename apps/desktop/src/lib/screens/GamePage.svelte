@@ -154,7 +154,8 @@
         <span>Your choice is remembered. Playtime and saves belong to this installation.</span>
       </div>
     {/if}
-    {#if g.wanted}<p class="tagline" role="status">{g.wanted === 'wishlist' ? 'On your wishlist.' : 'You own this game.'} Play unlocks when a file for it is added: scan a folder that contains it, or use archive intake. It attaches to this entry automatically.</p>{/if}
+    {#if g.installer}<p class="tagline" role="status">Not installed. The installer is in {g.installer}{app.shared?.drives[g.id] ? `, on ${app.shared.drives[g.id]}` : ''}. Once you have installed the game, Marquee finds it in your game folders and this entry becomes playable.</p>
+    {:else if g.wanted}<p class="tagline" role="status">{g.wanted === 'wishlist' ? 'On your wishlist.' : 'You own this game.'} Play unlocks when a file for it is added: scan a folder that contains it, or use archive intake. It attaches to this entry automatically.</p>{/if}
     {#if offline && share}<p class="tagline" role="status">{transferLine(share)}</p>{/if}
     {#if offline && (g.mediaIssue || g.setupState === 'runner_missing')}<p class="tagline" role="status">{g.mediaIssue || `${emulator} ${app.linuxOnly ? 'needs Linux for now, so this game cannot start on this computer.' : 'is not installed or available for this platform. Open Tools to set it up.'}`}</p>{/if}
   </div>
@@ -163,7 +164,7 @@
     <div class="actions game-actions">
       {#if g.wanted}
         <button class="btn primary" data-nav onclick={() => app.addGames()}><Icon name="folder" /> Add game files</button>
-        <button class="btn glass" data-nav onclick={() => app.setWantedStatus(g, g.wanted === 'wishlist' ? 'owned' : 'wishlist')}>{g.wanted === 'wishlist' ? 'I own this' : 'Move to wishlist'}</button>
+        {#if !g.installer}<button class="btn glass" data-nav onclick={() => app.setWantedStatus(g, g.wanted === 'wishlist' ? 'owned' : 'wishlist')}>{g.wanted === 'wishlist' ? 'I own this' : 'Move to wishlist'}</button>{/if}
         <button class="btn glass" data-nav onclick={() => app.removeWantedGame(g)}><Icon name="x" /> Remove</button>
       {:else if g.source === 'catalogue'}
         <p class="catalogue-note" role="status">Not in your library — catalogue discovery only. Open the source page from the facts panel when you want to browse Vimm’s Lair.</p>

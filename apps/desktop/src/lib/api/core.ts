@@ -54,6 +54,7 @@ export function commands(call: Call): Omit<LibraryApi, 'kind' | 'pickRoot' | 'su
     windowsSetGameProton: (editionId, proton) => call('windows_set_game_proton', { edition_id: editionId, proton }),
     windowsWatch: (folder, on) => call('windows_watch', { folder, on }),
     windowsCheckDownloads: () => call('windows_check_downloads'),
+    windowsAddFolder: (path) => call('windows_add_folder', { path }),
     windowsAdd: (exe, name, proton) => call('windows_add', { exe, name, proton }),
     packageJobStatus: () => call('package_job_status'),
     packageJobStart: (action, source, target) => call('package_job_start', { action, source, target: target ?? null }),

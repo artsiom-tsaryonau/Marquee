@@ -46,6 +46,8 @@ export interface GameEntry {
   players?: number;
   /** A game added without files; Play is disabled until a matching file is scanned. */
   wanted?: 'wishlist' | 'owned';
+  /** Not installed: where its installer is kept. */
+  installer?: string;
   developer?: string;
   publisher?: string;
   /** Plain text, from TheGamesDB. */

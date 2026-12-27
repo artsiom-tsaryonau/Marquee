@@ -5,7 +5,7 @@ const { byLikeness, computerLabel, elsewhere, gamesElsewhere, mediaElsewhere, pl
 const { canPlay, gameStatus } = await import('../src/lib/presentation');
 
 const pc = (id, name, os, more = {}) => ({ id, name, os, online: true, seen_at: 1, same_as: null, ended: false, games: 1, ...more });
-const copy = (computer, game = 'g') => ({ computer, game, title: 'Game', bytes: 1, linked: false, drive: null, away: false });
+const copy = (computer, game = 'g') => ({ computer, game, title: 'Game', bytes: 1, linked: false, drive: null, away: false, installer: false });
 const shared = (id, copies, local = []) => ({ id, local, copies, cover_path: null, system: 'gb', title: 'Game', serial: null, region: null, bytes: 1, discs: 0, year: null, genre: null, developer: null, publisher: null, players: null, description: null });
 
 test('a computer with two systems is named once, with the system of each copy', () => {

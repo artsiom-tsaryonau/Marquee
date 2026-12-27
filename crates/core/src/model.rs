@@ -173,6 +173,9 @@ pub struct Edition {
     /// `wishlist` or `owned` for a game that has no files yet.
     #[serde(default)]
     pub wanted: Option<String>,
+    /// Where the installer of a game that is not installed is kept.
+    #[serde(default)]
+    pub installer: Option<PathBuf>,
     /// For a later disc of a multi-disc game: the first disc's edition.
     #[serde(default)]
     pub disc_of: Option<String>,

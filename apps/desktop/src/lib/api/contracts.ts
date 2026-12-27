@@ -82,6 +82,8 @@ export interface Edition {
   info?: GameInfo | null;
   /** `wishlist` or `owned` for a game that has no files yet. */
   wanted?: 'wishlist' | 'owned' | null;
+  /** Where the installer of a game that is not installed is kept. */
+  installer?: string | null;
   /** For a later disc of a multi-disc game: the first disc's edition. */
   disc_of?: string | null;
   /** On the first disc of a multi-disc game: how many discs it has. */
@@ -544,6 +546,8 @@ export interface LibraryApi {
   windowsSetGameProton(editionId: string, proton: string): Promise<GameProton>;
   windowsWatch(folder: string, on: boolean): Promise<string[]>;
   windowsCheckDownloads(): Promise<DownloadReport>;
+  /** Adds the game in a folder, or lists it as not installed when only its installer is there. */
+  windowsAddFolder(path: string): Promise<{ names: string[]; installed: boolean; known: boolean; drive: string | null }>;
   windowsAdd(exe: string, name: string, proton: string): Promise<string>;
   packageJobStatus(): Promise<PackageJobStatus>;
   packageJobStart(action: PackageAction, source: string, target?: string): Promise<void>;
@@ -861,7 +865,7 @@ export interface FoundComputer { name: string; address: string }
 export interface ComputerLook { name: string; address: string; fingerprint: string; check: string }
 /** A game on one computer; `computer` is empty for this one. */
 export interface GamePlace { computer: string; game: string }
-export interface SharedCopy { computer: string; game: string; title: string; bytes: number; linked: boolean; drive: string | null; away: boolean }
+export interface SharedCopy { computer: string; game: string; title: string; bytes: number; linked: boolean; drive: string | null; away: boolean; installer: boolean }
 export interface SharedGame {
   id: string; local: string[]; copies: SharedCopy[]; cover_path: string | null;
   system: string; title: string; serial: string | null; region: string | null; bytes: number; discs: number;

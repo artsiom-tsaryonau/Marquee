@@ -32,6 +32,8 @@ pub struct Listing {
     pub drive: Option<Drive>,
     /// Its disk is not connected.
     pub away: bool,
+    /// Only its installer is there.
+    pub installer: bool,
 }
 
 impl Listing {
@@ -76,6 +78,7 @@ pub struct Copy {
     /// The disk it is on there.
     pub drive: Option<String>,
     pub away: bool,
+    pub installer: bool,
     #[serde(skip)]
     pub cover: Option<String>,
 }
@@ -183,6 +186,7 @@ pub(super) fn merge(
                         linked: linked.contains(at),
                         drive: game.drive.as_ref().map(ToString::to_string),
                         away: game.away,
+                        installer: game.installer,
                         cover: game.cover.clone(),
                     }
                 })

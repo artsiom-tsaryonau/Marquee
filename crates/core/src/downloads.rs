@@ -182,6 +182,7 @@ fn best_program(dir: &Path, top: &Path, names: &[String]) -> Option<String> {
                 "agth",
                 "clean",
                 "transfer",
+                "decrypt",
                 "subprocess",
                 "webengine",
                 "sysinfo",
@@ -200,6 +201,20 @@ fn best_program(dir: &Path, top: &Path, names: &[String]) -> Option<String> {
     ranked.first().map(|r| r.3.clone())
 }
 
+/// The games installed in one folder, and their names.
+pub(crate) fn installed_in(folder: &Path) -> Vec<(PathBuf, String)> {
+    let mut programs = Vec::new();
+    installed(folder, folder, 1, &mut programs);
+    let programs = without_twins(programs);
+    let names = installed_names(folder, &programs);
+    programs.into_iter().zip(names).collect()
+}
+
+/// `Moon Base · Win64` is the game `Moon Base`.
+pub(crate) fn title_of(name: &str) -> String {
+    name.split(" · ").next().unwrap_or(name).to_owned()
+}
+
 /// Installed games at or below `dir`, for Windows itself.
 fn installed(dir: &Path, top: &Path, depth: usize, out: &mut Vec<PathBuf>) {
     let (mut folders, mut programs) = (Vec::new(), Vec::new());
@@ -209,8 +224,18 @@ fn installed(dir: &Path, top: &Path, depth: usize, out: &mut Vec<PathBuf>) {
         };
         if kind.is_dir() && !name.starts_with('.') && !is_support(&name) {
             folders.push(entry.path());
-        } else if kind.is_file() && name.to_ascii_lowercase().ends_with(".exe") {
-            programs.push(name);
+        } else if kind.is_file() {
+            let lower = name.to_ascii_lowercase();
+            // The game's disc: what lies beside it is a patch.
+            if [".iso", ".mds", ".mdf", ".nrg"]
+                .iter()
+                .any(|e| lower.ends_with(e))
+            {
+                return;
+            }
+            if lower.ends_with(".exe") && !crate::game_folders::unpacks(dir, &name) {
+                programs.push(name);
+            }
         }
     }
     if let Some(program) = best_program(dir, top, &programs) {
@@ -461,11 +486,7 @@ impl Core {
             downloads.sort();
             for download in downloads {
                 if cfg!(windows) {
-                    let mut programs = Vec::new();
-                    installed(&download, &download, 1, &mut programs);
-                    let programs = without_twins(programs);
-                    let names = installed_names(&download, &programs);
-                    for (program, name) in programs.into_iter().zip(names) {
+                    for (program, name) in installed_in(&download) {
                         let dir = program.parent().unwrap_or(&download).to_path_buf();
                         named.insert(program.clone(), name);
                         found.push((dir, Folder::Windows(program)));
@@ -611,6 +632,44 @@ impl Core {
         crate::windows::write_new(&games, slug, &game).map(|_| ())
     }
 
+    /// Give the programs of one folder their library entries. Returns their names and
+    /// whether all of them were there before.
+    pub(crate) fn add_programs(
+        &self,
+        programs: Vec<(PathBuf, String)>,
+        name: Option<&str>,
+    ) -> Result<(Vec<String>, bool)> {
+        let games = self.ensure_windows_root()?;
+        let existing: Vec<crate::windows::Game> = fs::read_dir(&games)?
+            .flatten()
+            .filter_map(|e| crate::windows::read(&e.path()).ok())
+            .collect();
+        let mut watch = self.read_watch()?;
+        let (mut names, mut known) = (Vec::new(), true);
+        let one = programs.len() == 1;
+        for (program, found) in programs {
+            if let Some(game) = existing.iter().find(|g| g.exe.parent() == program.parent()) {
+                names.push(game.name.clone());
+                continue;
+            }
+            known = false;
+            let name = name.filter(|_| one).map_or(found, str::to_owned);
+            let base = crate::windows::slug(&name).unwrap_or_else(|_| "game".into());
+            let slug = (1..)
+                .map(|n| match n {
+                    1 => base.clone(),
+                    n => format!("{base}-{n}"),
+                })
+                .find(|slug| !games.join(format!("{slug}.mqwin")).exists())
+                .unwrap_or(base);
+            self.add_installed_game(&slug, &name, &program)?;
+            watch.seen.insert(program);
+            names.push(name);
+        }
+        self.write_watch(&watch)?;
+        Ok((names, known))
+    }
+
     /// Rescan only when the watched folders hold something new. True if they did.
     pub fn check_downloads(&self) -> Result<bool> {
         let report = self.discover_downloads(false)?;
@@ -673,6 +732,7 @@ mod tests {
             "Moon English Patch.exe",
             "setting.exe",
             "launcher.exe",
+            "Asset Decrypter.exe",
         ] {
             put(&at("Moon").join(file));
         }

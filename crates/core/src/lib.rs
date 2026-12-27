@@ -28,6 +28,7 @@ pub mod film_speech;
 pub mod film_tracks;
 pub mod films;
 pub mod game_folder;
+mod game_folders;
 mod game_images;
 pub mod game_media;
 mod game_version;
