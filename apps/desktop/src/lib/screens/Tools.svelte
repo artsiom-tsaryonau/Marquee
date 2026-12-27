@@ -54,7 +54,6 @@
   /** `bios:<system>` while an irreversible removal waits for a second click. */
   let biosConfirm = $state<string | null>(null);
 
-  const linuxOnly = $derived(app.build?.os === 'windows');
   const lutrisOn = $derived(!!app.lutrisSource?.config.enabled);
   const biosBySystem = $derived(
     [...new Set(app.bios.map((b) => b.system))].map((system) => ({
@@ -223,7 +222,7 @@
   </div>
 
   {#if app.launcherError}<div class="empty glass-panel" role="alert"><p>{app.launcherError}</p><button class="btn glass" data-nav onclick={() => app.loadLaunchers()}>Try again</button></div>{/if}
-  {#if linuxOnly}<div class="empty glass-panel" role="note"><p>Emulators and native ports need Linux for now. On Windows, Marquee keeps your library and plays films, music and pictures.</p></div>{/if}
+  {#if app.linuxOnly}<div class="empty glass-panel" role="note"><p>Emulators and native ports need Linux for now. On Windows, Marquee keeps your library and plays films, music and pictures.</p></div>{/if}
   <div class="tool-grid">
     {#each items as item (item.key)}
       {#if item.t === 'emulator'}
@@ -235,11 +234,11 @@
           icon={app.artReady >= 0 ? coverSrc(e.icon) : undefined} ready={item.ready} {busy} onopen={() => (app.emulatorDialogId = e.id)}>
           {#snippet actions()}
             {#if e.status === 'not_installed'}
-              <button class="btn primary small" data-nav disabled={!!busy || linuxOnly} onclick={() => app.installEmulator(e)}><Icon name="download" size={15} />{busy ? (e.setup_build ? 'Setting up…' : 'Installing…') : e.setup_build ? 'Set up' : e.source_build ? 'Build from source' : 'Install'}</button>
+              <button class="btn primary small" data-nav disabled={!!busy || app.linuxOnly} onclick={() => app.installEmulator(e)}><Icon name="download" size={15} />{busy ? (e.setup_build ? 'Setting up…' : 'Installing…') : e.setup_build ? 'Set up' : e.source_build ? 'Build from source' : 'Install'}</button>
             {:else}
               <button class="btn primary small" data-nav disabled={!!busy} onclick={() => app.openEmulator(e)}><Icon name="play" size={15} />Open</button>
             {/if}
-            {#if e.status==='update'}<button class="btn glass small" data-nav disabled={!!busy} onclick={()=>app.installEmulator(e)}>Update</button>{/if}
+            {#if e.status==='update'}<button class="btn glass small" data-nav disabled={!!busy || app.linuxOnly} onclick={()=>app.installEmulator(e)}>Update</button>{/if}
             <button class="btn glass small" data-nav disabled={!!busy} onclick={() => (app.emulatorDialogId = e.id)}><Icon name="settings" size={15} />Configure</button>
           {/snippet}
         </ToolCard>
@@ -251,7 +250,7 @@
           glyph="puzzle" ready={item.ready} busy={app.portBusy[p.id]} onopen={() => (app.portDialogId = p.id)}>
           {#snippet actions()}
             {#if app.portErrors[p.id]}<p class="error" role="alert">{app.portErrors[p.id]}</p>{/if}
-            <button class="btn primary small" data-nav disabled={p.id in app.portBusy || linuxOnly} onclick={() => app.runPortAction(p)}>{p.id in app.portBusy ? 'Working…' : portAction(p).label}</button>
+            <button class="btn primary small" data-nav disabled={p.id in app.portBusy || app.linuxOnly} onclick={() => app.runPortAction(p)}>{p.id in app.portBusy ? 'Working…' : portAction(p).label}</button>
             <button class="btn glass small" data-nav onclick={() => (app.portDialogId = p.id)}><Icon name="settings" size={15} />Configure</button>
           {/snippet}
         </ToolCard>

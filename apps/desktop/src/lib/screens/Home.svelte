@@ -30,7 +30,7 @@
     void app.api.playSummary?.().then((summary) => { weekSeconds = summary.week_seconds; }).catch(() => {});
   });
   const stats = $derived([
-    { n: unique(personal).length, label: 'games in your library' },
+    { n: unique(personal).length, label: app.shared?.computers.length ? 'games on this computer' : 'games in your library' },
     { n: unique(personal.filter((g) => g.lastPlayed || g.playtimeMin)).length, label: 'played' },
     { n: favorites.length, label: 'favourites' },
   ].filter((x) => x.n > 0));
@@ -129,7 +129,7 @@
           {#if g.wanted}
             <button class="btn primary" data-nav onclick={() => app.addGames()}><Icon name="folder" /> Add game files</button>
           {:else if g.setupState === 'runner_missing'}
-            {#if g.platform === 'ps2'}<InstallMenu tone="primary" />{:else}<button class="btn primary" data-nav onclick={() => app.go('tools')}>Set up {g.platform === 'ps1' ? 'DuckStation' : g.platform === 'genesis' ? 'BlastEm' : g.platform === 'ds' ? 'melonDS' : g.platform === 'neogeo' ? 'FinalBurn Neo' : 'emulator'}</button>{/if}
+            {#if app.linuxOnly}<button class="btn primary" disabled>Play</button>{:else if g.platform === 'ps2'}<InstallMenu tone="primary" />{:else}<button class="btn primary" data-nav onclick={() => app.go('tools')}>Set up {g.platform === 'ps1' ? 'DuckStation' : g.platform === 'genesis' ? 'BlastEm' : g.platform === 'ds' ? 'melonDS' : g.platform === 'neogeo' ? 'FinalBurn Neo' : 'emulator'}</button>{/if}
           {:else}
             <button
               class="btn primary"

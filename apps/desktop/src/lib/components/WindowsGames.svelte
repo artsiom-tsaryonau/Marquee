@@ -61,6 +61,8 @@
 
 <section class="glass-panel windows" aria-label="Windows and Ren'Py games">
   <h2>Windows and Ren'Py games</h2>
+  {#if app.linuxOnly}<p>Marquee cannot add or start Windows and Ren'Py games on Windows yet.</p>
+  {:else}
   <p>Marquee runs Windows games with its own Proton. Games you unpack into a watched folder appear by themselves; Ren'Py games with a Linux script run natively. These games are not sandboxed.</p>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   {#if busy}<p role="status">{busy}</p>{:else if notice}<p role="status">{notice}</p>{/if}
@@ -87,10 +89,12 @@
       <button class="btn primary small" data-nav disabled={!!busy || !name.trim() || !proton}>Add game</button>
     </form>
   {/if}
+  {/if}
 </section>
 
 <style>
   .windows { display:grid; gap:10px; min-width:0; padding:20px; border-radius:12px; }
+  h2 { margin:0; font-size:var(--font-section-title); }
   h3 { margin:8px 0 0; font-size:13px; }
   p, li { color:var(--text-dim); font-size:12px; line-height:1.6; margin:0; overflow-wrap:anywhere; }
   code { font-size:11px; color:var(--text-soft); overflow-wrap:anywhere; }

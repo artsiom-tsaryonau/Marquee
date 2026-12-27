@@ -25,7 +25,7 @@ test('only games without a copy here become entries, and they cannot be played h
   const games = gamesElsewhere({ name: 'here', os: 'windows', computers, linked: [], games: [shared('computer:b:1', [copy('b', '1')]), shared('computer:b:2', [copy('b', '2')], ['mine'])] });
   assert.deepEqual(games.map((game) => game.id), ['computer:b:1']);
   assert.equal(canPlay(games[0]), false);
-  assert.deepEqual(gameStatus(games[0]), { label: 'On studio · offline', tone: 'dim' });
+  assert.deepEqual(gameStatus(games[0]), { label: 'Offline · studio', tone: 'dim' });
 });
 
 test('likely matches come first', () => {

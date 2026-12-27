@@ -47,19 +47,19 @@
           }}
           onerror={() => { failedUrl = imageUrl; }} />
       {:else}
-        <div class="fallback">
+        <div class="fallback" class:badged={!!status}>
           <div class="fallback-symbols" aria-hidden="true"><PlatformIcon platform={game.platform} size={36} /><span class="game-initials">{gameInitials(cleanTitle(game.title))}</span></div>
           {#if !showTitle}<span class="fallback-title">{cleanTitle(game.title)}</span>{/if}
           {#if !platformContext}<span class="plat">{platformLabel[game.platform]}</span>{/if}
           <span class="missing-label">No cover</span>
         </div>
       {/if}
+      {#if game.source !== 'computer'}<span class="source" title={gameSourceLabel(game)}>{#if hasMark(game.source)}<Mark id={game.source} size={14} /><span class="sr">{gameSourceLabel(game)}</span>{:else}{gameSourceLabel(game)}{/if}</span>{/if}
+      {#if game.favorite}<span class="fav"><Icon name="star" size={14} filled /></span>{/if}
+      {#if status}
+        <span class="status {status.tone}" title={status.label}>{status.label}</span>
+      {/if}
     </div>
-    {#if game.source !== 'computer'}<span class="source" title={gameSourceLabel(game)}>{#if hasMark(game.source)}<Mark id={game.source} size={14} /><span class="sr">{gameSourceLabel(game)}</span>{:else}{gameSourceLabel(game)}{/if}</span>{/if}
-    {#if game.favorite}<span class="fav"><Icon name="star" size={14} filled /></span>{/if}
-    {#if status}
-      <span class="status {status.tone}">{status.label}</span>
-    {/if}
   </button>
   </div>
   {#if showTitle}
@@ -128,6 +128,7 @@
     padding: 20px 12px;
     text-align: center;
   }
+  .fallback.badged { gap: 8px; padding-bottom: 40px; }
   .fallback-title {
     font-size: 14px;
     font-weight: 700;
@@ -165,6 +166,9 @@
     font-size: var(--font-caption);
     text-transform: none;
     letter-spacing: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .status.ok {
     background: rgb(52 211 153 / 0.85);
@@ -183,8 +187,8 @@
     color: #fff;
   }
   .status.dim {
-    background: rgb(0 0 0 / 0.45);
-    color: rgb(255 255 255 / 0.75);
+    background: rgb(0 0 0 / 0.6);
+    color: rgb(255 255 255 / 0.85);
   }
   .fav {
     position: absolute;

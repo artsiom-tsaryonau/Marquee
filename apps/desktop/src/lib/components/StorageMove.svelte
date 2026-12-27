@@ -85,6 +85,7 @@
 <style>
   section { padding:20px; border-radius:12px; display:grid; gap:14px; min-width:0; }
   header { display:flex; justify-content:space-between; gap:16px; }
+  header > :global(svg) { flex:none; }
   h3 { margin:0; font-size:14px; }
   p { color:var(--text-dim); font-size:12px; line-height:1.6; margin:4px 0 0; }
   .manager-status { display:flex; justify-content:space-between; gap:12px; align-items:center; flex-wrap:wrap; font-size:12px; }

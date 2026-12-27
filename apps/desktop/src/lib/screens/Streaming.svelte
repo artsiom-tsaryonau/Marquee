@@ -52,10 +52,12 @@
 </script>
 
 <div class="streaming">
+  {#if app.linuxOnly}<header><div><h1>Streaming</h1><p>Marquee streams games on Linux only for now.</p></div></header>
+  {:else}
   <header><div><h1>Streaming</h1><p>Play games from your local host in a separate viewer.</p></div><button class="btn glass" data-nav disabled={controls.busy||refreshing} onclick={refreshAll}>Refresh</button></header>
   {#if controls.refreshError}<p class="error" role="alert">{controls.refreshError}</p>{/if}
   {#if controls.error}<p class="error" role="alert">{controls.error}</p>{/if}
-  {#if !snapshot}<p aria-live="polite">{controls.busy ? 'Checking streaming…' : 'Streaming status unavailable. Try Refresh.'}</p>
+  {#if !snapshot}<p aria-live="polite">{controls.refreshError ? 'Streaming status unavailable. Try Refresh.' : 'Checking streaming…'}</p>
   {:else}
     {#if overview}<section class="glass-panel panel overview" aria-label="Streaming readiness">
       <span class="eyebrow">STREAMING STATUS</span><h2 aria-live="polite">{overview.title}</h2><p>{overview.text}</p>
@@ -149,6 +151,7 @@
       <p class="hint">This builds the reviewed Wolf image used by library streaming. It does not start a host. Use Stream on a supported game for that.</p>
     </section>
     </details>
+  {/if}
   {/if}
 </div>
 

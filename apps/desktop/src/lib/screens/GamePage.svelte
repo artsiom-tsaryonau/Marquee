@@ -156,7 +156,7 @@
     {/if}
     {#if g.wanted}<p class="tagline" role="status">{g.wanted === 'wishlist' ? 'On your wishlist.' : 'You own this game.'} Play unlocks when a file for it is added: scan a folder that contains it, or use archive intake. It attaches to this entry automatically.</p>{/if}
     {#if offline && share}<p class="tagline" role="status">{transferLine(share)}</p>{/if}
-    {#if offline && (g.mediaIssue || g.setupState === 'runner_missing')}<p class="tagline" role="status">{g.mediaIssue || `${emulator} is not installed or available for this platform. Open Tools to set it up.`}</p>{/if}
+    {#if offline && (g.mediaIssue || g.setupState === 'runner_missing')}<p class="tagline" role="status">{g.mediaIssue || `${emulator} ${app.linuxOnly ? 'needs Linux for now, so this game cannot start on this computer.' : 'is not installed or available for this platform. Open Tools to set it up.'}`}</p>{/if}
   </div>
 
   <div class="launch-toolbar">
@@ -171,7 +171,8 @@
         <p class="catalogue-note" role="status">The files are on {g.elsewhere?.label ?? 'another computer'}{g.elsewhere?.online === false ? ', which is off at the moment' : ''}. Start the game there.</p>
       {:else if g.launchPending}<button class="btn glass" data-nav disabled title={g.launchPending}><Icon name="play"/>Launch pending</button>
       {:else if offline && g.setupState === 'runner_missing'}
-        {#if g.platform === 'ps2'}<InstallMenu tone="primary" />
+        {#if app.linuxOnly}<button class="btn primary" disabled><Icon name="play" /> Play</button>
+        {:else if g.platform === 'ps2'}<InstallMenu tone="primary" />
         {:else}<button class="btn primary" data-nav onclick={() => app.go('tools')}><Icon name="settings" /> Set up {g.platform === 'ps1' ? 'DuckStation' : g.platform === 'genesis' ? 'BlastEm' : g.platform === 'ds' ? 'melonDS' : g.platform === 'neogeo' ? 'FinalBurn Neo' : 'emulator'}</button>{/if}
       {:else if app.playingId === g.id}
         <button class="btn primary" data-nav onclick={() => app.stopGame()}><Icon name="x" size={22} /> {app.stopping ? 'Force stop now' : 'Stop game'}</button>
@@ -342,6 +343,7 @@
 
   .edit-game { position: absolute; top: 18px; right: var(--gutter); }
   .title-editor { display: grid; gap: 12px; } .rename-actions { display: flex; gap: 8px; }
+  .facts :global(.setup) { margin-top: 14px; }
   .side-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
   .identity { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
   .identity h4 { font-size: 13px; margin: 0 0 14px; } .identifier { overflow-wrap: anywhere; font-family: ui-monospace,monospace; font-size: 11px; }
@@ -349,7 +351,7 @@
   .muted { color: var(--text-dim); }
   .main { min-width: 0; } .main :global(.soundtrack), .main :global(.media-library) { padding: 0; max-width: none; } .main :global(.media-sections) { padding: 0 0 18px; max-width: none; }
 
-  .feature-layout { display: grid; grid-template-columns: minmax(0,1fr) var(--details-rail); gap: 28px; padding: 0 var(--gutter) 24px; max-width: 1500px; margin: 0 auto; }
+  .feature-layout { display: grid; grid-template-columns: minmax(0,1fr) var(--details-rail); gap: 28px; padding: 16px var(--gutter) 24px; max-width: 1500px; margin: 0 auto; }
   .feature-summary { min-width: 0; padding: 4px 0; }
   .summary-cover { width: 100%; max-height: 165px; object-fit: contain; object-position: left; margin-bottom: 12px; }
   .short-description { font-size: var(--font-body); line-height: 1.65; color: var(--text-soft); margin: 0 0 20px; max-width: 65ch; }

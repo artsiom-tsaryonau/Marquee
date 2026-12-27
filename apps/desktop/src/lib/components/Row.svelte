@@ -56,7 +56,8 @@
   }
   .heading { display:flex; align-items:center; justify-content:space-between; gap:16px; padding-right:var(--gutter); }
   .row-actions { display:flex; gap:6px; }
-  .row-actions button { border:1px solid var(--line); background:var(--field); color:var(--text); border-radius:8px; min-width:36px; min-height:32px; cursor:pointer; font:inherit; }
+  .row-actions button { border:1px solid var(--line); background:var(--field); color:var(--text); border-radius:8px; min-width:36px; min-height:32px; cursor:pointer; font:inherit; font-size:13px; }
+  .row-actions .view-all { padding:0 12px; font-weight:600; }
   :global([data-mode='big']) .row-actions button { min-width:48px; min-height:48px; }
   h2 {
     display: flex; align-items: center; gap: 10px;

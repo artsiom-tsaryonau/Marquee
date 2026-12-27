@@ -142,10 +142,10 @@
         {#if busy}<span class="busy" role="status">{busy}</span>{/if}
         <span class="spacer"></span>
         {#if e.status === 'not_installed'}
-          <button class="btn primary small" data-nav disabled={!!busy || startingBuild} onclick={() => e.source_build ? build() : app.installEmulator(e)}><Icon name="download" size={15} />{e.setup_build ? 'Set up' : e.source_build ? 'Build from source' : 'Install'}</button>
+          <button class="btn primary small" data-nav disabled={!!busy || startingBuild || app.linuxOnly} onclick={() => e.source_build ? build() : app.installEmulator(e)}><Icon name="download" size={15} />{e.setup_build ? 'Set up' : e.source_build ? 'Build from source' : 'Install'}</button>
         {:else}
           <button class="btn primary small" data-nav disabled={!!busy} onclick={() => app.openEmulator(e)}><Icon name="play" size={15} />Open</button>
-          {#if e.status === 'update'}<button class="btn glass small" data-nav disabled={!!busy} onclick={() => e.source_build ? build() : app.installEmulator(e)}>Update</button>{/if}
+          {#if e.status === 'update'}<button class="btn glass small" data-nav disabled={!!busy || app.linuxOnly} onclick={() => e.source_build ? build() : app.installEmulator(e)}>Update</button>{/if}
         {/if}
       </div>
 

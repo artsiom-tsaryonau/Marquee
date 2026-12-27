@@ -221,6 +221,7 @@ h1, h2, h3, h4 { line-height: 1.25; }
 .media-browse { display: grid; gap: 22px; max-width: var(--media-width); margin: 0 auto; padding: var(--page-spacing) var(--gutter) 0; min-width: 0; }
 .media-browse .media-browse-count { margin: 8px 0; font-size: 12px; line-height: 1.65; color: var(--text-dim); }
 .media-browse-grid { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(170px,100%),1fr)); gap: 20px; }
+@media (max-width: 640px) { .media-browse-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px 4px; } }
 .media-browse-card { display: flex; flex-direction: column; text-align: left; gap: 8px; color: var(--text); background: transparent; border: 0; padding: 10px; border-radius: 12px; cursor: pointer; min-width: 0; font: inherit; }
 .media-browse-card:hover { background: var(--field); }
 .media-browse-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
@@ -449,6 +450,8 @@ select[data-nav]:disabled,
 :root[data-mode='big'] .chip { min-height:44px; font-size:16px; }
 :root[data-mode='big'] .ui-select { min-height:48px; font-size:17px; }
 :root[data-mode='big'] input { min-height:48px; font-size:18px; }
+label.pin-choice { display:inline-flex; align-items:center; gap:8px; flex:none; min-height:40px; cursor:pointer; }
+label.pin-choice input[type='checkbox'] { width:18px; height:18px; min-height:0; margin:0; flex:none; }
 
 /* Platform hardware miniatures complement readable names, never replace them. */
 .platform-label { display: inline-flex; align-items: center; gap: 8px; }

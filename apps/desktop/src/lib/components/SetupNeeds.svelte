@@ -28,7 +28,8 @@
       <ul>{#each missing as need (need.id)}<li><span>{need.name}{need.required ? '' : ' (optional)'}</span><small>{need.why}{need.automatic ? '' : ' You add this yourself.'}</small></li>{/each}</ul>
     {/if}
     {#if job}<p role="status" class:failed={job.state === 'failed'}>{job.message}</p>{/if}
-    {#if setup && automatic}
+    {#if app.linuxOnly}<small>Marquee sets up emulators on Linux only for now.</small>
+    {:else if setup && automatic}
       <button class="btn primary small" data-nav disabled={lookup.loading || !!lookup.error || app.setup.busy(key)} onclick={() => app.setup.request(setup!.system, setup!.title_id)}>{app.setup.busy(key) ? 'Setting up…' : 'Set up now'}</button>
       <small>Building an emulator can take 10 minutes or more and downloads its source.</small>
     {/if}

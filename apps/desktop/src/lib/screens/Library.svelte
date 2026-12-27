@@ -268,9 +268,9 @@
     </div>
   {:else if !shown.length && !view.query && inScope.length === 0}
     <div class="empty-banner actions">
-      <p>{view.discovery ? 'No catalogue entries imported yet. Import a saved catalogue below.' : 'Add a folder of game files to build your library. Supported emulators can be installed in Tools.'}</p>
+      <p>{view.discovery ? 'No catalogue entries imported yet. Import a saved catalogue below.' : 'Add a folder of game files to build your library.' + (app.linuxOnly ? '' : ' Supported emulators can be installed in Tools.')}</p>
       {#if !view.discovery}<button class="btn primary" data-nav onclick={() => { addMenu.open = true; addMenu.querySelector('summary')?.focus(); }}>Add a game folder</button>
-      <InstallMenu />{/if}
+      {#if !app.linuxOnly}<InstallMenu />{/if}{/if}
       {#if app.lastScan?.skipped_unsupported}
         <p>Skipped {app.lastScan.skipped_unsupported} companion or unsupported files. PS1 accepts ISO, CHD and CUE sets; PS2 accepts ISO.</p>
       {/if}
@@ -422,7 +422,7 @@
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-    align-items: center;
+    align-items: end;
     flex: 1 1 100%;
     padding-top: 6px;
     border-top: 1px solid var(--line);

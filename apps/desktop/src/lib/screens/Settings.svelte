@@ -53,7 +53,7 @@
   {#if category === 'storage'}<StoragePanel />{/if}
   {#if category === 'devices'}<OtherComputers /><OtherDevices />{/if}
   {#if category === 'library'}<section class="glass-panel"><h2>Game folders and imports</h2><p class="hint">Choose where Marquee looks for game files. Emulator defaults and firmware are under Emulators and firmware; scans and artwork refresh are under Library maintenance.</p></section><WindowsGames />{/if}
-  {#if category === 'emulation'}<section class="glass-panel"><h2>Emulators and firmware</h2><p class="hint">Set platform defaults here. Individual games can override them. Install, update and configure emulators or import firmware in Tools.</p><button class="btn glass small" data-nav onclick={()=>app.go('tools')}>Manage software and firmware in Tools</button></section>{/if}
+  {#if category === 'emulation'}<section class="glass-panel"><h2>Emulators and firmware</h2><p class="hint">{#if app.linuxOnly}Marquee sets up emulators on Linux only for now.{:else}Set platform defaults here. Individual games can override them. Install, update and configure emulators or import firmware in Tools.{/if}</p><button class="btn glass small" data-nav style:justify-self="start" onclick={()=>app.go('tools')}>Manage software and firmware in Tools</button></section>{/if}
 
   {#each app.systems.filter(system => system.supported_extensions.length && system.id !== 'windows') as entry}
     {@const system = { id:entry.id, name:entry.display_name, emulator:entry.emulator ?? 'Emulator', kind:entry.id === 'ps1' ? 'duckstation' : entry.id === 'ps2' ? 'pcsx2' : 'emulator' }}
@@ -72,9 +72,9 @@
       <div class="item"><div><strong>{runner?.display_name ?? system.emulator}</strong><span>{runner ? `${runner.display_name} · ${runner.bios_state === 'launch_tested' ? 'previously started' : runner.bios_state === 'unverified' ? 'firmware not yet checked' : runner.bios_state === 'missing' ? 'firmware required' : runner.bios_state}` : 'No available emulator detected'}</span>
         {#if runner?.bios_hint}<span>{runner.bios_hint}</span>{/if}
         {#if system.id === 'ps2' && app.installingPcsx2}<span>{app.installProgress || 'Installing…'}</span>{/if}
-        {#if !runner && system.id === 'ps1'}<span>Install DuckStation from Tools; Marquee downloads and configures it for you.</span>{/if}
+        {#if !runner && system.id === 'ps1' && !app.linuxOnly}<span>Install DuckStation from Tools; Marquee downloads and configures it for you.</span>{/if}
       </div><div class="row-actions">
-        {#if system.id === 'ps2'}<InstallMenu tone="primary" size="small" />{:else if !runner}<button class="btn glass small" data-nav onclick={() => app.go('tools')}>Set up in Tools</button>{/if}
+        {#if system.id === 'ps2' && !app.linuxOnly}<InstallMenu tone="primary" size="small" />{:else if !runner && !app.linuxOnly}<button class="btn glass small" data-nav onclick={() => app.go('tools')}>Set up in Tools</button>{/if}
       </div></div>
       {#if choices.length > 1}<div class="item"><div><strong>Default emulator</strong><span>Saved independently for {system.name}</span></div><select data-nav aria-label={`${system.name} default emulator`} value={app.runnerSettings.selected_runner_ids?.[system.id] ?? runner?.id ?? ''} onchange={(e) => app.chooseSystemRunner(system.id, e.currentTarget.value)}>{#each choices as choice}<option value={choice.id} disabled={!choice.available}>{choice.display_name}{choice.available ? '' : ' · unavailable'}</option>{/each}</select></div>{/if}
     </section>
@@ -97,7 +97,7 @@
   </section>
   <section class="glass-panel" hidden={category !== 'maintenance'}>
     <h2>Library maintenance</h2>
-    {#if coverage.total}<div class="metadata-coverage"><h3>Artwork and detail coverage</h3><p>Known details across {coverage.total} library entries. Review missing fields to find the affected games, compare provider matches and choose which details to add.</p><dl>{#each coverage.fields as field}<div><dt>{field.label}</dt><dd>{field.count} / {coverage.total}<span> · {coverage.total - field.count} missing</span></dd>{#if field.count<coverage.total}<button class="btn glass small" data-nav onclick={()=>reviewMissing(field.id)} aria-label={`Review games missing ${field.label.toLowerCase()}`}>Review missing</button>{/if}</div>{/each}</dl></div>{/if}
+    {#if coverage.total}<div class="metadata-coverage"><h3>Artwork and detail coverage</h3><p>Known details across {coverage.total} library entries. Review missing fields to find the affected games, compare provider matches and choose which details to add.</p><dl>{#each coverage.fields as field}<div><dt>{field.label}</dt><dd>{field.count} / {coverage.total}<span>&nbsp;· {coverage.total - field.count} missing</span></dd>{#if field.count<coverage.total}<button class="btn glass small" data-nav onclick={()=>reviewMissing(field.id)} aria-label={`Review games missing ${field.label.toLowerCase()}`}>Review missing</button>{/if}</div>{/each}</dl></div>{/if}
     <div class="item"><div><strong>Last import</strong><span>{app.lastScan ? `${app.lastScan.added} added · ${app.lastScan.skipped_unsupported} companion or unsupported files` : 'No scan results available in this session'}</span></div><button class="btn glass small" data-nav onclick={() => app.rescan()} disabled={app.scanning}>{app.scanning ? 'Scanning…' : 'Rescan folders'}</button></div>
     <div class="item"><div><strong>Emulator detection</strong><span>Refresh after installing or moving an emulator.</span></div><button class="btn glass small" data-nav onclick={() => app.refreshRunners()}>Refresh emulators</button></div>
     <div class="item"><div><strong>Images and game details</strong><span>Fill missing covers, screenshots, backgrounds and game details. Existing covers and facts are kept; downloaded images appear in each game’s Media tab.</span></div><button class="btn glass small" data-nav onclick={() => app.refreshArtwork()} disabled={app.fetchingArt || !app.games.length}>{app.fetchingArt ? 'Refreshing…' : 'Refresh images and details'}</button></div>
@@ -289,6 +289,7 @@
   .settings-content { display:grid; gap:18px; min-width:0; }
   section[hidden] { display:none; }
   @media(max-width:900px) { .settings-layout { grid-template-columns:1fr; gap:18px; } .settings-nav { display:flex; flex-wrap:wrap; position:static;max-height:none; } }
+  @media(max-width:640px) { .settings-nav { display:grid; grid-template-columns:1fr 1fr; gap:4px; } .settings-nav button { padding:11px 10px; font-size:14px; line-height:1.3; min-height:44px; } }
   h1 {
     font-size: var(--font-page-title);
     margin: 0 0 4px;
@@ -352,6 +353,7 @@
     flex: 1 1 320px;
     min-width: 0;
   }
+  @media(max-width:1100px) { .key > div:first-child { flex: none; } .key { gap: 10px; } }
   .key .status {
     font-weight: 600;
   }
@@ -391,6 +393,7 @@
     cursor: pointer;
     transition: background 200ms;
   }
+  .switch::after { content: ''; position: absolute; inset: -9px 0; }
   .switch i {
     position: absolute;
     top: 3px;
