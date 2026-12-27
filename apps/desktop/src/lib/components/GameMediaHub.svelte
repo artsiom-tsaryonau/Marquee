@@ -12,7 +12,7 @@
   onDestroy(()=>{saved.section=section;});
   function navigate(event:KeyboardEvent){if(!isTabNavigationKey(event))return;event.preventDefault();const i=sections.indexOf(section);section=event.key==='Home'?sections[0]:event.key==='End'?sections[sections.length-1]:sections[(i+(event.key==='ArrowRight'?1:sections.length-1))%sections.length];(event.currentTarget as HTMLElement).querySelector<HTMLButtonElement>(`[data-section="${section}"]`)?.focus();}
 </script>
-<div class="media-sections" role="tablist" tabindex="-1" aria-label="Media sections" onkeydown={navigate}>{#each sections as item}<button data-nav data-section={item} id={`media-${item}-tab`} role="tab" aria-selected={section===item} aria-controls="media-section-panel" tabindex={section===item?0:-1} onclick={()=>section=item}>{item==='soundtrack'?(library?'Music':'Soundtrack'):item==='films'?'Films':item==='images'?'Images':'Videos'}</button>{/each}</div>
+<div class="media-sections" role="tablist" tabindex="-1" aria-label="Media sections" onkeydown={navigate}>{#each sections as item}<button data-nav data-section={item} id={`media-${item}-tab`} role="tab" aria-selected={section===item} aria-controls="media-section-panel" tabindex={section===item?0:-1} onclick={()=>section=item}>{item==='soundtrack'?(library?'Music':'Soundtrack'):item==='films'?'Films':item==='images'?'Pictures':'Videos'}</button>{/each}</div>
 <div id="media-section-panel" role="tabpanel" aria-labelledby={`media-${section}-tab`} tabindex="0">
   {#if section==='soundtrack'}<Soundtrack {gameKey} {gameTitle} {library}/>{:else if section==='films'}<Films/>{:else}{#key section}<MediaLibrary {gameKey} {gameTitle} {editionId} {library} view={section==='images'?'image':'video'}/>{/key}{/if}
 </div>

@@ -186,8 +186,8 @@ still required; these implementation details do not close ML0 or remote gates.
 ## Local game extras — current use and limits
 
 Open **Media** in the navigation rail to browse collections independently of
-playable games. On a game's details page, its **Media** tab contains **Soundtrack**, **Images**
-and **Videos** sections. Soundtrack uses the existing album/queue player; Images
+playable games. On a game's details page, its **Media** tab contains **Soundtrack**, **Pictures**
+and **Videos** sections. Soundtrack uses the existing album/queue player; Pictures
 and Videos show linked collections filtered by media type. Create a collection there, or link an existing one. Unlinking keeps
 the collection in Media; it never creates or removes a game installation.
 
@@ -311,8 +311,8 @@ It is off until **Settings → Local sharing → TV and phone** turns it on.
 
 `computers.rs`. Each computer keeps its own library; paired ones show each other's games
 in **Games**, one entry per game, and a game's page says where it is. Set it up under
-**Settings → Local sharing → Your computers**: *Show code* on one, *Enter code* on the
-other. It uses the same service, port and certificate as a TV or phone.
+**Settings → Local sharing → Your computers**: *Show computer code* on one, *Enter
+computer code* on the other. It uses the same service, port and certificate as a TV or phone.
 
 - **Own table, own rights.** A computer may ask for `catalogue`, a cover and `unpair`,
   nothing else. A code for a TV does not let a computer in, and the other way round.

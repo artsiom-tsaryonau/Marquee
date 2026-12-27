@@ -33,6 +33,6 @@ export function collectionSummary(collection: MediaCollection, view: MediaView) 
   const assets = mediaInView(collection.assets, view);
   const count = assets.length;
   const missing = assets.filter(asset => !asset.available).length;
-  const noun = view === 'image' ? count === 1 ? 'image' : 'images' : view === 'video' ? count === 1 ? 'video' : 'videos' : count === 1 ? 'file' : 'files';
+  const noun = view === 'image' ? count === 1 ? 'picture' : 'pictures' : view === 'video' ? count === 1 ? 'video' : 'videos' : count === 1 ? 'file' : 'files';
   return `${count} ${noun}${missing ? ` · ${missing} unavailable` : ''}`;
 }

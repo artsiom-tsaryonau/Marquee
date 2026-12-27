@@ -341,6 +341,7 @@ mod tests {
         };
         assert!(save_gallery(&core, &edition, &remote, &bytes).unwrap());
         let collection = core.media_collections(Some("game")).unwrap().remove(0);
+        assert_eq!(collection.title, "My game");
         let asset = &collection.assets[0];
         core.media_update(&asset.id, "My caption", true).unwrap();
         core.media_remove(&asset.id).unwrap();

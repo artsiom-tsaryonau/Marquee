@@ -129,7 +129,7 @@
     <section class="field-review" aria-label="Review game details">
       <h3 tabindex="-1" bind:this={reviewHeading}>Review details for {chosen.title}</h3>
       <p class="release-location">{chosen.system ? `${systemLabel(chosen.system)} · ` : ''}{chosen.release_date || chosen.facts?.year || 'Release date unknown'} · {chosen.country || 'Country unknown'}{chosen.region ? ` · ${chosen.region}` : ''} · Provider ID {chosen.id}</p>
-      <p>Only checked fields will change. Missing values are selected by default. Saving also uses this release for future image and detail refreshes.</p>
+      <p>Only checked fields will change. Missing values are selected by default. Saving also uses this release for future picture and detail refreshes.</p>
       {#if !rows.length}<p>This release has no details to copy. You can still save its release reference.</p>{/if}
       {#each rows as row}
         <fieldset class="fact-field">

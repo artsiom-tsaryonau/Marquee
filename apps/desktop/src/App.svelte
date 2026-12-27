@@ -226,7 +226,7 @@
         <p class="running"><span class="live"></span> Playing now</p>
         <div class="launch-actions">
           <button class="btn glass" data-nav onclick={() => (app.dismissOverlay())}>Return to Marquee <kbd>Esc</kbd></button>
-          <button class="btn glass" data-nav onclick={() => app.stopGame()}>{app.stopping ? 'Force stop now' : 'Stop game'}</button>
+          <button class="btn glass" data-nav onclick={() => app.stopGame()}>{app.stopping ? 'Force stop now' : 'End game'}</button>
         </div>
       {/if}
     </div>

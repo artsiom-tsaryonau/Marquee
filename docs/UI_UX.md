@@ -3,8 +3,25 @@
 Updated 2026-10-24. This is an implementation
 record, not a replacement for [the roadmap](ROADMAP.md). Direct Steam, then
 compatibility/Epic, then GOG remain the store milestones. Navigation is Home,
-Games, Media (Music/Images/Videos), Tools, Streaming and Settings. Downloads and archives is a
+Games, Media (Music/Films/Pictures/Videos), Tools, Streaming and Settings. Downloads and archives is a
 Games-library panel, not a top-level destination.
+
+## The same words everywhere
+
+Windows and Linux show the same pages. The Android app (`marquee-tv`) and the iPhone app
+(`marquee-ios`) have their own text, so use these words in all of them:
+
+| Thing | Word |
+| --- | --- |
+| A game or album without a picture | No cover |
+| Artwork, screenshots and photos in Media | Pictures |
+| Films: seen, and the button for it | Watched; Mark as watched / Mark as not watched |
+| Shelf of new things | Recently added |
+| Stopping a game, and the question before it | End game; Unsaved progress is lost. End it? |
+| Marked games | Favourites |
+| The code for a TV or phone | Show code |
+| The code for another computer | Show computer code |
+| Consoles | `display_name` in `catalog/systems` |
 
 ## Cross-tab audit — 2026-11-30
 

@@ -19,10 +19,10 @@
 <section class="gallery" aria-label="Game media">
   <div class="stage" class:box-cover={selected?.kind === 'cover'}>
     {#if selected && !failed.includes(selected.url)}<a href={selected.url} target="_blank" rel="noreferrer" data-nav aria-label={`Open ${selected.caption}`}><img src={selected.url} alt={selected.caption} onerror={() => failed = [...failed, selected.url]} /></a>
-    {:else}<Artwork art={game.art} grain={false} /><p>{selected ? 'Image unavailable' : 'No images added yet'}</p>{/if}
+    {:else}<Artwork art={game.art} grain={false} /><p>{selected ? 'Picture unavailable' : 'No pictures added yet'}</p>{/if}
   </div>
-  {#if items.length > 1}<div class="thumbnails" aria-label="Choose game image" data-nav-row>
-    {#each items as item, i}<button data-nav class:active={selected?.url === item.url} aria-label={`Show ${item.caption}`} aria-pressed={selected?.url === item.url} disabled={failed.includes(item.url)} onclick={() => selectedUrl = item.url}><img src={item.url} alt="" loading="lazy" /><span>{item.kind === 'cover' ? 'Cover' : item.kind === 'hero' ? 'Artwork' : `Image ${i + 1}`}</span></button>{/each}
+  {#if items.length > 1}<div class="thumbnails" aria-label="Choose game picture" data-nav-row>
+    {#each items as item, i}<button data-nav class:active={selected?.url === item.url} aria-label={`Show ${item.caption}`} aria-pressed={selected?.url === item.url} disabled={failed.includes(item.url)} onclick={() => selectedUrl = item.url}><img src={item.url} alt="" loading="lazy" /><span>{item.kind === 'cover' ? 'Cover' : item.kind === 'hero' ? 'Artwork' : `Picture ${i + 1}`}</span></button>{/each}
   </div>{/if}
   <p class="caption">{selected?.kind === 'cover' ? 'Box cover' : selected?.caption || 'Artwork will appear here when available.'}{#if selected?.kind === 'screenshot' && game.mediaCredit}<span>{game.mediaCredit}</span>{/if}</p>
 </section>

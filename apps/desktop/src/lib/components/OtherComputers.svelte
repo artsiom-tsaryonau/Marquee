@@ -74,8 +74,8 @@
     <div class="item">
       <div><strong>Add a computer</strong><span>Show a code on one computer and enter it on the other. This one is <b>{info.name}</b> at <b>{info.address}</b></span></div>
       <div class="buttons">
-        {#if !info.code}<button class="btn glass small" data-nav disabled={busy} onclick={() => run(async () => show(await app.api.computersCode()))}>Show code</button>{/if}
-        {#if !adding}<button class="btn glass small" data-nav disabled={busy} onclick={start}>Enter code</button>{/if}
+        {#if !info.code}<button class="btn glass small" data-nav disabled={busy} onclick={() => run(async () => show(await app.api.computersCode()))}>Show computer code</button>{/if}
+        {#if !adding}<button class="btn glass small" data-nav disabled={busy} onclick={start}>Enter computer code</button>{/if}
       </div>
     </div>
     {#if info.code}
@@ -94,7 +94,7 @@
             <div class="buttons"><button class="btn primary small" data-nav disabled={busy || code.replace(/\s/g, '').length !== 6}>Pair</button><button type="button" class="btn glass small" data-nav onclick={() => (look = null)}>Back</button></div>
           </form>
         {:else}
-          <p class="hint">On the other computer, open Settings → Local sharing → Your computers and choose Show code.</p>
+          <p class="hint">On the other computer, open Settings → Local sharing → Your computers and choose Show computer code.</p>
           {#if found?.length}<div class="buttons">{#each found as one}<button class="btn glass small" data-nav disabled={busy} onclick={() => choose(one.address)}>{one.name} · {one.address}</button>{/each}</div>
           {:else}<p class="hint" role="status">{busy && !found ? 'Looking for computers…' : 'No other computer answered. Enter the address it shows.'}</p>{/if}
           <form onsubmit={(event) => { event.preventDefault(); choose(address); }}>

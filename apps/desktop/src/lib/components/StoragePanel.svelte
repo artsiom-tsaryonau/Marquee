@@ -11,7 +11,7 @@
   const groups = [
     ['library', 'Games and library'], ['sources', 'Originals and acquisition'],
     ['programs', 'Emulator programs'], ['firmware', 'BIOS and firmware'],
-    ['user-data', 'Saves and profiles'], ['media', 'Music, images and video'],
+    ['user-data', 'Saves and profiles'], ['media', 'Music, pictures and videos'],
     ['streaming', 'Streaming'],
   ] as const;
   const overview = new StorageOverview();

@@ -161,7 +161,7 @@ behave like one console you just play.
 - **Keyboard layouts that work.** Emulators that ship no keyboard mapping get one
   (RMG for N64, Cemu's GamePad, Xenia, PCSX2), written once so your own later
   layout or controller is kept.
-- **Stop game.** A frozen fullscreen game can be ended from Marquee (close, then
+- **End game.** A frozen fullscreen game can be ended from Marquee (close, then
   kill after 8 s), and the time played still counts.
 - **One library, isolated profiles.** Every emulator runs from Marquee's own folder
   with its own settings and saves, never your host installs; pinned versions with

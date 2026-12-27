@@ -173,7 +173,7 @@
   <Row title="Continue playing" games={continuePlaying} shape="wide" placeholders={empty && app.libraryStatus==='empty' ? 4 : 0} onPlaceholder={addFolder} />
   <Row title="Favourites" games={favorites} placeholders={empty && app.libraryStatus==='empty' ? 6 : 0} />
   <Row title="Wishlist and games without files" games={wanted} />
-  <Row title="Recently added to your library" games={recentlyAdded} placeholders={empty && app.libraryStatus==='empty' ? 8 : 0} onPlaceholder={addFolder} />
+  <Row title="Recently added" games={recentlyAdded} placeholders={empty && app.libraryStatus==='empty' ? 8 : 0} onPlaceholder={addFolder} />
 </div>
 
 <style>

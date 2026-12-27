@@ -393,6 +393,8 @@ impl Core {
                 let mut s=db.conn.prepare("SELECT id,title,kind,media,bytes,source,spoiler,position,mime FROM game_media_assets WHERE collection_id=?1 AND id NOT IN (SELECT asset_id FROM game_media_hidden_assets) ORDER BY title,id")?;
                 let assets=s.query_map([&id],|r|{let media:String=r.get(3)?;let external_url=if r.get::<_,String>(8)?=="text/uri-list" {video_link(&media).ok()} else {None};Ok(Asset{id:r.get(0)?,title:r.get(1)?,kind:r.get(2)?,bytes:r.get(4)?,source:r.get(5)?,spoiler:r.get(6)?,position:r.get(7)?,available:external_url.is_some()||regular(&self.paths.data_dir.join("game-media").join(media)).is_ok(),external_url})})?.collect::<std::result::Result<Vec<_>,_>>()?;
                 let hidden_count=db.conn.query_row("SELECT COUNT(*) FROM game_media_hidden_assets h JOIN game_media_assets a ON a.id=h.asset_id WHERE a.collection_id=?1",[&id],|row|row.get(0))?;
+                // Every app shows the game's own name, so the stored origin stays here.
+                let title=["Downloaded images · ","Local game icon · "].iter().find_map(|origin|title.strip_prefix(origin)).filter(|name|!name.trim().is_empty()).map(str::to_string).unwrap_or(title);
                 out.push(Collection{id,title,game_keys:keys,assets,hidden_count});
             } Ok(out)
         })

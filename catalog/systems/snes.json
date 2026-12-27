@@ -1,6 +1,6 @@
 {
   "id": "snes",
-  "display_name": "Super Nintendo",
+  "display_name": "SNES",
   "supported_extensions": [
     "smc",
     "sfc",

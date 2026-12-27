@@ -146,7 +146,7 @@
         <span class="media-browse-art" aria-hidden="true">
           {#if art && failedArtwork[album.id] !== art.url}
             {#key art.url}<img src={art.url} alt="" loading="lazy" decoding="async" onerror={(event) => failArtwork(album.id, event.currentTarget.getAttribute('src') ?? art.url)} />{/key}
-          {:else}<span class="artwork-fallback"><Icon name="music" size={44} /><span>{art ? 'Artwork unavailable' : 'No artwork'}</span></span>{/if}
+          {:else}<span class="artwork-fallback"><Icon name="music" size={44} /><span>{art ? 'Cover unavailable' : 'No cover'}</span></span>{/if}
         </span>
         <strong>{album.title}</strong><span class="media-browse-meta">{album.artist || 'Soundtrack'} · {albumAvailability(album)}</span>
       </button>
@@ -163,7 +163,7 @@
       <div class="album-art" aria-hidden="true">{#if art && !artFailed}{#key art.url}<img src={art.url} alt="" decoding="async" onerror={(event) => failArtwork(album.id, event.currentTarget.getAttribute('src') ?? art.url)} />{/key}{:else}<Icon name="music" size={32} />{/if}</div>
       <div class="album-info"><span class="eyebrow">SOUNDTRACK · {albumAvailability(album)}</span><h3 data-album-heading tabindex="-1">{album.title}</h3>
         {#if art && !artFailed}<span class="art-credit">{art.label}</span>{/if}
-        {#if art && (artFailed || retriedArtwork[album.id] === art.url)}<div class="artwork-notice"><span>{artFailed ? 'Artwork unavailable' : 'Artwork preview'}</span><button class="btn glass small" type="button" data-nav aria-label={`${artFailed ? 'Retry' : 'Reload'} artwork for ${album.title}`} onclick={() => retryArtwork(album.id)}>{artFailed ? 'Retry artwork' : 'Reload artwork'}</button></div>{/if}
+        {#if art && (artFailed || retriedArtwork[album.id] === art.url)}<div class="artwork-notice"><span>{artFailed ? 'Cover unavailable' : 'Cover preview'}</span><button class="btn glass small" type="button" data-nav aria-label={`${artFailed ? 'Retry' : 'Reload'} cover for ${album.title}`} onclick={() => retryArtwork(album.id)}>{artFailed ? 'Retry cover' : 'Reload cover'}</button></div>{/if}
         {#if album.artist}<p>{album.artist}</p>{/if}{#if album.source_url}<a data-nav href={album.source_url} onclick={(event) => openSource(event, album)} target="_blank" rel="noreferrer">View source ↗</a>{/if}
       </div>
     </div>
@@ -171,7 +171,7 @@
       <button class="album-play" data-nav aria-label={music.current?.albumId === album.id && (!music.paused || music.loading) ? 'Pause album' : 'Play album'} title={music.current?.albumId === album.id && (!music.paused || music.loading) ? 'Pause album' : 'Play album'} disabled={!album.tracks.some(t => t.available)} onclick={() => toggleAlbum(album)}><Icon name={music.current?.albumId === album.id && (!music.paused || music.loading) ? 'pause' : 'play'} size={25} filled /></button>
       <button class="add-tracks" data-nav disabled={busy} title="Choose local audio files" onclick={() => addFiles(album)}><Icon name="plus" size={18} />Add tracks</button>
       <button class="btn glass small" data-nav onclick={()=>findAudio(album.title,album.id)}>Find audio</button>
-      <MusicMenu label={`Album options for ${album.title}`}><button data-nav disabled={busy} onclick={() => chooseArtwork(album)}><Icon name="image" size={16} />Choose album artwork</button>{#if album.cover_data_url}<button data-nav disabled={busy} onclick={() => run(() => app.api.musicSetCover(album.id, null))}>Remove album artwork</button>{/if}<button data-nav disabled={busy} onclick={() => edit(album)}><Icon name="settings" size={16} />Edit album details</button>{#if !library}<button data-nav disabled={busy} title="The album stays in Music; audio files are kept." onclick={() => run(() => app.api.musicLink(gameKey, album.id, false))}>Unlink from this game</button>{/if}</MusicMenu>
+      <MusicMenu label={`Album options for ${album.title}`}><button data-nav disabled={busy} onclick={() => chooseArtwork(album)}><Icon name="image" size={16} />Choose album cover</button>{#if album.cover_data_url}<button data-nav disabled={busy} onclick={() => run(() => app.api.musicSetCover(album.id, null))}>Remove album cover</button>{/if}<button data-nav disabled={busy} onclick={() => edit(album)}><Icon name="settings" size={16} />Edit album details</button>{#if !library}<button data-nav disabled={busy} title="The album stays in Music; audio files are kept." onclick={() => run(() => app.api.musicLink(gameKey, album.id, false))}>Unlink from this game</button>{/if}</MusicMenu>
     </div>
     {#if album.tracks.length}
       <div class="list-heading" aria-hidden="true"><span>#</span><span>Title</span><span class="album-column">Album</span><span class="duration-column"><Icon name="clock" size={14} /></span></div>

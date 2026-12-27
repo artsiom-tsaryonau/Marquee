@@ -158,7 +158,7 @@
           {:else if open?.films[0].available}<button class="btn primary small" data-nav onclick={() => play(open.films[0])}><Icon name="play" size={16}/>Play again</button>
           {:else if open}<span>File missing</span>{/if}
           {#if about?.trailer}<a class="btn glass small" data-nav href={`https://www.youtube.com/watch?v=${about.trailer}`} target="_blank" rel="noreferrer">Trailer ↗</a>{/if}
-          {#if open && !open.series}{@const film = open.films[0]}<button class="btn glass small" data-nav aria-pressed={film.watched} onclick={() => run('', () => app.api.filmsWatched(film.id, !film.watched))}>{film.watched ? 'Watched' : 'Mark watched'}</button>
+          {#if open && !open.series}{@const film = open.films[0]}<button class="btn glass small" data-nav onclick={() => run('', () => app.api.filmsWatched(film.id, !film.watched))}>{film.watched ? 'Mark as not watched' : 'Mark as watched'}</button>
             {#if film.available}<ShareControl id={film.id} start={() => app.shareFilm(film.id)}/>{/if}{/if}
         </div>
       </div>
@@ -168,10 +168,10 @@
       {#each open.films as film (film.id)}
         <li>
           <button class="episode" data-nav disabled={!film.available} onclick={() => play(film)} aria-label={`Play ${heading(film)}`}>
-            <strong>{episodeLabel(film)}</strong>{#if episodeName(film, about ?? undefined)}<span class="name">{episodeName(film, about ?? undefined)}</span>{/if}<span>{film.available ? [runtime(film.duration), quality(film)].filter(Boolean).join(' · ') : 'File missing'}</span>
+            <strong>{episodeLabel(film)}</strong>{#if episodeName(film, about ?? undefined)}<span class="name">{episodeName(film, about ?? undefined)}</span>{/if}<span>{film.available ? [runtime(film.duration), quality(film), film.watched && 'Watched'].filter(Boolean).join(' · ') : 'File missing'}</span>
             {#if film.position > 0}<span class="bar" aria-hidden="true"><i style={`width:${progress(film)}%`}></i></span>{/if}
           </button>
-          <button class="btn glass small" data-nav aria-pressed={film.watched} onclick={() => run('', () => app.api.filmsWatched(film.id, !film.watched))}>{film.watched ? 'Watched' : 'Mark watched'}</button>
+          <button class="btn glass small" data-nav onclick={() => run('', () => app.api.filmsWatched(film.id, !film.watched))}>{film.watched ? 'Mark as not watched' : 'Mark as watched'}</button>
         </li>
       {/each}
     </ul>

@@ -32,7 +32,7 @@ export class MediaUrls {
     return request;
   }
 
-  fail(id: string, message = 'This image could not load. Try again.') {
+  fail(id: string, message = 'This picture could not load. Try again.') {
     const { [id]: removed, ...urls } = this.urls;
     this.urls = urls;
     this.errors = { ...this.errors, [id]: message };

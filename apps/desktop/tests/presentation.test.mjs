@@ -197,6 +197,19 @@ test('recent local systems retain platform, runner and launch method in the desk
   }
 });
 
+test('a console has the same name on every page and in the phone apps', async () => {
+  const {readdirSync, readFileSync} = await import('node:fs');
+  const {platformLabel, systemLabel} = await import('../src/lib/labels');
+  const {cataloguePlatform} = await import('../src/lib/metadata');
+  // The phone apps show the catalogue's names.
+  const folder = new URL('../../../catalog/systems/', import.meta.url);
+  for (const file of readdirSync(folder).filter(name => name.endsWith('.json'))) {
+    const {id, display_name} = JSON.parse(readFileSync(new URL(file, folder), 'utf8'));
+    assert.equal(platformLabel[cataloguePlatform(id)], display_name, id);
+    assert.ok([display_name, id.toUpperCase()].includes(systemLabel(id)), id);
+  }
+});
+
 test('game media gallery orders real assets and deduplicates URLs without inventing screenshots', async () => {
   const {gameMedia}=await import('../src/lib/gameMedia');
   assert.deepEqual(gameMedia({title:'Sonic 2'}),[]);

@@ -130,7 +130,7 @@ test('collection labels distinguish unavailable media and shorten generated name
   assert.equal(collectionTitle(media), 'Game');
   assert.equal(collectionTitle({ title: 'Local game icon · Game' }), 'Game');
   assert.equal(collectionTitle({ title: 'Custom · Art book' }), 'Custom · Art book');
-  assert.equal(collectionSummary(media, 'image'), '2 images · 1 unavailable');
+  assert.equal(collectionSummary(media, 'image'), '2 pictures · 1 unavailable');
   assert.equal(collectionSummary(media, 'video'), '1 video');
   assert.equal(collectionSummary(collection('Empty', []), 'video'), '0 videos');
 });
