@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { app } from '../state.svelte';
   import { systemLabel } from '../labels';
+  import { fileName } from '../format';
   import type { TorrentDownload, ManagerStatus, BrowserJob, PreparationJob, PreparationState } from '../api/contracts';
   let { paths }: { paths: string[] } = $props();
   let systems = $state<{id: string; name: string}[]>([]);
@@ -51,7 +52,7 @@
     const failures: string[] = [];
     for (const path of [...paths]) {
       try { await app.api.inspectPreparation(path, system); }
-      catch (err) { failures.push(`${path.split('/').at(-1)}: ${(err as Error).message}`); }
+      catch (err) { failures.push(`${fileName(path)}: ${(err as Error).message}`); }
     }
     if (mounted) { error = failures.join('\n'); await refresh(); inspecting = false; }
   }
@@ -186,7 +187,7 @@
   {#if jobs.length}<h3>Preparation history · {jobs.length}</h3>{/if}
   {#each jobs as job (job.id)}
     <article>
-      <h4>{job.source.split('/').at(-1)}</h4>
+      <h4>{fileName(job.source)}</h4>
       <p><strong>{labels[job.state]}</strong> · {systemLabel(job.plan.system)}</p>
       <p>{job.plan.keep_archive ? 'Keep arcade ZIP intact' : 'Extract game files'} · {job.plan.files.length} {job.plan.files.length === 1 ? 'file' : 'files'} · {size(job.source_size)} source · {size(job.plan.required_bytes)} free space required</p>
       <p class="path">Destination: {job.destination}</p>

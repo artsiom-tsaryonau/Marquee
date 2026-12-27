@@ -901,6 +901,7 @@ fn install_local(paths: &Paths, def: &EmulatorDef) -> Result<Installed> {
 }
 
 pub fn install(paths: &Paths, def: &EmulatorDef, sink: &Arc<dyn EventSink>) -> Result<Installed> {
+    crate::needs_linux(&def.name)?;
     if crate::source_builds::supported(&def.id) {
         return Err(AppError::new(
             "SOURCE_BUILD_REQUIRED",
@@ -1413,6 +1414,8 @@ pub fn sync_runners(db: &Db, paths: &Paths) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    // Managed emulators are Linux programs, started through `env`.
+    #[cfg(unix)]
     #[test]
     fn patched_launcher_requires_its_current_build_before_install_or_ready_status() {
         let tmp = tempfile::tempdir().unwrap();

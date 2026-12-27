@@ -80,6 +80,18 @@ pub mod xenia_saves;
 use crate::db::Db;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+/// Marquee's emulators, native ports and Proton are Linux programs. Say so before
+/// anything is downloaded.
+pub(crate) fn needs_linux(name: &str) -> Result<()> {
+    if cfg!(windows) {
+        return Err(AppError::new(
+            "UNSUPPORTED",
+            format!("{name} needs Linux: Marquee cannot set it up on Windows yet"),
+        ));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 pub(crate) mod testing {
     /// A temporary folder by its real path. Windows can name it in the old short form.
@@ -727,7 +739,7 @@ impl Core {
 
     /// Accept work into the detached manager before returning to the UI.
     pub fn start_port_install(&self, id: &str) -> Result<Vec<ports::PortInfo>> {
-        ports::find(id)?;
+        needs_linux(&ports::find(id)?.name)?;
         let scope = format!("port:{id}");
         self.snapshot_idle(&scope)?;
         if self.installed_port(id)?.is_some() {

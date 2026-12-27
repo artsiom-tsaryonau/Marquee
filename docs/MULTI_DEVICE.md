@@ -1,7 +1,7 @@
 # One library across computers: build plan
 
-Written 2026-12-27. **Phase 1 is built; the rest is not.** This is the plan for running
-Marquee on Windows and making the owner's computers (Windows, Linux, Mac) share
+Written 2026-12-27. **Phases 1 and 2 are built; the rest is not.** This is the plan for
+running Marquee on Windows and making the owner's computers (Windows, Linux, Mac) share
 one view of their games.
 
 ## Goal
@@ -94,6 +94,13 @@ crates call that and do not ask which system they run on. Tests of Linux-only fe
 are left out there, each with its reason beside it. Tests of links to files are skipped
 unless Windows' Developer Mode is on. Linux and macOS are compiler-checked with these
 changes; `scripts/check.sh` still has to run on Linux.
+
+Phase 2 is done on the same PC: [how to start it](../README.md#on-windows). In a browser, a
+game folder on an NTFS drive was added and scanned, and a HEVC film played. HDR films and
+Enhance work on the Radeon RX 9060 XT; there ffmpeg's `hwupload` fails, so libplacebo moves
+the frames itself. The pages say that emulators and native ports need Linux. Not done:
+converting films on an AMD card's own encoder (the processor does it), and writing
+subtitles from speech, which downloads a Linux program.
 
 Phases 3 and 4 do not depend on Windows code and can be built and tested between
 Linux and Mac if phase 1 runs long. Phase 6 does not depend on 3 or 4.

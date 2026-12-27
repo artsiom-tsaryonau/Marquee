@@ -14,7 +14,7 @@
       <li>In the Marquee desktop app, open <strong>Settings → Local sharing</strong>.</li>
       <li>Choose <strong>Open in browser</strong>. Your library opens and connects automatically, including when browser access was previously off.</li>
     </ol>
-    <p class="hint">Or run <code>./scripts/run.sh web</code> to open the browser version directly. Use <code>./scripts/run.sh both</code> to open the desktop and browser versions together. Once connected, this browser remembers your library.</p>
+    <p class="hint">Or run <code>./scripts/run.sh web</code> to open the browser version directly (on Windows, <code>scripts\run.cmd</code>). Use <code>./scripts/run.sh both</code> to open the desktop and browser versions together. Once connected, this browser remembers your library.</p>
     <button class="btn primary" data-nav onclick={() => app.boot()}>Try again</button>
   </section>
 </main>

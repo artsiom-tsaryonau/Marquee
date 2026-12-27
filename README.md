@@ -282,6 +282,26 @@ Needs Node 22+, pnpm (`corepack enable pnpm`), and Rust for the desktop/CLI. On 
 ./scripts/run.sh dev              # explicit browser development with hot reload
 ```
 
+### On Windows
+
+The library in your browser, films, music and pictures. Emulators, native ports and the
+private screen need Linux. Tried on Windows 11 with an AMD card (2026-12-27).
+
+Install [Rust](https://rustup.rs) (it offers Microsoft's compiler, which it needs), Git and
+Node.js 22 or newer, then in a terminal:
+
+```bat
+corepack enable pnpm
+git clone https://github.com/artsiom-tsaryonau/Marquee.git
+cd Marquee
+scripts\run.cmd
+```
+
+`scripts\run.cmd` builds what changed and opens Marquee in the browser; keep its window open,
+Ctrl+C stops it. Paths are written the Windows way, `D:\Games`. Marquee keeps its data in
+`%LOCALAPPDATA%\Marquee`, which other users cannot read, and downloads its own ffmpeg when
+the first film folder is added.
+
 ### On a Mac
 
 The library, the browser version, films, music and sharing with your other computers.

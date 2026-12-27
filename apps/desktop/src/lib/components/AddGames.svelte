@@ -5,6 +5,7 @@
   import type { AddPlan } from '../api/contracts';
   import { modal } from '../modal';
   import { systemLabel } from '../labels';
+  import { fileName } from '../format';
   import Icon from './Icon.svelte';
 
   const flow = app.adds;
@@ -27,7 +28,6 @@
   const states = { ready: '', adding: 'Adding…', added: 'Added', failed: 'Not added' };
 
   const size = (bytes: number) => !bytes ? '' : bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : bytes >= 1e6 ? `${Math.round(bytes / 1e6)} MB` : `${Math.max(1, Math.round(bytes / 1e3))} KB`;
-  const nameOf = (path: string) => path.split('/').filter(Boolean).at(-1) ?? path;
   const details = (item: AddItem) => [routes[item.plan.route], item.plan.system ? systemLabel(item.plan.system) : '', item.plan.id ?? '', size(item.plan.bytes)].filter(Boolean).join(' · ');
 
   const needsText = (plan: AddPlan) => plan.setup.map((need) => `${need.name} (${need.automatic ? 'set up automatically after adding' : 'you add this yourself'})`).join(', ');
@@ -98,16 +98,16 @@
               <label class="pick">
                 <input type="checkbox" data-nav checked={item.selected} disabled={flow.adding || !addable(item.plan) || item.status === 'added'} onchange={(event) => flow.toggle(item.plan.path, event.currentTarget.checked)} />
                 <span class="text">
-                  <strong>{item.plan.title ?? nameOf(item.plan.path)}</strong>
+                  <strong>{item.plan.title ?? fileName(item.plan.path)}</strong>
                   <span>{details(item)}</span>
-                  {#if item.plan.title}<span>{nameOf(item.plan.path)}</span>{/if}
+                  {#if item.plan.title}<span>{fileName(item.plan.path)}</span>{/if}
                   {#if item.message}<span class="outcome">{item.status === 'failed' ? `${states.failed}: ` : ''}{item.message}</span>{:else if item.status !== 'ready'}<span class="outcome">{states[item.status]}</span>{:else if item.plan.note}<span>{item.plan.note}</span>{/if}
                   {#if item.plan.needs_confirmation && item.status === 'ready'}<span class="warn">Tick to allow the installer to run.</span>{/if}
                   {#if item.status === 'ready' && item.plan.setup.length}<span class="warn">Also needs: {needsText(item.plan)}</span>{/if}
                   {#if item.setupKey && app.setup.states[item.setupKey]}<span class="warn" role="status">{app.setup.states[item.setupKey].message}</span>{/if}
                 </span>
               </label>
-              <button class="btn glass small" data-nav disabled={flow.adding} aria-label={`Remove ${nameOf(item.plan.path)} from the list`} onclick={() => flow.remove(item.plan.path)}><Icon name="x" size={14} /></button>
+              <button class="btn glass small" data-nav disabled={flow.adding} aria-label={`Remove ${fileName(item.plan.path)} from the list`} onclick={() => flow.remove(item.plan.path)}><Icon name="x" size={14} /></button>
             </li>
           {/each}
         </ul>

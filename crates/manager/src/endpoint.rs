@@ -20,6 +20,10 @@ pub fn socket(data: &Path) -> Result<PathBuf> {
     let parent = marquee_platform::socket_folder("marquee-manager");
     private_directory(&parent)?;
     let key = format!("{:x}", Sha256::digest(data.as_os_str().as_encoded_bytes()));
+    if cfg!(windows) {
+        // Only the name of a pipe: nothing is created here.
+        return Ok(parent.join(format!("{}.sock", &key[..24])));
+    }
     let dir = parent.join(&key[..24]);
     private_directory(&dir)?;
     Ok(dir.join("ipc.sock"))

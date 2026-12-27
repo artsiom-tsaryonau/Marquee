@@ -380,6 +380,7 @@ impl Core {
     }
 
     fn run_build(&self, build: &BuildNeed) -> Result<()> {
+        crate::needs_linux(&build.name)?;
         for tool in ["podman", "git"] {
             if Command::new(tool)
                 .arg("--version")
@@ -599,6 +600,11 @@ mod tests {
         // Its runner is only a launcher, so setup still has to register it.
         let waiting = core.title_setup("ps4", "CUSA02168").unwrap();
         assert!(!need(&waiting, "shadps4-ngs2").unwrap().ready);
+        if cfg!(windows) {
+            let refused = core.run_setup("ps4", "CUSA02168", Arc::new(crate::NoopSink), &|_| {});
+            assert_eq!(refused.unwrap_err().code, "UNSUPPORTED");
+            return;
+        }
         core.run_setup("ps4", "CUSA02168", Arc::new(crate::NoopSink), &|_| {})
             .unwrap();
         let registered = core.title_setup("ps4", "CUSA02168").unwrap();

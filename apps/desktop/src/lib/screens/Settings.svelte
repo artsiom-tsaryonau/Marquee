@@ -203,7 +203,7 @@
     <div class="item">
       <div>
         <strong>{app.build.commit}</strong>
-        <span>Built from source last changed {new Date(app.build.source_time * 1000).toLocaleString()}. This is the program that owns the library, so a browser opened from it shows the same version.{app.build.outdated ? ' The source code has changed since: close Marquee and run scripts/run.sh desktop.' : ''}</span>
+        <span>Built from source last changed {new Date(app.build.source_time * 1000).toLocaleString()}. This is the program that owns the library, so a browser opened from it shows the same version.{app.build.outdated ? ' The source code has changed since: close Marquee and run '+(app.build.os==='windows'?'scripts\\run.cmd.':'scripts/run.sh desktop.') : ''}</span>
       </div>
     </div>
   </section>

@@ -22,6 +22,8 @@ pub struct BuildInfo {
     /// The source tree this was built from now differs. False when there is no
     /// source tree here (an installed copy) and so nothing to compare.
     pub outdated: bool,
+    /// `linux`, `macos` or `windows`: the pages offer what works there.
+    pub os: &'static str,
 }
 
 fn source_root() -> PathBuf {
@@ -41,6 +43,7 @@ pub fn info() -> BuildInfo {
         commit: COMMIT.to_string(),
         source_time: source_time(),
         outdated: differs(&source_root(), SOURCE_DIGEST),
+        os: std::env::consts::OS,
     }
 }
 

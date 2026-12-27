@@ -533,7 +533,7 @@ export interface GameProton { proton:string; prefix:string; shared_with:number; 
 export interface WindowsStatus { watched:string[]; protons:string[]; }
 export interface DownloadReport { windows:{name:string;program:string}[]; renpy:string[]; unclear:string[]; }
 /** The build of the program that owns the library. */
-export interface BuildInfo { commit: string; source_time: number; outdated: boolean; }
+export interface BuildInfo { commit: string; source_time: number; outdated: boolean; os: string; }
 export interface LibraryApi {
   buildInfo(): Promise<BuildInfo>;
   uiPreferences(): Promise<Record<string, unknown> | null>;

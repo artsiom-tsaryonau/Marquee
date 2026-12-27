@@ -1,3 +1,13 @@
+const WINDOWS_PATH = /^([A-Za-z]:[\\/]|\\\\[^\\])/;
+
+/** A full path on the Marquee computer: `/home/you`, or `D:\Games` and `\\server\share` on Windows. */
+export const fullPath = (path: string) => path.startsWith('/') || WINDOWS_PATH.test(path);
+
+/** The folders and the name of such a path. A Linux name may itself hold a `\`. */
+export const pathParts = (path: string) => path.split(WINDOWS_PATH.test(path) ? /[\\/]/ : '/').filter(Boolean);
+
+export const fileName = (path: string) => pathParts(path).at(-1) ?? path;
+
 export function hours(min: number) {
   if (min > 0 && min < 1) return `${Math.max(1, Math.round(min * 60))} s`;
   if (min < 60) return `${Math.round(min)} min`;

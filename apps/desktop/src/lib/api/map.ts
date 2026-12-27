@@ -7,6 +7,7 @@ import type { Edition, LibraryRoot, LibrarySnapshot, Runner } from './contracts'
 import { isDesktopRuntime } from './desktop';
 import { catalogDefaultEmulator } from '../runnerChoices';
 import { artKey } from './http';
+import { fileName } from '../format';
 
 /** Cartridge/disc systems run by a catalogue emulator (mirrors `catalog/systems/*.json`). */
 const SYSTEM_EMULATOR: Record<string, string> = {
@@ -101,7 +102,7 @@ export function coverSrc(path: string | null): string | undefined {
   }
   // Browser: covers use a directory capability, never the API token.
   const key = artKey();
-  const name = path.split('/').pop();
+  const name = fileName(path);
   return key && name ? `/art/${encodeURIComponent(name)}?key=${encodeURIComponent(key)}` : undefined;
 }
 

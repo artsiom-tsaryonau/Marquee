@@ -563,7 +563,14 @@ fn arguments(
     let mut size = (source.width, source.height);
     let mut filter = Vec::new();
     if gpu {
-        let mut step = String::from("hwupload,libplacebo=format=yuv420p:colorspace=bt709:color_primaries=bt709:color_trc=bt709");
+        let mut step = String::from(
+            "libplacebo=format=yuv420p:colorspace=bt709:color_primaries=bt709:color_trc=bt709",
+        );
+        // AMD's Windows driver has no memory for separate copies to and from the card;
+        // there libplacebo does both by itself.
+        if !cfg!(windows) {
+            step.insert_str(0, "hwupload,");
+        }
         if let Some(shader) = shader {
             let height = (source.height * 2).min(2160);
             size = (even(source.width, height, source.height), height);
@@ -579,7 +586,9 @@ fn arguments(
             );
         }
         filter.push(step);
-        filter.push("hwdownload,format=yuv420p".into());
+        if !cfg!(windows) {
+            filter.push("hwdownload,format=yuv420p".into());
+        }
     }
     if let Some(burn) = &source.burn {
         let (width, height) = burn.frame(size);

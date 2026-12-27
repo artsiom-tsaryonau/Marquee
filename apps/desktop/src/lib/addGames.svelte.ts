@@ -1,6 +1,7 @@
 /** The Add games flow: say what each file or folder is, then add the chosen ones.
  * It lives outside the dialog, so closing the dialog never stops an import. */
 import type { AddPlan, LibraryApi } from './api/contracts';
+import { fileName, fullPath } from './format';
 import { setupKey } from './setup.svelte';
 
 export type AddStatus = 'ready' | 'adding' | 'added' | 'failed';
@@ -63,11 +64,11 @@ export class AddFlow {
 
   private async identify(path: string) {
     this.problems = this.problems.filter((problem) => problem.path !== path);
-    if (!path.startsWith('/') || path.includes('\0') || path.length > 4096) {
-      this.problems.push({ path, error: 'Use a full path on the Marquee computer, starting with /.' });
+    if (!fullPath(path) || path.includes('\0') || path.length > 4096) {
+      this.problems.push({ path, error: 'Use a full path on the Marquee computer, starting with / or a drive like D:\\.' });
       return;
     }
-    this.progress = `Checking ${path.split('/').filter(Boolean).at(-1) ?? path}…`;
+    this.progress = `Checking ${fileName(path)}…`;
     try {
       const plans = await this.host.api().identifyAdd(path);
       if (!plans.length) this.problems.push({ path, error: 'No games found there.' });

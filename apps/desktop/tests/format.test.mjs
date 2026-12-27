@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { cleanTitle, titleRegion } from '../src/lib/format.ts';
+import { cleanTitle, fileName, fullPath, pathParts, titleRegion } from '../src/lib/format.ts';
 
 assert.equal(cleanTitle('3787 - Pokemon - Edicion Platino (Spain)'), 'Pokemon - Edicion Platino');
 assert.equal(cleanTitle('Back to Earth 3D (PD) [C]'), 'Back to Earth 3D');
@@ -12,3 +12,11 @@ assert.equal(cleanTitle('(USA)'), '(USA)');
 assert.equal(titleRegion('Pokemon (Spain)'), 'Spain');
 assert.equal(titleRegion('Back to Earth 3D (PD)'), undefined);
 console.log('format ok');
+
+for (const path of ['/home/you/Game.iso', 'D:\\Games\\Game.iso', 'd:/Games/Game.iso', '\\\\nas\\games\\Game.iso']) {
+  assert.ok(fullPath(path), path);
+  assert.equal(fileName(path), 'Game.iso');
+}
+for (const path of ['Game.iso', 'D:Game.iso', '\\Games', '..\\Game.iso', '']) assert.ok(!fullPath(path), path);
+assert.deepEqual(pathParts('D:\\Games\\My Game\\'), ['D:', 'Games', 'My Game']);
+assert.equal(fileName('/games/odd\\name.iso'), 'odd\\name.iso');

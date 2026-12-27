@@ -503,9 +503,14 @@ mod tests {
         assert_eq!(core.play_summary().unwrap().week_seconds, 90);
         core.with_db(|db| insert(&db.conn, "run", "shipwright", &started))
             .unwrap();
+        let refused = if cfg!(windows) {
+            "UNSUPPORTED"
+        } else {
+            "LAUNCH_BUSY"
+        };
         assert_eq!(
             core.start_port_install("shipwright").unwrap_err().code,
-            "LAUNCH_BUSY"
+            refused
         );
     }
 }

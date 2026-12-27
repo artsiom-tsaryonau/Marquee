@@ -314,6 +314,7 @@ pub(crate) fn try_another_proton(windows_dir: &Path, game_file: &Path) -> Result
 
 /// Download the pinned GE-Proton into `target` (about 540 MB).
 fn fetch_proton(target: &Path) -> Result<()> {
+    crate::needs_linux("Proton")?;
     let parent = target.parent().ok_or_else(|| invalid("bad Proton path"))?;
     fs::create_dir_all(parent)?;
     let staging = tempfile::Builder::new()

@@ -1003,6 +1003,7 @@ class AppState {
   /** Emulators the library folders need that are not installed yet (link downloads only). */
   get neededEmulators(): EmulatorInfo[] {
     const systems = new Set(this.roots.map((r) => r.system));
+    if (this.build?.os === 'windows') return [];
     return this.emulators.filter((e) => e.integrated && !e.source_build && !e.setup_build && e.status === 'not_installed' && e.systems.some((s) => systems.has(s)));
   }
 

@@ -1,3 +1,4 @@
 # The same bytes on every computer: scripts run under bash, and catalogue files are
 # checked by their hash.
 * text=auto eol=lf
+*.cmd text eol=crlf

@@ -3,6 +3,7 @@
   import { app } from '../state.svelte';
   import type { DownloadReport, WindowsStatus } from '../api/contracts';
   import { asError } from '../api/core';
+  import { pathParts } from '../format';
   import Icon from './Icon.svelte';
 
   let status = $state<WindowsStatus | null>(null);
@@ -44,7 +45,7 @@
     const path = await app.api.pickExecutable();
     if (!path) return;
     exe = path;
-    const parts = path.split('/');
+    const parts = pathParts(path);
     const stem = parts.at(-1)?.replace(/\.exe$/i, '') ?? '';
     // "Game.exe" says nothing; the folder usually does.
     name = /^(game|start|launcher|nw|player)$/i.test(stem) ? parts.at(-2) ?? stem : stem;
