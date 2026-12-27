@@ -99,9 +99,10 @@ changes; `scripts/check.sh` still has to run on Linux.
 Phase 2 is done on the same PC: [how to start it](../README.md#on-windows). In a browser, a
 game folder on an NTFS drive was added and scanned, and a HEVC film played. HDR films and
 Enhance work on the Radeon RX 9060 XT; there ffmpeg's `hwupload` fails, so libplacebo moves
-the frames itself. The pages say that emulators and native ports need Linux. Not done:
-converting films on an AMD card's own encoder (the processor does it), and writing
-subtitles from speech, which downloads a Linux program.
+the frames itself. Films are converted by the card's own encoder, NVIDIA or AMD; if it
+cannot do one, the next card and then the processor does. The pages say that emulators and
+native ports need Linux. Not done: writing subtitles from speech, which downloads a Linux
+program.
 
 Phase 3 is built (2026-12-27): [how it works](MEDIA_LIBRARY.md#your-other-computers).
 Tested with three copies of Marquee on one Windows PC, each with its own library: they

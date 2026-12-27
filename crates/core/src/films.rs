@@ -502,17 +502,36 @@ impl Drop for Conversion {
     }
 }
 
-/// Whether an NVIDIA card with its driver can convert films.
-fn nvidia() -> bool {
+/// What converts a film: a graphics card's own video encoder, or the processor.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Encoder {
+    Nvidia,
+    Amd,
+    Processor,
+}
+
+/// The encoders to try, in order. All write H.264, so a film plays everywhere,
+/// whichever computer converts it.
+fn encoders() -> Vec<Encoder> {
     if cfg!(windows) {
-        // The driver puts its video encoder there.
-        return std::env::var_os("SystemRoot").is_some_and(|root| {
-            Path::new(&root)
-                .join(r"System32\nvEncodeAPI64.dll")
-                .exists()
-        });
+        // Each driver puts its video encoder there. One may stay behind when a card is
+        // replaced, or belong to a card too old for a film, so the next one follows.
+        let system = std::env::var_os("SystemRoot").map(|r| Path::new(&r).join("System32"));
+        let has = |file: &str| system.as_ref().is_some_and(|s| s.join(file).exists());
+        return [
+            (Encoder::Nvidia, has("nvEncodeAPI64.dll")),
+            (Encoder::Amd, has("amfrt64.dll")),
+            (Encoder::Processor, true),
+        ]
+        .into_iter()
+        .filter_map(|(encoder, present)| present.then_some(encoder))
+        .collect();
     }
-    Path::new("/proc/driver/nvidia/version").exists()
+    if Path::new("/proc/driver/nvidia/version").exists() {
+        vec![Encoder::Nvidia]
+    } else {
+        vec![Encoder::Processor]
+    }
 }
 
 fn enhanceable(height: u32) -> bool {
@@ -530,13 +549,13 @@ fn arguments(
     source: &Source,
     start: f64,
     shader: Option<&Path>,
-    nvidia: bool,
+    encoder: Encoder,
 ) -> Vec<std::ffi::OsString> {
     let mut args: Vec<std::ffi::OsString> = ["-v", "error", "-nostdin"].map(Into::into).into();
     let gpu = shader.is_some() || source.hdr;
     if gpu {
         // Name the card: the first Vulkan device can be the processor's own graphics.
-        let device = if nvidia {
+        let device = if encoder == Encoder::Nvidia {
             "vulkan=vk:NVIDIA"
         } else {
             "vulkan=vk"
@@ -547,9 +566,12 @@ fn arguments(
     // the timeline would drift: copy from the beginning only.
     let beginning = start == 0.0;
     let copy = source.video == "h264" && !gpu && beginning && source.burn.is_none();
-    if nvidia && !copy {
-        // ffmpeg decodes on the processor by itself when the card cannot.
-        args.extend(["-hwaccel", "cuda"].map(Into::into));
+    // ffmpeg decodes on the processor by itself when the card cannot.
+    match encoder {
+        _ if copy => {}
+        Encoder::Nvidia => args.extend(["-hwaccel", "cuda"].map(Into::into)),
+        Encoder::Amd => args.extend(["-hwaccel", "d3d11va"].map(Into::into)),
+        Encoder::Processor => {}
     }
     args.extend(["-protocol_whitelist", "file,pipe", "-ss"].map(Into::into));
     args.push(format!("{start:.3}").into());
@@ -627,23 +649,17 @@ fn arguments(
         if !gpu {
             args.extend(["-pix_fmt", "yuv420p"].map(Into::into));
         }
-        let encoder: &[&str] = if nvidia {
-            &[
-                "-c:v",
-                "h264_nvenc",
-                "-preset",
-                "p4",
-                "-cq",
-                "19",
-                "-g",
-                "48",
-            ]
-        } else {
-            &[
-                "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-g", "48",
-            ]
+        let encoder: &[&str] = match encoder {
+            Encoder::Nvidia => &["-c:v", "h264_nvenc", "-preset", "p4", "-cq", "19"],
+            // 24 here gives the size and picture of the processor's 19.
+            Encoder::Amd => &[
+                "-c:v", "h264_amf", "-quality", "quality", "-rc", "cqp", "-qp_i", "24", "-qp_p",
+                "24", "-qp_b", "24",
+            ],
+            Encoder::Processor => &["-c:v", "libx264", "-preset", "veryfast", "-crf", "19"],
         };
         args.extend(encoder.iter().map(Into::into));
+        args.extend(["-g", "48"].map(Into::into));
     }
     let audio: &[&str] = if source.audio == "aac" && beginning {
         &["-c:a", "copy"]
@@ -1025,16 +1041,16 @@ impl Core {
         } else {
             None
         };
-        let nvidia = nvidia();
-        Conversion::start(
-            Command::new(tool(&self.paths.data_dir, "ffmpeg")?).args(arguments(
-                &source,
-                start,
-                shader.as_deref(),
-                nvidia,
-            )),
-        )?
-        .ok_or_else(|| {
+        let ffmpeg = tool(&self.paths.data_dir, "ffmpeg")?;
+        let mut conversion = None;
+        for encoder in encoders() {
+            let args = arguments(&source, start, shader.as_deref(), encoder);
+            conversion = Conversion::start(Command::new(&ffmpeg).args(args))?;
+            if conversion.is_some() {
+                break;
+            }
+        }
+        conversion.ok_or_else(|| {
             err(&format!(
                 "ffmpeg cannot convert this film ({} video, {} audio)",
                 source.video, source.audio
@@ -1134,7 +1150,7 @@ pub(crate) mod tests {
             burn: None,
         };
         let from = |s: &Source, start: f64, shader: Option<&Path>| {
-            arguments(s, start, shader, true)
+            arguments(s, start, shader, Encoder::Nvidia)
                 .iter()
                 .map(|a| a.to_string_lossy().into_owned())
                 .collect::<Vec<_>>()
@@ -1169,6 +1185,22 @@ pub(crate) mod tests {
             "[0:v:0]pad=1920:1080:(ow-iw)/2:(oh-ih)/2[v];[0:3]scale=1920:1080[s];[v][s]overlay"
         ));
         assert!(burnt.contains("-map [o] -map 0:a:0?") && burnt.contains("h264_nvenc"));
+        // The other encoders change how a film is converted, never the format that comes out.
+        let by = |encoder| {
+            arguments(&source("hevc", "aac", false), 0.0, None, encoder)
+                .iter()
+                .map(|a| a.to_string_lossy().into_owned())
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        let amd = by(Encoder::Amd);
+        assert!(amd.contains("-hwaccel d3d11va") && amd.contains("-c:v h264_amf"));
+        let processor = by(Encoder::Processor);
+        assert!(!processor.contains("-hwaccel") && processor.contains("-c:v libx264"));
+        for line in [amd, processor] {
+            assert!(line.contains("-pix_fmt yuv420p") && line.contains("-g 48"));
+        }
+        assert!(!encoders().is_empty());
         assert_eq!(direct("/a.mp4", "h264", "aac"), Some("video/mp4"));
         assert_eq!(direct("/a.mkv", "h264", "aac"), None);
         assert_eq!(direct("/a.mp4", "hevc", "aac"), None);
