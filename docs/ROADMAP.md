@@ -21,9 +21,13 @@ checked in the Android emulator only. Next, in this order:
    DVD), subtitles written by AI, and finding the intro in a real series (so far only
    generated episodes).
 4. **Extras:** trailers, a slideshow and videos in Pictures, lyrics, wide pictures for games.
-5. **Later:** music folders used in place (ML2), translated subtitles from a local model,
+5. **Music** ([what is there](SOUNDTRACKS.md)): on the computer, folders in place, own albums,
+   repeat, shuffle and instrumentals attached to their songs are done (2026-12-28). Next:
+   the same in the TV and phone apps, a large "Now playing" page, opening a song from the
+   file manager.
+6. **Later:** translated subtitles from a local model,
    correcting a wrong film match (ML7), one page per story (ML8).
-6. **Dubbing by AI** (owner's idea, 2026-12-24): a film, series or other recording in
+7. **Dubbing by AI** (owner's idea, 2026-12-24): a film, series or other recording in
    another language, spoken by a local model. It builds on what is there or planned:
    subtitles written from speech, then their translation, then a voice over the original
    music and noises. First as an extra sound track made beforehand; then while watching,

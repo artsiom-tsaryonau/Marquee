@@ -94,7 +94,7 @@ pass. What Windows offers instead of the Unix parts is in `crates/platform`; oth
 crates call that and do not ask which system they run on. Tests of Linux-only features
 are left out there, each with its reason beside it. Tests of links to files are skipped
 unless Windows' Developer Mode is on. Linux and macOS are compiler-checked with these
-changes; `scripts/check.sh` still has to run on Linux.
+changes; `scripts/check.sh` passed on Linux on 2026-12-28, and the work is on `main`.
 
 Phase 2 is done on the same PC: [how to start it](../README.md#on-windows). In a browser, a
 game folder on an NTFS drive was added and scanned, and a HEVC film played. HDR films and
@@ -153,7 +153,7 @@ Linux and Mac if phase 1 runs long. Phase 6 does not depend on 3 or 4.
 
 ## Working rules
 
-- Code on a `windows-port` branch of this repository. Linux and macOS behaviour
-  stays the same.
-- `scripts/check.sh` must pass on Linux before merging. It cannot run on the
-  Windows PC.
+- Work on `main`; the `windows-port` branch was merged on 2026-12-28. Linux and macOS
+  behaviour stays the same.
+- `scripts/check.sh` must pass on Linux after changes made on the Windows PC, where it cannot
+  run.
