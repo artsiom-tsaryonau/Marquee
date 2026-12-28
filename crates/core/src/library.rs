@@ -644,6 +644,9 @@ pub fn snapshot_editions(db: &Db) -> Result<Vec<Edition>> {
             Ok(Edition {
                 runner_override: db.profile_runner(&row.id)?,
                 versions,
+                cover_small: covers
+                    .get(&row.id)
+                    .and_then(|path| crate::small_covers::of(Path::new(path))),
                 cover_path: covers.get(&row.id).map(PathBuf::from),
                 info: infos.get(&row.id).cloned(),
                 wanted: wanted.get(&row.id).cloned(),

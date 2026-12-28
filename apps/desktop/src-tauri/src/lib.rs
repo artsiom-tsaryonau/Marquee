@@ -1,3 +1,4 @@
+mod background;
 mod commands;
 
 use marquee_core::server::{self, Assets};
@@ -13,6 +14,7 @@ pub struct AppState {
     /// The browser address, once something has asked for it.
     pub web_url: Arc<std::sync::Mutex<Option<String>>>,
     pub music_server: std::sync::Mutex<Option<server::ServerHandle>>,
+    pub background: background::Background,
 }
 
 /// Open the library. A window-less web server that holds it hands it over, and
@@ -108,6 +110,9 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             if let Some(window) = app.get_webview_window("main") {
+                // It may be hidden, with a game running or music playing.
+                let _ = window.show();
+                let _ = window.unminimize();
                 let _ = window.set_focus();
             }
             if args.iter().any(|arg| arg == "--open-browser") {
@@ -145,6 +150,7 @@ pub fn run() {
             };
             let core = Arc::new(core);
             core.start_receipt_publisher();
+            core.start_small_covers();
             core.devices_resume();
 
             // CLI preparations may share this library while using its instance-local
@@ -255,17 +261,14 @@ pub fn run() {
                 core,
                 web_url,
                 music_server: std::sync::Mutex::new(None),
+                background: background::Background::default(),
             });
             Ok(())
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if let Some(state) = window.app_handle().try_state::<AppState>() {
-                    if state.core.snapshot().is_ok_and(|s| {
-                        s.sessions
-                            .iter()
-                            .any(|s| s.state == marquee_core::model::SessionState::Running)
-                    }) {
+                    if background::game_running(&state.core) || state.background.playing() {
                         api.prevent_close();
                         let _ = window.hide();
                     }
@@ -277,6 +280,7 @@ pub fn run() {
             commands::web_url,
             commands::open_web,
             commands::music_url,
+            commands::music_playing,
             commands::media_url,
             commands::film_url
         ])

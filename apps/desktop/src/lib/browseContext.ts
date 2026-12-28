@@ -17,7 +17,7 @@ export interface GalleryContext {
 const gallery = (): GalleryContext => ({ query: '', collectionId: '', assetQuery: '', filter: 'all', visibleCount: 36, assetVisible: 48, scrollY: 0 });
 const freshMedia = (library: boolean) => ({
   section: (library ? 'soundtrack' : 'images') as MediaSection,
-  soundtrack: { query: '', selected: null as string | null, scrollY: 0 },
+  soundtrack: { query: '', selected: null as string | null, albums: 60, scrollY: 0 },
   image: gallery(), video: gallery(), all: gallery(),
 });
 const media = new Map<string, ReturnType<typeof freshMedia>>();

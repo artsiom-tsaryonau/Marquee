@@ -91,6 +91,7 @@ export function editionToGame(edition: Edition, snap: LibrarySnapshot): GameEntr
     achievements: null,
     art: artFromSeed(`${edition.id}:${edition.title}`),
     coverUrl: coverSrc(edition.cover_path),
+    coverSmallUrl: coverSrc(edition.cover_small),
   };
 }
 

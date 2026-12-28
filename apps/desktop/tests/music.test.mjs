@@ -320,3 +320,22 @@ test('playing one version from an album leaves the other songs as they are', asy
   output.currentTime=33;player.syncTime();
   await player.selectVersion(urls,versionAlbums[0],'lost',original);assert.equal(output.src,'/music/lost');assert.equal(output.currentTime,33);assert.equal(player.paused,false);
 });
+
+test('media keys work the player, name the version, and leave a film alone', async () => {
+  const {MediaControls,nowPlaying}=await import('../src/lib/mediaControls');
+  const {findVersions}=await import('../src/lib/musicVersions');
+  globalThis.MediaMetadata??=class{constructor(init){Object.assign(this,init);}};
+  const handlers={};const session={metadata:null,playbackState:'none',setActionHandler(name,run){if(name==='stop')throw new Error('unknown');handlers[name]=run;},setPositionState(state){this.position=state;}};
+  const {player,output}=setup();player.versions=findVersions(versionAlbums);
+  const controls=new MediaControls(session,player,urls);
+  controls.take();assert.equal(session.metadata,null);
+  await player.play(urls,versionAlbums[0],'lost');output.currentTime=12;player.syncTime();
+  controls.take();controls.progress();
+  assert.equal(session.metadata.title,'Beast In Black - Lost Children');assert.equal(session.playbackState,'playing');assert.deepEqual(session.position,{duration:120,position:12,playbackRate:1});
+  await player.setVersion(urls,player.currentVersions.find(v=>v.kind==='Instrumental'));
+  assert.equal(nowPlaying(player).title,'Beast In Black - Lost Children (Instrumental)');
+  handlers.pause();assert.equal(player.paused,true);handlers.play();await new Promise(r=>setTimeout(r));assert.equal(player.paused,false);
+  handlers.nexttrack();await new Promise(r=>setTimeout(r));assert.equal(player.current.id,'live');
+  player.syncTime();handlers.seekto({seekTime:40});assert.equal(output.currentTime,40);
+  controls.release();assert.equal(handlers.play,null);assert.equal(session.metadata,null);assert.equal(session.playbackState,'none');
+});

@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { app } from '../state.svelte';
   import { music, musicTime } from '../music.svelte';
+  import { MediaControls } from '../mediaControls';
   import type { Version } from '../musicVersions';
   import Icon from './Icon.svelte';
   import MusicMenu from './MusicMenu.svelte';
@@ -14,7 +15,14 @@
     return { destroy() { observer.disconnect(); document.documentElement.style.setProperty('--player-height', '0px'); } };
   }
   const progress = $derived(music.duration > 0 ? Math.min(100, music.position / music.duration * 100) : 0);
+  const controls = new MediaControls(typeof navigator === 'undefined' ? undefined : navigator.mediaSession, music, app.api);
+  $effect(() => { void [music.current, music.playedVersion]; controls.show(); });
+  $effect(() => { void [music.paused, music.loading, music.duration]; untrack(() => controls.progress()); });
+  $effect(() => { void app.api.musicPlaying?.(music.keepOnClose && !!music.current && (!music.paused || music.loading)).catch(() => {}); });
   onMount(() => {
+    // Play events do not bubble. A film or video in Marquee has the media keys while it plays.
+    const started = (event: Event) => { if (event.target === audio) controls.take(); else controls.release(); };
+    document.addEventListener('play', started, true);
     try {
       const volume = Number(localStorage.getItem('marquee.music.volume') ?? '0.65');
       music.volume = Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 0.65;
@@ -23,10 +31,11 @@
       const repeat = localStorage.getItem('marquee.music.repeat');
       music.setRepeat(repeat === 'all' || repeat === 'one' ? repeat : 'off');
       music.pauseOnGame = localStorage.getItem('marquee.music.pauseOnGame') !== 'false';
+      music.keepOnClose = localStorage.getItem('marquee.music.keepOnClose') !== 'false';
     } catch { /* keep defaults when storage is unavailable */ }
     music.attach(audio);
     const stop = app.api.subscribe(event => { if (event.type === 'session_started') music.pauseForGame(); });
-    return () => { stop(); music.detach(); };
+    return () => { stop(); document.removeEventListener('play', started, true); controls.release(); music.detach(); };
   });
   function saveVolume() {
     music.volume = audio.volume; music.muted = audio.muted;
@@ -41,10 +50,10 @@
   function saveOrder() {
     try { localStorage.setItem('marquee.music.shuffle', String(music.shuffle)); localStorage.setItem('marquee.music.repeat', music.repeat); } catch { /* optional */ }
   }
-  function savePreference() { try { localStorage.setItem('marquee.music.pauseOnGame', String(music.pauseOnGame)); } catch { /* optional */ } }
+  function savePreference() { try { localStorage.setItem('marquee.music.pauseOnGame', String(music.pauseOnGame)); localStorage.setItem('marquee.music.keepOnClose', String(music.keepOnClose)); } catch { /* optional */ } }
 </script>
 
-<audio bind:this={audio} hidden preload="metadata" onended={() => music.next(app.api)} ontimeupdate={() => music.syncTime()} ondurationchange={() => music.syncTime()} onloadedmetadata={() => music.syncTime()} onplay={() => { music.paused = false; music.error = ''; music.note = ''; }} onpause={() => music.paused = true} onvolumechange={saveVolume} onerror={() => { music.paused = true; music.error = 'This audio could not be decoded or is no longer available. Try another format or re-add the file.'; }}></audio>
+<audio bind:this={audio} hidden preload="metadata" onended={() => music.next(app.api)} ontimeupdate={() => music.syncTime()} ondurationchange={() => music.syncTime()} onloadedmetadata={() => music.syncTime()} onseeked={() => { music.syncTime(); controls.progress(); }} onplay={() => { music.paused = false; music.error = ''; music.note = ''; }} onpause={() => music.paused = true} onvolumechange={saveVolume} onerror={() => { music.paused = true; music.error = 'This audio could not be decoded or is no longer available. Try another format or re-add the file.'; }}></audio>
 
 {#if music.current}
 <section class="music-player" use:measurePlayer aria-label="Soundtrack player">
@@ -76,7 +85,7 @@
       <button data-nav onclick={() => music.toggleMute()}><Icon name={music.muted || music.volume === 0 ? 'volume' : 'muted'} size={17} />{music.muted || music.volume === 0 ? 'Unmute' : 'Mute'}</button>
     </MusicMenu>
     <MusicMenu label="Playback device" icon="monitor" text="This device"><div class="device-popup"><strong>This device</strong><p>Music plays on this computer. No remote music device is connected.</p></div></MusicMenu>
-    <MusicMenu label="Playback options"><label><input data-nav type="checkbox" bind:checked={music.pauseOnGame} onchange={savePreference} /> Pause when a game starts</label><button data-nav onclick={() => { music.pause(); music.queue = []; audio.removeAttribute('src'); audio.load(); }}>Close player</button></MusicMenu>
+    <MusicMenu label="Playback options"><label><input data-nav type="checkbox" bind:checked={music.pauseOnGame} onchange={savePreference} /> Pause when a game starts</label>{#if app.api.musicPlaying}<label><input data-nav type="checkbox" bind:checked={music.keepOnClose} onchange={savePreference} /> Keep playing when the window is closed</label>{/if}<button data-nav onclick={() => { music.pause(); music.queue = []; audio.removeAttribute('src'); audio.load(); }}>Close player</button></MusicMenu>
   </div>
   {#if music.loading || music.error || music.note}<p class="message" class:error={!!music.error} role="status">{music.error || music.note || 'Loading audio…'}</p>{/if}
 </section>

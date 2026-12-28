@@ -25,6 +25,7 @@ export class MusicPlayer {
   loading = $state(false);
   paused = $state(true);
   pauseOnGame = $state(true);
+  keepOnClose = $state(true);
   note = $state('');
   position = $state(0);
   duration = $state(0);

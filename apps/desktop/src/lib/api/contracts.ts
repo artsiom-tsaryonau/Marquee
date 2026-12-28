@@ -79,6 +79,7 @@ export interface Edition {
   serial: string | null;
   region: string | null;
   cover_path: string | null;
+  cover_small?: string | null;
   info?: GameInfo | null;
   /** `wishlist` or `owned` for a game that has no files yet. */
   wanted?: 'wishlist' | 'owned' | null;
@@ -651,6 +652,8 @@ export interface LibraryApi {
   musicRenameTrack(albumId: string, trackId: string, title: string): Promise<void>;
   musicDeleteAlbum(albumId: string): Promise<void>;
   musicUrl(trackId: string): Promise<string>;
+  /** Desktop only: closing the window keeps music that is playing. */
+  musicPlaying?(playing: boolean): Promise<void>;
   pickMusic(): Promise<string[]>;
   pickMusicCover(): Promise<string | null>;
   musicSetCover(albumId: string, path: string | null): Promise<void>;

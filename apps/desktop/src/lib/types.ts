@@ -98,6 +98,8 @@ export interface GameEntry {
   art: Art;
   /** convertFileSrc URL for a cached cover, if one was fetched. */
   coverUrl?: string;
+  /** A small copy of a large cover, for lists. */
+  coverSmallUrl?: string;
 }
 
 export interface SteamInfo {

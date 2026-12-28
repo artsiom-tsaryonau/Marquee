@@ -19,9 +19,11 @@
   }: { game: GameEntry; shape?: 'cover' | 'wide'; showTitle?: boolean; shelf?: boolean; platformContext?: boolean } = $props();
 
   const status = $derived(gameStatus(game));
-  const imageUrl = $derived(shape === 'wide' ? game.heroUrl ?? game.coverUrl : game.coverUrl);
   let loaded = $state<{ url: string; ratio: number }>();
   let failedUrl = $state<string>();
+  let failedSmall = $state<string>();
+  const small = $derived(game.coverUrl && game.coverSmallUrl !== failedSmall ? game.coverSmallUrl : undefined);
+  const imageUrl = $derived(shape === 'wide' ? game.heroUrl ?? game.coverUrl : small ?? game.coverUrl);
   const hasImage = $derived(!!imageUrl && failedUrl !== imageUrl);
   // Reserve a plausible case size until the real artwork dimensions arrive.
   const defaultRatio = $derived(shape === 'wide' && game.heroUrl ? 16 / 9 : caseRatio(game.platform));
@@ -45,7 +47,7 @@
             const image = event.currentTarget;
             if (image instanceof HTMLImageElement && image.naturalHeight && imageUrl) loaded = { url: imageUrl, ratio: image.naturalWidth / image.naturalHeight };
           }}
-          onerror={() => { failedUrl = imageUrl; }} />
+          onerror={() => { if (imageUrl && imageUrl === small) failedSmall = imageUrl; else failedUrl = imageUrl; }} />
       {:else}
         <div class="fallback" class:badged={!!status}>
           <div class="fallback-symbols" aria-hidden="true"><PlatformIcon platform={game.platform} size={36} /><span class="game-initials">{gameInitials(cleanTitle(game.title))}</span></div>

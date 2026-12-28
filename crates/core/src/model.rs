@@ -168,6 +168,9 @@ pub struct Edition {
     pub serial: Option<String>,
     pub region: Option<String>,
     pub cover_path: Option<PathBuf>,
+    /// A small copy of a large cover, for lists.
+    #[serde(default)]
+    pub cover_small: Option<PathBuf>,
     #[serde(default)]
     pub info: Option<GameInfo>,
     /// `wishlist` or `owned` for a game that has no files yet.

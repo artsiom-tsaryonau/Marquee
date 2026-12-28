@@ -10,6 +10,7 @@
   import MusicMenu from './MusicMenu.svelte';
   import OtherMedia from './OtherMedia.svelte';
   import SongPicker from './SongPicker.svelte';
+  import { nearEnd } from '../nearEnd';
   import { moved } from '../musicSongs';
   import { findVersions, foldVersions, versionAlbums, versionKinds } from '../musicVersions';
   import YoutubeSearch from './YoutubeSearch.svelte';
@@ -23,6 +24,7 @@
   let root = $state<HTMLElement>();
   async function chooseAlbum(id: string) {
     selected = id;
+    songsShown = SONGS;
     await tick();
     root?.querySelector<HTMLElement>('[data-album-heading]')?.focus();
   }
@@ -35,6 +37,10 @@
   }
   let query = $state(saved.query);
   let selected = $state<string | null>(saved.selected);
+  /** Long lists are drawn in parts: albums, and songs of the open album. */
+  const ALBUMS = 60, SONGS = 200;
+  let albumsShown = $state(saved.albums);
+  let songsShown = $state(SONGS);
   const collection = new MusicLibrary();
   const all = $derived(collection.all);
   const versions = $derived(findVersions(all));
@@ -104,7 +110,7 @@
     try { await action(); } catch (err) { if (!disposed) error = asError(err).message; } finally { await refresh(); busy = false; }
   }
   onMount(() => { scroll=new BrowseScroll(saved);void run(async () => {});const stopPolling=pollWhileActive(checkDownload,()=>1500);return stopPolling; });
-  onDestroy(()=>{disposed=true;collection.dispose();saved.query=query;saved.selected=selected;scroll?.dispose();});
+  onDestroy(()=>{disposed=true;collection.dispose();saved.query=query;saved.selected=selected;saved.albums=albumsShown;scroll?.dispose();});
   async function edit(album?: MusicAlbum) { albumId = album?.id ?? null; title = album?.title ?? (library ? '' : `${gameTitle} — Original soundtrack`); artist = album?.artist ?? ''; source = album?.source_url ?? ''; editing = true; await tick(); titleInput?.focus(); }
   function openSearch(event: MouseEvent) {
     if (app.api.kind === 'desktop') { event.preventDefault(); void run(() => app.api.musicFind(gameTitle)); }
@@ -197,11 +203,11 @@
   </form>{/if}
   {#if library && selected}<button class="back-albums" data-nav onclick={backToAlbums}><Icon name="back" size={16} />All albums</button>{/if}
   {#if library && !selected}
-    <MediaSearch bind:value={query} placeholder="Search albums, artists or tracks" label="Search music"/>
+    <MediaSearch bind:value={() => query, (text) => { query = text; albumsShown = ALBUMS; }} placeholder="Search albums, artists or tracks" label="Search music"/>
     <p class="media-browse-count" aria-live="polite" aria-atomic="true">{#if collection.loaded}{matches.length} {matches.length === 1 ? 'album' : 'albums'}{:else}{collection.error ? 'Albums unavailable' : 'Loading albums…'}{/if}</p>
-    {#if kinds.length}<div class="kinds" role="group" aria-label="Versions to show">{#each ['', ...kinds] as choice}<button class="btn glass small" data-nav aria-pressed={kind === choice} onclick={() => kind = choice}>{choice === '' ? 'Albums' : choice === 'Instrumental' ? 'Instrumentals' : choice}</button>{/each}</div>
+    {#if kinds.length}<div class="kinds" role="group" aria-label="Versions to show">{#each ['', ...kinds] as choice}<button class="btn glass small" data-nav aria-pressed={kind === choice} onclick={() => { kind = choice; albumsShown = ALBUMS; }}>{choice === '' ? 'Albums' : choice === 'Instrumental' ? 'Instrumentals' : choice}</button>{/each}</div>
       <p class="hint">{kind ? 'Songs that have this version, with the details of their original album.' : `${folded} ${folded === 1 ? 'version is' : 'versions are'} attached to ${folded === 1 ? 'its' : 'their'} original songs.`}</p>{/if}
-    <div class="media-browse-grid">{#each matches as album (album.id)}
+    <div class="media-browse-grid">{#each matches.slice(0, albumsShown) as album (album.id)}
       {@const art = albumArtwork(album, app.games)}
       <button class="media-browse-card" data-nav data-album-id={album.id} onclick={() => chooseAlbum(album.id)}>
         <span class="media-browse-art" aria-hidden="true">
@@ -212,6 +218,7 @@
         <strong>{album.title}</strong><span class="media-browse-meta">{album.artist ? `${album.artist} · ` : ''}{albumAvailability(album)}</span>
       </button>
     {/each}</div>
+    {#if matches.length > albumsShown}{#key albumsShown}<div class="more" use:nearEnd={() => albumsShown += ALBUMS}><button class="btn glass" data-nav onclick={() => albumsShown += ALBUMS}>Show more · {albumsShown} of {matches.length}</button></div>{/key}{/if}
     <OtherMedia kind="albums" {query}/>
     {#if folders.length}<details class="folders"><summary data-nav>Folders ({folders.length})</summary><ul>
       {#each folders as folder}<li><span>{folder}</span><button class="btn glass small" data-nav disabled={busy} title="Use this when you moved or renamed the folder. Your albums, names and covers are kept." onclick={() => moveFolder(folder)}>Change location</button><button class="btn glass small" data-nav disabled={busy} title="Forgets the albums from this folder. Files are kept." onclick={() => removeFolder(folder)}>Remove</button></li>{/each}
@@ -243,7 +250,7 @@
     {#if picking === album.id}<SongPicker {album} albums={all} {busy} onadd={(ids) => addSongs(album, ids)} onclose={() => picking = null} />{/if}
     {#if album.tracks.length}
       <div class="list-heading" aria-hidden="true"><span>#</span><span>Title</span><span class="album-column">Album</span><span class="duration-column"><Icon name="clock" size={14} /></span></div>
-      <ol class="tracks">{#each album.tracks as track, index (track.id)}
+      <ol class="tracks">{#each album.tracks.slice(0, songsShown) as track, index (track.id)}
         {@const current = music.current?.id === track.id}
         {@const title = trackTitle(track.title, index + 1)}
         {@const duration = current && music.duration > 0 ? music.duration : track.duration_seconds}
@@ -262,12 +269,14 @@
           {/each}</ul>{/if}
         </li>
       {/each}</ol>
+      {#if album.tracks.length > songsShown}{#key songsShown}<div class="more" use:nearEnd={() => songsShown += SONGS}><button class="btn glass" data-nav onclick={() => songsShown += SONGS}>Show more · {songsShown} of {album.tracks.length}</button></div>{/key}{/if}
     {:else}<p class="hint">{album.source_url ? 'Source linked. Open View source to listen on the source site, or add local audio files to play in Marquee.' : library ? 'No songs yet. Use Choose songs to pick from your folders and other albums, or Add files.' : 'No audio attached. Add local audio files to play this album in Marquee.'}</p>{/if}
   </article>{/each}
 
 </section>
 
 <style>
+  .more { display: grid; justify-items: center; padding: 16px; }
   .kinds { display: flex; flex-wrap: wrap; gap: 8px; } .kinds [aria-pressed='true'] { color: var(--music-ink); background: var(--music-accent); }
   .tracks li { flex-wrap: wrap; } .versions-toggle { border: 1px solid var(--line); border-radius: 14px; padding: 4px 10px; min-height: 28px; background: transparent; color: var(--text-dim); font: inherit; font-size: 12px; cursor: pointer; }
   .versions-toggle:hover, .versions-toggle[aria-expanded='true'] { color: var(--text); border-color: var(--text-dim); } .versions-toggle:focus-visible, .version:focus-visible { outline: 2px solid var(--music-text); outline-offset: 2px; }

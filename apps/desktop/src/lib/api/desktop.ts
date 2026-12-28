@@ -29,6 +29,7 @@ export const desktopApi: LibraryApi = {
     return typeof selected==='string'?selected:null;
   },
   musicUrl: (trackId) => invoke<string>('music_url', { trackId }),
+  musicPlaying: (playing) => invoke<void>('music_playing', { playing }),
   async pickMusicCover() {
     const selected = await open({ directory: false, multiple: false, title: 'Choose album artwork', filters: [{ name: 'Album artwork', extensions: ['jpg', 'jpeg', 'png'] }] });
     return typeof selected === 'string' ? selected : null;

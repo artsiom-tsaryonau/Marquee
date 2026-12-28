@@ -34,7 +34,7 @@ export interface LibraryView {
   signature: string;
 }
 
-export const PAGE = 72;
+export const PAGE = 48;
 
 const views = new Map<string, LibraryView>();
 

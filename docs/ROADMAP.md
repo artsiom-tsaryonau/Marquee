@@ -22,7 +22,8 @@ checked in the Android emulator only. Next, in this order:
    generated episodes).
 4. **Extras:** trailers, a slideshow and videos in Pictures, lyrics, wide pictures for games.
 5. **Music** ([what is there](SOUNDTRACKS.md)): on the computer, folders in place, own albums,
-   repeat, shuffle and instrumentals attached to their songs are done (2026-12-28). Next:
+   repeat, shuffle and instrumentals attached to their songs are done (2026-12-28), also
+   playing on with the window closed and media keys (2026-12-29). Next:
    the same in the TV and phone apps, a large "Now playing" page, opening a song from the
    file manager.
 6. **Later:** translated subtitles from a local model,

@@ -26,8 +26,16 @@ planned. See the [reviewed library additions](YOUTUBE_OST.md#reviewed-library-ad
     choice also applies to later songs that have one.
   - A version whose original is not in the library is listed as a normal song.
 
-Code: `music.svelte.ts` (player), `musicVersions.ts` (names and matching), `music.rs` and
-`music_folders.rs`. The TV and phone apps still list versions as separate albums and have
+- **Closing the window** while music plays only hides it; the music goes on to the next
+  songs. Starting Marquee again shows the window. Ten minutes after the music stops, a
+  hidden Marquee quits, unless a game is running. The player's option **Keep playing when
+  the window is closed** turns this off. Desktop app only.
+- **Media keys** and the desktop's media controls show the song and do play, pause, next
+  and previous. A film or video takes them over while it plays.
+- Long album and song lists are drawn in parts while scrolling.
+
+Code: `music.svelte.ts` (player), `mediaControls.ts` (media keys), `background.rs` (hidden
+window), `musicVersions.ts` (names and matching), `music.rs` and `music_folders.rs`. The TV and phone apps still list versions as separate albums and have
 no repeat or shuffle.
 
 ## Current implementation

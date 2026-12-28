@@ -72,6 +72,7 @@ pub mod runners;
 pub mod server;
 pub mod sessions;
 pub mod setup;
+mod small_covers;
 pub mod snapshots;
 pub mod source_builds;
 pub mod steam;

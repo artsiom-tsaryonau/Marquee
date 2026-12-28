@@ -587,7 +587,8 @@ pub(crate) fn serve_item(
 fn serve_art(core: &Core, req: Request, name: &str) {
     let local = core.paths.cache_dir.join("art").join(name);
     let instance = core.paths.data_dir.join("cache/art").join(name);
-    let file = [local, instance]
+    let small = |art: &Path| art.with_file_name(crate::small_covers::FOLDER).join(name);
+    let file = [small(&local), small(&instance), local, instance]
         .into_iter()
         .find(|f| f.is_file())
         .or_else(|| crate::film_info::scene_file(&core.paths.cache_dir, name))

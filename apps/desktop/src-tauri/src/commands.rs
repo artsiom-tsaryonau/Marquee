@@ -63,6 +63,12 @@ pub fn music_url(state: State<'_, AppState>, track_id: String) -> Result<String>
         .music_url(&track_id))
 }
 
+/// The page says when music starts and stops, so that closing the window can keep it.
+#[tauri::command]
+pub fn music_playing(state: State<'_, AppState>, app: tauri::AppHandle, playing: bool) {
+    state.background.set(playing, &app);
+}
+
 #[tauri::command]
 pub fn media_url(state: State<'_, AppState>, id: String) -> Result<String> {
     state.core.media_open(&id)?;

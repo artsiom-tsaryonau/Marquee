@@ -11,6 +11,7 @@
   import type { Platform } from '../types';
   import Cover from '../components/Cover.svelte';
   import Row from '../components/Row.svelte';
+  import { nearEnd } from '../nearEnd';
   import { platformShelves } from '../coverLayout';
   import { platformShortcuts } from '../platformBrowse';
   import { metadataFields, metadataMissing } from '../metadataCoverage';
@@ -122,12 +123,7 @@
   const dur = $derived(app.motionReduced || app.visualEffects === 'balanced' ? 0 : 260);
 
   // Cards load as the end of the list comes near; the button stays as a fallback.
-  function nearEnd(node: HTMLElement) {
-    if (typeof IntersectionObserver === 'undefined') return;
-    const io = new IntersectionObserver((entries) => { if (entries.some((e) => e.isIntersecting)) view.visibleCount += PAGE; }, { rootMargin: '900px' });
-    io.observe(node);
-    return { destroy: () => io.disconnect() };
-  }
+  const more = () => { view.visibleCount += PAGE; };
 
   let frame = 0;
   function onScroll() {
@@ -303,7 +299,7 @@
     {/each}
   </div>
   {#if grouped.length > view.visibleCount}
-    {#key view.visibleCount}<div class="load-more" use:nearEnd><button class="btn glass" data-nav onclick={() => (view.visibleCount += PAGE)}>Show more · {view.visibleCount} of {grouped.length}</button></div>{/key}
+    {#key view.visibleCount}<div class="load-more" use:nearEnd={more}><button class="btn glass" data-nav onclick={more}>Show more · {view.visibleCount} of {grouped.length}</button></div>{/key}
   {/if}
   {/if}
   {#if view.discovery}<CatalogueImport />{/if}
