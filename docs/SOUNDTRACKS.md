@@ -26,6 +26,9 @@ planned. See the [reviewed library additions](YOUTUBE_OST.md#reviewed-library-ad
     choice also applies to later songs that have one.
   - A version whose original is not in the library is listed as a normal song.
 
+- **Folders inside folders.** An album that is a folder lists the folders inside it and the
+  one it is in; its card says where it is. The search takes words in any order, also from
+  the folder names: "hum test" finds `stem-test/hum-test`.
 - **Closing the window** while music plays only hides it; the music goes on to the next
   songs. Starting Marquee again shows the window. Ten minutes after the music stops, a
   hidden Marquee quits, unless a game is running. The player's option **Keep playing when

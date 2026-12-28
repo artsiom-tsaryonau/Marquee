@@ -40,6 +40,8 @@ pub struct VideoAlbum {
     pub id: String,
     pub title: String,
     pub in_folder: bool,
+    /// Where that folder is, from the library folder on.
+    pub place: Option<String>,
     pub videos: Vec<String>,
 }
 
@@ -81,6 +83,7 @@ impl Core {
                     id: format!("{FOLDER}{key}"),
                     title: name.to_string_lossy().into_owned(),
                     in_folder: true,
+                    place: Some(crate::music::place(&key, &place.folder.to_string_lossy())),
                     videos: Vec::new(),
                 })
                 .videos
@@ -110,6 +113,7 @@ impl Core {
                         id: r.get(0)?,
                         title: r.get(1)?,
                         in_folder: false,
+                        place: None,
                         videos: Vec::new(),
                     })
                 })?
@@ -318,6 +322,7 @@ mod tests {
         assert!(library.videos.iter().all(|v| v.film.year.is_none()));
         let names: Vec<_> = library.albums.iter().map(|a| &a.title).collect();
         assert_eq!(names, ["Clips", "Island"]);
+        assert_eq!(library.albums[1].place.as_deref(), Some("Clips/Island"));
         let ids: Vec<_> = library.videos.iter().map(|v| v.film.id.clone()).collect();
         assert!(core.film_still(&ids[0]).unwrap().starts_with(&[0xff, 0xd8]));
 

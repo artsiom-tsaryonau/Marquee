@@ -4,6 +4,7 @@
   import { asError } from '../api/core';
   import type { FilmScan, OwnVideo, VideoAlbum, VideoLibrary } from '../api/contracts';
   import { mediaContext } from '../browseContext';
+  import { above, hasWords, inside, outside } from '../folders';
   import { VideoControls } from '../mediaControls';
   import { MediaUrls } from '../mediaUrls.svelte';
   import { musicTime } from '../music.svelte';
@@ -47,11 +48,10 @@
     return { ...album, clips: album.in_folder ? clips(list) : list.map(single) };
   }));
   const open = $derived(albums.find(album => album.id === openId));
-  const words = $derived(query.toLocaleLowerCase().split(/\s+/).filter(Boolean));
-  const matches = (text: string) => words.every(word => text.toLocaleLowerCase().includes(word));
-  const found = $derived(words.length ? albums.filter(album => matches(album.title)) : albums);
+  const searching = $derived(!!query.trim());
+  const found = $derived(albums.filter(album => hasWords(`${album.title} ${album.place ?? ''}`, query.trim())));
   const all = $derived(albums.filter(album => album.in_folder).flatMap(album => album.clips));
-  const foundClips = $derived(words.length ? all.filter(clip => matches(`${clip.title} ${clip.video.file}`)) : []);
+  const foundClips = $derived(searching ? all.filter(clip => hasWords(`${clip.title} ${clip.video.file}`, query.trim())) : []);
   const listed = $derived(open ? open.clips : foundClips);
 
   const stills = new MediaUrls(async id => `${await app.api.filmUrl(id)}&still=1`);
@@ -144,12 +144,10 @@
   const deleteAlbum = (album: VideoAlbum) => run('', async () => { await app.api.videosDeleteAlbum(album.id); openId = ''; note = 'Album deleted. Its videos stay in their folders.'; });
   /** Every file on its own, so that one version can be chosen. */
   function rows(query: string) {
-    const words = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
     return albums.filter(album => album.in_folder).flatMap(album => album.clips.flatMap(clip => clip.takes.flatMap(take => {
       const video = videos.get(take.id);
       if (!video || open?.videos.includes(take.id)) return [];
-      const text = `${clip.title} ${take.label} ${video.file} ${album.title}`.toLocaleLowerCase();
-      return words.every(word => text.includes(word)) ? [{ id: take.id, name: clip.title, detail: `${take.label} · ${album.title}`, length: video.duration }] : [];
+      return hasWords(`${clip.title} ${take.label} ${video.file} ${album.title}`, query.trim()) ? [{ id: take.id, name: clip.title, detail: `${take.label} · ${album.title}`, length: video.duration }] : [];
     })));
   }
 
@@ -246,17 +244,23 @@
   {/if}
 
   {#if open}
+    {@const outer = outside(albums, open)}
+    {@const nested = inside(albums, open)}
+    {#if outer || nested.length}<div class="inside">
+      {#if outer}<button class="btn glass small" data-nav onclick={() => show(outer.id)}><Icon name="back" size={15}/>{outer.title}</button>{/if}
+      {#if nested.length}<span class="facts">Folders inside:</span>{#each nested as folder (folder.id)}<button class="btn glass small" data-nav onclick={() => show(folder.id)}><Icon name="folder" size={15}/>{folder.title}<small>{folder.clips.length}</small></button>{/each}{/if}
+    </div>{/if}
     {#if picking}<MediaPicker title={open.title} noun="video" empty="There are no other videos. Use Add folder to list a folder with your videos." busy={!!busy} find={rows} onadd={async ids => { await setAlbum(open, [...open.videos, ...ids]); picking = false; }} onclose={() => picking = false}/>{/if}
     {@render grid(open.clips, open.title, open)}
     {#if !open.clips.length && !picking}<p>No videos yet. Use Choose videos to pick from your folders.</p>{/if}
   {:else if library?.folders.length}
     <MediaSearch bind:value={query} placeholder="Search your videos and albums" label="Search your videos"/>
-    <p class="media-browse-count" aria-live="polite">{words.length ? `${counted(foundClips.length)} and ${found.length} ${found.length === 1 ? 'album' : 'albums'} found` : `${found.length} ${found.length === 1 ? 'album' : 'albums'} · ${counted(all.length)}`}</p>
+    <p class="media-browse-count" aria-live="polite">{searching ? `${counted(foundClips.length)} and ${found.length} ${found.length === 1 ? 'album' : 'albums'} found` : `${found.length} ${found.length === 1 ? 'album' : 'albums'} · ${counted(all.length)}`}</p>
     <div class="media-browse-grid wide">
       {#each found as album (album.id)}{@const first = cover(album)}
         <button class="media-browse-card" data-nav data-video-album={album.id} onclick={() => show(album.id)}>
           {@render picture(first, counted(album.clips.length))}
-          <strong>{album.title}</strong><span class="media-browse-meta">{album.in_folder ? 'Folder' : 'Your album'}</span>
+          <strong>{album.title}</strong><span class="media-browse-meta">{album.in_folder ? (above(album) ? `In ${above(album)}` : 'Folder') : 'Your album'}</span>
         </button>
       {/each}
     </div>
@@ -322,6 +326,8 @@
   .naming label { flex: 1 1 260px; display: grid; gap: 6px; font-size: var(--font-small); color: var(--text-soft); }
   .naming input { padding: 10px 12px; min-width: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--field); color: var(--text); font: inherit; }
   .back { display: flex; align-items: center; gap: 6px; justify-self: start; border: 0; padding: 8px 0; background: transparent; color: var(--text-soft); font: inherit; cursor: pointer; }
+  .inside { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .inside .btn { gap: 8px; max-width: 100%; overflow-wrap: anywhere; } .inside small { color: var(--text-dim); }
   .folders { color: var(--text-soft); font-size: var(--font-small); }
   .folders summary { cursor: pointer; padding-block: 6px; }
   .folders ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }

@@ -55,6 +55,8 @@ pub struct Album {
     pub drive: Option<String>,
     /// One of the owner's folders, not an album put together in Marquee.
     pub in_folder: bool,
+    /// Where that folder is, from the library folder on: `Music/Band/Album`.
+    pub place: Option<String>,
     pub game_keys: Vec<String>,
     pub tracks: Vec<Track>,
 }
@@ -80,6 +82,15 @@ fn text(value: &str, max: usize, required: bool) -> Result<()> {
         ));
     }
     Ok(())
+}
+
+/// A folder in the library, named from the library folder on.
+pub(crate) fn place(directory: &str, folder: &str) -> String {
+    let (directory, folder) = (Path::new(directory), Path::new(folder));
+    let from = folder.parent().unwrap_or(folder);
+    let names = directory.strip_prefix(from).unwrap_or(directory).iter();
+    let names: Vec<_> = names.map(|name| name.to_string_lossy()).collect();
+    names.join("/")
 }
 
 fn validate_url(value: &str) -> Result<()> {
@@ -411,12 +422,13 @@ impl Core {
             let wanted = "(?1 IS NULL OR id IN (SELECT album_id FROM music_links WHERE game_key=?1))";
             let mut albums = db
                 .conn
-                .prepare(&format!("SELECT id,title,artist,source_url,data_url,source,cover FROM music_albums
+                .prepare(&format!("SELECT id,title,artist,source_url,data_url,source,cover,directory,folder FROM music_albums
                     LEFT JOIN music_album_artwork art ON art.album_id=id
                     LEFT JOIN music_folder_albums place ON place.album_id=id
-                    WHERE {wanted} ORDER BY title,id"))?
+                    WHERE {wanted} ORDER BY title COLLATE NOCASE,id"))?
                 .query_map([game_key], |r| {
                     let (chosen, cover): (Option<String>, Option<String>) = (r.get(4)?, r.get(6)?);
+                    let folder: (Option<String>, Option<String>) = (r.get(7)?, r.get(8)?);
                     Ok(Album {
                         id: r.get(0)?,
                         title: r.get(1)?,
@@ -429,6 +441,10 @@ impl Core {
                         cover_source: r.get(5)?,
                         drive: None,
                         in_folder: false,
+                        place: folder
+                            .0
+                            .zip(folder.1)
+                            .map(|(directory, folder)| place(&directory, &folder)),
                         game_keys: vec![],
                         tracks: vec![],
                     })

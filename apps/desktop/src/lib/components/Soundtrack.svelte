@@ -11,6 +11,7 @@
   import OtherMedia from './OtherMedia.svelte';
   import MediaPicker from './MediaPicker.svelte';
   import { nearEnd } from '../nearEnd';
+  import { above, hasWords, inside, outside } from '../folders';
   import { moved, songsFor } from '../musicSongs';
   import { findVersions, foldVersions, versionAlbums, versionKinds } from '../musicVersions';
   import YoutubeSearch from './YoutubeSearch.svelte';
@@ -88,7 +89,7 @@
   let existing = $state('');
   const unlinked = $derived(all.filter(a => !albums.some(link => link.id === a.id)));
   const findUrl = $derived(`https://www.youtube.com/results?search_query=${encodeURIComponent(`${gameTitle} official soundtrack OST`)}`);
-  const matches = $derived(albums.filter(a => `${a.title} ${a.artist} ${a.tracks.map(t => t.title).join(' ')}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())));
+  const matches = $derived(albums.filter(a => hasWords(`${a.title} ${a.artist} ${a.place ?? ''} ${a.tracks.map(t => t.title).join(' ')}`, query.trim())));
   const displayed = $derived(library ? albums.filter(a => a.id === selected) : albums);
   function forPlayback(album: MusicAlbum) {
     const art = albumArtwork(album, app.games);
@@ -219,7 +220,7 @@
             {#key art.url}<img src={art.url} alt="" loading="lazy" decoding="async" onerror={(event) => failArtwork(album.id, event.currentTarget.getAttribute('src') ?? art.url)} />{/key}
           {:else}<span class="artwork-fallback"><Icon name="music" size={44} /><span>{art ? 'Cover unavailable' : 'No cover'}</span></span>{/if}
         </span>
-        <strong>{album.title}</strong><span class="media-browse-meta">{album.artist ? `${album.artist} · ` : ''}{albumAvailability(album)}</span>
+        <strong>{album.title}</strong><span class="media-browse-meta">{album.artist ? `${album.artist} · ` : ''}{above(album) ? `In ${above(album)} · ` : ''}{albumAvailability(album)}</span>
       </button>
     {/each}</div>
     {#if matches.length > albumsShown}{#key albumsShown}<div class="more" use:nearEnd={() => albumsShown += ALBUMS}><button class="btn glass" data-nav onclick={() => albumsShown += ALBUMS}>Show more · {albumsShown} of {matches.length}</button></div>{/key}{/if}
@@ -234,6 +235,12 @@
   {#each displayed as album (album.id)}
     {@const art = albumArtwork(album, app.games)}
     {@const artFailed = !!art && failedArtwork[album.id] === art.url}
+    {@const outer = library ? outside(albums, album) : undefined}
+    {@const nested = library ? inside(albums, album) : []}
+    {#if outer || nested.length}<div class="inside">
+      {#if outer}<button class="btn glass small" data-nav onclick={() => chooseAlbum(outer.id)}><Icon name="back" size={15} />{outer.title}</button>{/if}
+      {#if nested.length}<span class="hint">Folders inside:</span>{#each nested as folder (folder.id)}<button class="btn glass small" data-nav onclick={() => chooseAlbum(folder.id)}><Icon name="folder" size={15} />{folder.title}<small>{folder.tracks.length}</small></button>{/each}{/if}
+    </div>{/if}
     <article class="glass-panel album">
     <div class="album-head">
       <div class="album-art" aria-hidden="true">{#if art && !artFailed}{#key art.url}<img src={art.url} alt="" decoding="async" onerror={(event) => failArtwork(album.id, event.currentTarget.getAttribute('src') ?? art.url)} />{/key}{:else}<Icon name="music" size={32} />{/if}</div>
@@ -289,6 +296,8 @@
   .rename { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px; } .rename input { flex: 1; }
   .confirm { margin-top: 16px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; } .confirm p { margin-top: 0; } .confirm .danger { color: var(--bad); }
   .album > :global(.picker) { margin-top: 20px; }
+  .inside { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+  .inside .btn { gap: 8px; max-width: 100%; overflow-wrap: anywhere; } .inside small { color: var(--text-dim); }
   .folders { color: var(--text-soft); font-size: var(--font-small); }
   .folders summary { cursor: pointer; padding-block: 6px; }
   .folders ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }

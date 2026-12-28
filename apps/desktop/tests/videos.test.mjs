@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { clips, preferred, readable, readFile, single } from '../src/lib/videoVersions';
 import { VideoQueue } from '../src/lib/videoQueue.svelte';
+import { above, hasWords, inside, outside } from '../src/lib/folders';
 import { VideoControls } from '../src/lib/mediaControls';
 
 const video = (file, duration, height, extra = {}) => ({ id: file, file, title: file, duration, width: Math.round(height * 16 / 9), height, bytes: height * 1000, hdr: false, position: 0, watched: false, available: true, direct: true, can_enhance: true, year: null, season: null, episode: null, ...extra });
@@ -68,4 +69,16 @@ test('media keys go through the videos and are not taken back from the music', (
   keys.release(); assert.equal(handlers.nexttrack, null);
   keys.take('Battle', 'Clips'); keys.lost(); session.metadata = 'song'; keys.release();
   assert.equal(session.metadata, 'song');
+});
+
+test('a folder shows the folders inside it, and words find names with hyphens', () => {
+  const albums = ['Music/stem-test', 'Music/stem-test/hum-test', 'Music/stem-test/hum-test/voice only', 'Music/stem-test/empty/soft', 'Music/stem-test 2', null].map(place => ({ place }));
+  const places = list => list.map(album => album.place);
+  assert.deepEqual(places(inside(albums, albums[0])), ['Music/stem-test/hum-test', 'Music/stem-test/empty/soft']);
+  assert.deepEqual(inside(albums, albums[5]), []);
+  assert.equal(outside(albums, albums[2]), albums[1]);
+  assert.equal(outside(albums, albums[3]), albums[0]);
+  assert.equal(outside(albums, albums[0]), undefined);
+  assert.deepEqual(albums.map(above), ['', 'stem-test', 'stem-test / hum-test', 'stem-test / empty', '', '']);
+  assert.ok(hasWords('hum-test', 'Hum test') && hasWords('hum-test', '') && !hasWords('stem-test', 'hum test'));
 });

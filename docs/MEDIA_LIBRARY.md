@@ -73,7 +73,7 @@ Not there yet: a corrected match by hand. The app for TVs and phones is ML9.
 **Media > Videos** plays the owner's recordings, renders and clips from their own folders
 (`crates/core/src/videos.rs`), the way Music plays songs. Files are read where they are.
 
-- **Albums.** Every folder with videos is an album. **New album** makes one of your own
+- **Albums.** Every folder with videos is an album, and lists the folders inside it. **New album** makes one of your own
   from any of them; its videos can be reordered and removed. A video can be renamed in
   Marquee; its file keeps its name.
 - **Folders → Change location** is for a folder that was moved or renamed: names, albums

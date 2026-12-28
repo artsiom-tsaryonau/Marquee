@@ -485,7 +485,7 @@ export interface StreamingState {
 
 export interface MusicTrack { id: string; title: string; file?: string | null; available: boolean; duration_seconds?: number | null }
 export interface AudioDownload { running:boolean; album_id:string; title:string; message:string; added:number|null; error:AppError|null }
-export interface MusicAlbum { id: string; title: string; artist: string; source_url: string; in_folder?: boolean; cover?: string | null; cover_data_url?: string | null; cover_source?: string | null; drive?: string | null; game_keys?: string[]; tracks: MusicTrack[] }
+export interface MusicAlbum { id: string; title: string; artist: string; source_url: string; in_folder?: boolean; /** Its folder, from the library folder on. */ place?: string | null; cover?: string | null; cover_data_url?: string | null; cover_source?: string | null; drive?: string | null; game_keys?: string[]; tracks: MusicTrack[] }
 export interface MusicDraft { game_key: string; album_id: string | null; title: string; artist: string; source_url: string }
 
 export interface Ps3FirmwareStatus {
@@ -866,7 +866,7 @@ export interface Film {
 }
 /** A video from the owner's folders. `file` is its file's name, `title` what it is called here. */
 export interface OwnVideo extends Film { file: string; bytes: number }
-export interface VideoAlbum { id: string; title: string; in_folder: boolean; videos: string[] }
+export interface VideoAlbum { id: string; title: string; in_folder: boolean; place?: string | null; videos: string[] }
 export interface VideoLibrary { folders: string[]; videos: OwnVideo[]; albums: VideoAlbum[] }
 export interface FilmInfo { imdb: string; series: boolean; title: string; year: number | null; description: string; genres: string[]; cast: string[]; rating: string; trailer: string | null; poster: string | null; episodes: Record<string, string> }
 /** `picture`: subtitles that are drawn into the film while it converts. */
