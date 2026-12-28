@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { app } from '../state.svelte';
   import { music, musicTime } from '../music.svelte';
+  import type { Version } from '../musicVersions';
   import Icon from './Icon.svelte';
   import MusicMenu from './MusicMenu.svelte';
   import MusicQueue from './MusicQueue.svelte';
@@ -17,6 +18,10 @@
     try {
       const volume = Number(localStorage.getItem('marquee.music.volume') ?? '0.65');
       music.volume = Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 0.65;
+      music.version = localStorage.getItem('marquee.music.version') ?? '';
+      music.setShuffle(localStorage.getItem('marquee.music.shuffle') === 'true');
+      const repeat = localStorage.getItem('marquee.music.repeat');
+      music.setRepeat(repeat === 'all' || repeat === 'one' ? repeat : 'off');
       music.pauseOnGame = localStorage.getItem('marquee.music.pauseOnGame') !== 'false';
     } catch { /* keep defaults when storage is unavailable */ }
     music.attach(audio);
@@ -26,6 +31,15 @@
   function saveVolume() {
     music.volume = audio.volume; music.muted = audio.muted;
     try { localStorage.setItem('marquee.music.volume', String(audio.volume)); } catch { /* optional */ }
+  }
+  const repeats = { off: 'Repeat is off', all: 'Repeating all songs', one: 'Repeating this song' };
+  async function pickVersion(version: Version) {
+    const change = music.setVersion(app.api, version);
+    try { localStorage.setItem('marquee.music.version', music.version); } catch { /* optional */ }
+    await change;
+  }
+  function saveOrder() {
+    try { localStorage.setItem('marquee.music.shuffle', String(music.shuffle)); localStorage.setItem('marquee.music.repeat', music.repeat); } catch { /* optional */ }
   }
   function savePreference() { try { localStorage.setItem('marquee.music.pauseOnGame', String(music.pauseOnGame)); } catch { /* optional */ } }
 </script>
@@ -40,9 +54,11 @@
   </div>
   <div class="center">
     <div class="transport">
+      <button class="control mode" class:active={music.shuffle} data-nav aria-label="Shuffle" aria-pressed={music.shuffle} title={music.shuffle ? 'Shuffle is on' : 'Shuffle is off'} onclick={() => { music.setShuffle(!music.shuffle); saveOrder(); }}><Icon name="shuffle" size={18} /></button>
       <button class="control" data-nav aria-label="Previous track or restart" title="Previous track · restart after 3 seconds" disabled={music.loading} onclick={() => music.previous(app.api)}><Icon name="previous" size={18} filled /></button>
       <button class="control primary-play" class:loading={music.loading} data-nav aria-label={music.loading ? 'Cancel loading' : music.paused ? 'Play soundtrack' : 'Pause soundtrack'} title={music.loading ? 'Cancel loading' : music.paused ? 'Play' : 'Pause'} onclick={() => music.toggle(app.api)}><Icon name={music.loading || !music.paused ? 'pause' : 'play'} size={18} filled /></button>
-      <button class="control" data-nav aria-label="Next track" title="Next track" disabled={music.loading || music.index >= music.queue.length - 1} onclick={() => music.next(app.api)}><Icon name="next" size={18} filled /></button>
+      <button class="control" data-nav aria-label="Next track" title="Next track" disabled={music.loading || !music.hasNext} onclick={() => music.next(app.api)}><Icon name="next" size={18} filled /></button>
+      <button class="control mode" class:active={music.repeat !== 'off'} data-nav aria-label={repeats[music.repeat]} title={repeats[music.repeat]} onclick={() => { music.cycleRepeat(); saveOrder(); }}><Icon name={music.repeat === 'one' ? 'repeatOne' : 'repeat'} size={18} /></button>
     </div>
     <div class="timeline">
       <span aria-hidden="true">{musicTime(music.position)}</span>
@@ -51,6 +67,7 @@
     </div>
   </div>
   <div class="right" aria-label="Playback utilities">
+    {#if music.currentVersions.length}<MusicMenu label={`Version: ${music.playedVersion?.label ?? 'Original'}`} icon="versions" text={music.playedVersion?.kind ?? 'Original'}><p class="menu-title">Versions of this song</p>{#each music.currentVersions as version (version.id)}<button data-nav aria-pressed={version.id === music.playedVersion?.id} onclick={() => pickVersion(version)}><span class="tick">{#if version.id === music.playedVersion?.id}<Icon name="check" size={16} />{/if}</span>{version.label}{version.unofficial ? ' (unofficial)' : ''}</button>{/each}</MusicMenu>{/if}
     <button class="control" class:active={music.queueOpen} data-nav data-queue-toggle aria-label="Show playback queue" title="Queue" aria-pressed={music.queueOpen} onclick={() => music.queueOpen = !music.queueOpen}><Icon name="queue" size={19} /></button>
     <MusicMenu label="Soundtrack volume" icon={music.muted || music.volume === 0 ? 'muted' : 'volume'} closeOnAction={false}>
       <div class="volume-popup"><strong>Volume <span>{music.muted ? 'Muted' : `${Math.round(music.volume * 100)}%`}</span></strong>
@@ -70,6 +87,8 @@
   .record img { width: 100%; height: 100%; object-fit: contain; border-radius: inherit; }
   .music-player { position: fixed; bottom: 0; left: 0; right: 0; z-index: 35; display: grid; grid-template-columns: minmax(150px, 1fr) minmax(250px, 1.4fr) max-content; gap: 16px; align-items: center; padding: 5px 14px; border-top: 1px solid var(--line); background: var(--surface-strong); }
   .control.active { color: var(--music-text); }
+  .menu-title { margin: 0; padding: 8px 12px; font-size: 12px; color: var(--text-dim); } .tick { flex: 0 0 16px; height: 16px; }
+  .mode { position: relative; } .mode.active::after { content: ''; position: absolute; bottom: 1px; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
   .playing { display: flex; align-items: center; gap: 12px; min-width: 0; } .metadata { min-width: 0; }
   strong, .metadata span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } strong { font-size: 13px; font-weight: 650; }
   .metadata span { font-size: 11px; color: var(--text-dim); margin-top: 3px; }

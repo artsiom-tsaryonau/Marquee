@@ -16,7 +16,7 @@
 
 <aside bind:this={panel} class="queue-panel" aria-label="Playback queue">
   <header><h2>Queue</h2><button bind:this={close} data-nav aria-label="Close queue" onclick={() => music.queueOpen = false}><Icon name="x" size={20} /></button></header>
-  <p class="hint">{music.queue.length - music.index - 1} tracks coming up · This device</p>
+  <p class="hint">{music.queue.length - music.index - 1} tracks coming up{music.repeat === 'all' ? ', then all again' : music.repeat === 'one' ? ' · repeating this song' : ''} · This device</p>
   <ol>{#each music.queue as track, index}
     {#if index >= music.index}<li class:current={index === music.index}>
       <button class="queued-track" data-nav aria-current={index === music.index ? 'true' : undefined} onclick={() => music.selectQueued(app.api, index)}><span class="label">{index === music.index ? 'Now selected' : 'Up next'}</span><strong>{track.title}</strong><span>{track.artist || track.album}{track.duration_seconds ? ` · ${musicTime(track.duration_seconds)}` : ''}</span></button>

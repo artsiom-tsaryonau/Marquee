@@ -194,3 +194,129 @@ test('an older music load failure cannot replace a newer successful result', asy
   rejectOld(new Error('Old failure'));await old;
   assert.equal(library.error, '');assert.equal(library.albums[0].id, album.id);
 });
+
+const four = {id:'four',title:'Four',artist:'',source_url:'',tracks:['a','b','c','d'].map(id=>({id,title:id,available:true}))};
+const urls = {musicUrl:async id=>'/music/'+id};
+test('repeat all starts the queue again and repeat one is left to the audio element', async () => {
+  const {player,output}=setup();
+  await player.play(urls,four,'d');assert.equal(player.hasNext,false);
+  player.cycleRepeat();assert.equal(player.repeat,'all');assert.equal(player.hasNext,true);
+  await player.next(urls);assert.equal(player.current.id,'a');assert.equal(output.src,'/music/a');assert.equal(player.paused,false);
+  player.cycleRepeat();assert.equal(player.repeat,'one');assert.equal(output.loop,true);
+  await player.next(urls);assert.equal(player.current.id,'b');
+  player.cycleRepeat();assert.equal(player.repeat,'off');assert.equal(output.loop,false);
+});
+test('a saved repeat setting reaches an audio element attached later', () => {
+  const player=new MusicPlayer();player.setRepeat('one');
+  const output={volume:0,muted:false,loop:false};player.attach(output);assert.equal(output.loop,true);
+});
+test('shuffle plays every song once, keeps the current one and gives the order back', async () => {
+  const {player,output}=setup();
+  await player.play(urls,four,'c');output.currentTime=30;
+  player.setShuffle(true);
+  assert.equal(player.current.id,'c');assert.equal(player.index,0);assert.equal(output.loads,1);assert.equal(output.currentTime,30);
+  const heard=['c'];while(player.hasNext){await player.next(urls);heard.push(player.current.id);}
+  assert.deepEqual([...heard].sort(),['a','b','c','d']);
+  const last=player.current.id;player.setShuffle(false);
+  assert.deepEqual(player.queue.map(t=>t.id),['a','b','c','d']);assert.equal(player.current.id,last);
+});
+test('shuffle with repeat never starts a round with the song just heard, and new albums are shuffled too', async () => {
+  const {player}=setup();player.setShuffle(true);player.setRepeat('all');
+  await player.play(urls,four,'b');assert.equal(player.current.id,'b');
+  for(let i=0;i<60;i++){const before=player.current.id;await player.next(urls);assert.notEqual(player.current.id,before);assert.equal(player.queue.length,4);}
+});
+test('a song queued while shuffled keeps its place after shuffle is off', async () => {
+  const {player}=setup();await player.play(urls,four,'a');player.setShuffle(true);
+  player.enqueue(four,'d',true);assert.equal(player.queue[1].id,'d');
+  player.setShuffle(false);assert.deepEqual(player.queue.map(t=>t.id),['a','d','b','c','d']);
+});
+test('songs for an own album come from the other albums and match every word', async () => {
+  const {songsFor,moved}=await import('../src/lib/musicSongs');
+  const night={...four,id:'night',title:'Night Drive',artist:'Me',tracks:[{id:'n',title:'Rain',available:true}]};
+  assert.deepEqual(songsFor(four,[four,night],'').map(s=>s.id),['n']);
+  assert.deepEqual(songsFor(night,[four,night],'').length,4);
+  assert.deepEqual(songsFor(four,[four,night],'drive RAIN').map(s=>s.album),['Night Drive']);
+  assert.equal(songsFor(four,[four,night],'drive snow').length,0);
+  assert.deepEqual(moved(['a','b','c'],1,-1),['b','a','c']);assert.deepEqual(moved(['a','b'],1,1),['a','b']);
+});
+test('own albums use the same commands on both clients', async () => {
+  const calls=[];const api=commands(async(cmd,args)=>calls.push([cmd,args]));
+  await api.musicAddSongs('al',['t']);await api.musicOrder('al',['t']);await api.musicRenameTrack('al','t','New');await api.musicDeleteAlbum('al');await api.musicMoveFolder('/old','/new');
+  assert.deepEqual(calls,[['music_add_songs',{album_id:'al',track_ids:['t']}],['music_order',{album_id:'al',track_ids:['t']}],['music_rename_track',{album_id:'al',track_id:'t',title:'New'}],['music_delete_album',{album_id:'al'}],['music_move_folder',{path:'/old',to:'/new'}]]);
+});
+
+const separated=(name,model)=>`Beast In Black - Lost Children_(${name})_${model}`;
+const versionAlbums=[
+  {id:'songs',title:'batch2',artist:'',source_url:'',in_folder:true,tracks:[
+    {id:'lost',title:'Beast In Black - Lost Children',file:'Beast In Black - Lost Children',available:true,duration_seconds:246.1},
+    {id:'live',title:'Lost Children',file:'Beast In Black - Lost Children',available:true,duration_seconds:290},
+    {id:'other',title:'Lost Children',file:'Someone - Lost Children',available:true,duration_seconds:246}]},
+  {id:'mel',title:'melband_roformer_inst',artist:'',source_url:'',in_folder:true,tracks:[
+    {id:'inst',title:separated('Instrumental','melband_roformer_inst_v2'),available:true,duration_seconds:246.1},
+    {id:'voc',title:separated('Vocals','melband_roformer_inst_v2'),available:true,duration_seconds:246.1},
+    {id:'alone',title:'Nobody - Unknown_(Instrumental)_x',available:true,duration_seconds:100}]},
+  {id:'bs',title:'model_bs_roformer',artist:'',source_url:'',in_folder:true,tracks:[
+    {id:'inst2',title:separated('Instrumental','model_bs_roformer_ep_317_sdr_12'),available:true,duration_seconds:246.1}]},
+];
+test('version names from separation programs and people are read, titles are left alone', async () => {
+  const {readVersion}=await import('../src/lib/musicVersions');
+  assert.deepEqual(readVersion(separated('Instrumental','melband_roformer_inst_v2')),{name:'Beast In Black - Lost Children',kind:'Instrumental',label:'Instrumental · melband roformer inst',unofficial:true});
+  assert.equal(readVersion(separated('Vocals','model_bs_roformer_ep_317_sdr_12')).label,'Vocals only · bs roformer');
+  assert.deepEqual(readVersion('Killed By Death (Instrumental, evened)'),{name:'Killed By Death',kind:'Instrumental',label:'Instrumental · evened',unofficial:false});
+  assert.equal(readVersion('kbd_(Bass)_htdemucs_ft').kind,'Bass only');
+  for(const title of ['Dancing With The Dead (album)','All About That (Bass)','Instrumental','Song (Live)','Vocals and Drums'])assert.deepEqual(readVersion(title),{name:title,kind:'Original',label:'Original',unofficial:false});
+});
+test('instrumentals become versions of their song, not of a live recording or another band', async () => {
+  const {findVersions,foldVersions}=await import('../src/lib/musicVersions');
+  const versions=findVersions(versionAlbums);
+  assert.deepEqual(versions.get('lost').map(v=>v.id).sort(),['inst','inst2','lost','voc']);
+  assert.equal(versions.get('lost')[0].id,'lost');
+  for(const id of ['live','other','alone'])assert.equal(versions.has(id),false,id);
+  const folded=foldVersions(versionAlbums,versions);
+  assert.deepEqual(folded.map(a=>[a.id,a.tracks.map(t=>t.id)]),[['songs',['lost','live','other']],['mel',['alone']]]);
+  const own={id:'own',title:'Mine',artist:'',source_url:'',tracks:[{...versionAlbums[1].tracks[0],id:'picked'}]};
+  const withOwn=[...versionAlbums,own];
+  assert.equal(foldVersions(withOwn,findVersions(withOwn)).find(a=>a.id==='own').tracks.length,1);
+  assert.ok(findVersions(withOwn).get('picked').some(v=>v.id==='picked'));
+});
+test('changing the version keeps the place in the song and carries on with the next songs', async () => {
+  const {findVersions}=await import('../src/lib/musicVersions');
+  const {player,output}=setup();player.versions=findVersions(versionAlbums);
+  await player.play(urls,versionAlbums[0],'lost');assert.equal(output.src,'/music/lost');
+  output.currentTime=61;player.syncTime();
+  const pick=label=>player.currentVersions.find(v=>v.label.startsWith(label));
+  await player.setVersion(urls,pick('Instrumental · melband'));
+  assert.equal(output.src,'/music/inst');assert.equal(output.currentTime,61);assert.equal(player.current.id,'lost');assert.equal(player.playedVersion.id,'inst');
+  await player.next(urls);assert.equal(output.src,'/music/live');
+  await player.previous(urls);assert.equal(output.src,'/music/inst');
+  output.currentTime=20;player.syncTime();player.pause();const plays=output.plays;
+  await player.setVersion(urls,pick('Original'));assert.equal(output.plays,plays);assert.equal(player.version,'');
+  await player.toggle(urls);assert.equal(output.src,'/music/lost');assert.equal(output.currentTime,20);
+});
+test('a song with another program\'s instrumental still plays one, and picked versions stay', async () => {
+  const {findVersions}=await import('../src/lib/musicVersions');
+  const {player,output}=setup();player.versions=findVersions(versionAlbums);
+  player.version='Instrumental · something else';
+  await player.play(urls,versionAlbums[0],'lost');assert.match(output.src,/inst/);
+  await player.play(urls,versionAlbums[1],'voc');assert.equal(output.src,'/music/voc');
+});
+
+test('versions can be looked at on their own with the details of the original album', async () => {
+  const {findVersions,versionAlbums:only,versionKinds}=await import('../src/lib/musicVersions');
+  const official=[{...versionAlbums[0],title:'From Hell with Love',artist:'Beast In Black'},...versionAlbums.slice(1)];
+  const versions=findVersions(official);
+  assert.deepEqual(versionKinds(versions),['Instrumental','Vocals only']);
+  const [album,...rest]=only(official,versions,'Instrumental');
+  assert.equal(rest.length,0);assert.equal(album.title,'From Hell with Love');assert.equal(album.artist,'Beast In Black');
+  assert.deepEqual(album.tracks.map(t=>t.title),['Beast In Black - Lost Children']);assert.match(album.tracks[0].id,/^inst/);
+});
+test('playing one version from an album leaves the other songs as they are', async () => {
+  const {findVersions}=await import('../src/lib/musicVersions');
+  const {player,output}=setup();player.versions=findVersions(versionAlbums);
+  const [original,...made]=player.versions.get('lost');
+  await player.selectVersion(urls,versionAlbums[0],'lost',made[0]);
+  assert.equal(output.src,'/music/'+made[0].id);assert.equal(player.current.id,'lost');assert.equal(player.version,'');
+  await player.selectVersion(urls,versionAlbums[0],'lost',made[0]);assert.equal(player.paused,true);
+  output.currentTime=33;player.syncTime();
+  await player.selectVersion(urls,versionAlbums[0],'lost',original);assert.equal(output.src,'/music/lost');assert.equal(output.currentTime,33);assert.equal(player.paused,false);
+});

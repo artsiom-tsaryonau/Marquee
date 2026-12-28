@@ -366,6 +366,10 @@ fn run(core: &Arc<Core>, cmd: &str, args: Value) -> Result<Value> {
             out(core.music_add_folder(PathBuf::from(text(&args, "path")?).as_path())?)
         }
         "music_remove_folder" => out(core.music_remove_folder(&text(&args, "path")?)?),
+        "music_move_folder" => out(core.music_move_folder(
+            &text(&args, "path")?,
+            PathBuf::from(text(&args, "to")?).as_path(),
+        )?),
         "music_scan" => out(core.music_scan()?),
         "music_save_album" => out(core.music_save_album(serde_json::from_value(args)?)?),
         "music_set_cover" => out(core.music_set_cover(
@@ -382,6 +386,24 @@ fn run(core: &Arc<Core>, cmd: &str, args: Value) -> Result<Value> {
             &text(&args, "album_id")?,
             serde_json::from_value(args.get("paths").cloned().unwrap_or_default())?,
         )?),
+        "music_add_songs" => out(core.music_add_songs(
+            &text(&args, "album_id")?,
+            &serde_json::from_value::<Vec<String>>(
+                args.get("track_ids").cloned().unwrap_or_default(),
+            )?,
+        )?),
+        "music_order" => out(core.music_order(
+            &text(&args, "album_id")?,
+            &serde_json::from_value::<Vec<String>>(
+                args.get("track_ids").cloned().unwrap_or_default(),
+            )?,
+        )?),
+        "music_rename_track" => out(core.music_rename_track(
+            &text(&args, "album_id")?,
+            &text(&args, "track_id")?,
+            &text(&args, "title")?,
+        )?),
+        "music_delete_album" => out(core.music_delete_album(&text(&args, "album_id")?)?),
         "music_remove_track" => {
             out(core.music_remove_track(&text(&args, "album_id")?, &text(&args, "track_id")?)?)
         }

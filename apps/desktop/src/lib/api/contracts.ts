@@ -482,9 +482,9 @@ export interface StreamingState {
   last_error: AppError | null;
 }
 
-export interface MusicTrack { id: string; title: string; available: boolean; duration_seconds?: number | null }
+export interface MusicTrack { id: string; title: string; file?: string | null; available: boolean; duration_seconds?: number | null }
 export interface AudioDownload { running:boolean; album_id:string; title:string; message:string; added:number|null; error:AppError|null }
-export interface MusicAlbum { id: string; title: string; artist: string; source_url: string; cover?: string | null; cover_data_url?: string | null; cover_source?: string | null; drive?: string | null; game_keys?: string[]; tracks: MusicTrack[] }
+export interface MusicAlbum { id: string; title: string; artist: string; source_url: string; in_folder?: boolean; cover?: string | null; cover_data_url?: string | null; cover_source?: string | null; drive?: string | null; game_keys?: string[]; tracks: MusicTrack[] }
 export interface MusicDraft { game_key: string; album_id: string | null; title: string; artist: string; source_url: string }
 
 export interface Ps3FirmwareStatus {
@@ -638,6 +638,7 @@ export interface LibraryApi {
   musicFolders(): Promise<string[]>;
   musicAddFolder(path: string): Promise<MusicScan>;
   musicRemoveFolder(path: string): Promise<void>;
+  musicMoveFolder(path: string, to: string): Promise<MusicScan>;
   musicScan(): Promise<MusicScan>;
   musicFind(title: string): Promise<void>;
   musicOpenSource(albumId: string): Promise<void>;
@@ -645,6 +646,10 @@ export interface LibraryApi {
   musicLink(gameKey: string, albumId: string, linked: boolean): Promise<void>;
   musicImport(albumId: string, paths: string[]): Promise<number>;
   musicRemoveTrack(albumId: string, trackId: string): Promise<void>;
+  musicAddSongs(albumId: string, trackIds: string[]): Promise<number>;
+  musicOrder(albumId: string, trackIds: string[]): Promise<void>;
+  musicRenameTrack(albumId: string, trackId: string, title: string): Promise<void>;
+  musicDeleteAlbum(albumId: string): Promise<void>;
   musicUrl(trackId: string): Promise<string>;
   pickMusic(): Promise<string[]>;
   pickMusicCover(): Promise<string | null>;

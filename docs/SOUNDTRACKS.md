@@ -5,6 +5,31 @@ yt-dlp selected-video audio downloads are implemented. Jellyfin, durable bulk
 audio queues, torrent audio acquisition and automatic release matching remain
 planned. See the [reviewed library additions](YOUTUBE_OST.md#reviewed-library-additions--2-december-2026). This stays independent of [streaming acceptance](STREAMING.md).
 
+## Loop, shuffle, own albums and versions — 2026-12-28
+
+- **Repeat** (off, all songs, this song) and **Shuffle** are in the player and are kept on
+  this surface. One song repeats inside the audio element, without a pause for loading.
+- **New album** makes an album of your own; **Choose songs** fills it from your folders and
+  other albums. Files are not copied. Its songs can be renamed and reordered, and it can be
+  deleted. An album that is a folder shows what is in the folder.
+- **Folders → Change location** is for a folder that was moved or renamed. Own albums,
+  names, order and covers stay. A place with none of its songs is refused.
+- **Versions.** An instrumental or vocals split from a song, such as
+  `Band - Song_(Instrumental)_model.flac` or `Song (Instrumental, evened).flac`, is
+  attached to the original song: same name, no other artist, and a length within two
+  seconds, so a live recording stays a song of its own. The files are not changed.
+  - A song in an album has a **versions** button that lists them. Those made by a
+    separation program are marked unofficial.
+  - **Instrumentals**, **Vocals only** and so on above the albums show only those, with the
+    titles, artist and cover of the original album.
+  - The player's version menu changes the version at the same place in the song. The
+    choice also applies to later songs that have one.
+  - A version whose original is not in the library is listed as a normal song.
+
+Code: `music.svelte.ts` (player), `musicVersions.ts` (names and matching), `music.rs` and
+`music_folders.rs`. The TV and phone apps still list versions as separate albums and have
+no repeat or shuffle.
+
 ## Current implementation
 
 Use **Media → Music** in the main navigation to browse/search all albums or create an

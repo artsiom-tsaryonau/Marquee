@@ -405,6 +405,9 @@ impl Core {
             forget.execute(&format!("DELETE FROM music_album_artwork WHERE album_id IN {empty}"), [path])?;
             forget.execute(&format!("DELETE FROM music_albums WHERE id IN ({albums}) AND id NOT IN (SELECT album_id FROM music_tracks)"), [path])?;
             forget.execute("DELETE FROM music_folder_albums WHERE folder=?1", [path])?;
+            // Whole songs still play from an own album; one cut from a long file cannot.
+            forget.execute("DELETE FROM music_tracks WHERE media IN (SELECT media FROM music_pieces
+                WHERE path IN (SELECT path FROM music_folder_files WHERE folder=?1))", [path])?;
             forget.execute("DELETE FROM music_pieces WHERE path IN (SELECT path FROM music_folder_files WHERE folder=?1)", [path])?;
             forget.execute("DELETE FROM music_folder_files WHERE folder=?1", [path])?;
             forget.execute("DELETE FROM music_folders WHERE path=?1", [path])?;
@@ -415,6 +418,65 @@ impl Core {
             let _ = fs::remove_file(self.paths.cache_dir.join("art").join(cover));
         }
         Ok(())
+    }
+
+    /// The owner moved this folder: everything known about its songs moves along, with
+    /// own albums that use them, names, order and covers.
+    pub fn music_move_folder(&self, from: &str, to: &Path) -> Result<MusicScan> {
+        if !to.is_absolute() || !to.is_dir() {
+            return Err(err("Choose a folder on the Marquee computer"));
+        }
+        let to = marquee_platform::canonicalize(to)?;
+        let new = to
+            .to_str()
+            .ok_or_else(|| err("This folder's name is not readable text"))?;
+        let folders = self.music_folders()?;
+        if !folders.iter().any(|known| known == from) {
+            return Err(err("This music folder is no longer in the list"));
+        }
+        if folders
+            .iter()
+            .any(|known| to.starts_with(known) || Path::new(known).starts_with(&to))
+        {
+            return Err(err(
+                "This folder is inside another music folder, or holds one",
+            ));
+        }
+        self.with_db(|db| {
+            let files = db
+                .conn
+                .prepare("SELECT path FROM music_folder_files WHERE folder=?1")?
+                .query_map([from], |r| r.get(0))?
+                .collect::<rusqlite::Result<Vec<String>>>()?;
+            let there = |path: &String| {
+                Path::new(path)
+                    .strip_prefix(from)
+                    .is_ok_and(|rest| to.join(rest).is_file())
+            };
+            if !files.is_empty() && !files.iter().any(there) {
+                return Err(err(
+                    "None of this folder's songs are there. Choose the folder that was moved",
+                ));
+            }
+            let moved = db.conn.unchecked_transaction()?;
+            let mine = "(SELECT path FROM music_folder_files WHERE folder=?1)";
+            for sql in [
+                // A song's name is its path, or its path with `#3` for a part of it.
+                format!("UPDATE music_tracks SET media='{IN_PLACE}'||?2||substr(media,length(?1)+{0}) WHERE media IN
+                    (SELECT '{IN_PLACE}'||path FROM music_folder_files WHERE folder=?1
+                     UNION SELECT media FROM music_pieces WHERE path IN {mine})", IN_PLACE.len() + 1),
+                format!("UPDATE music_pieces SET media='{IN_PLACE}'||?2||substr(media,length(?1)+{0}),
+                    path=?2||substr(path,length(?1)+1) WHERE path IN {mine}", IN_PLACE.len() + 1),
+                "UPDATE music_folder_albums SET directory=?2||substr(directory,length(?1)+1),folder=?2 WHERE folder=?1".into(),
+                "UPDATE music_folder_files SET path=?2||substr(path,length(?1)+1),folder=?2 WHERE folder=?1".into(),
+                "UPDATE music_folders SET path=?2 WHERE path=?1".into(),
+            ] {
+                moved.execute(&sql, [from, new])?;
+            }
+            moved.commit()?;
+            Ok(())
+        })?;
+        self.music_scan()
     }
 
     /// Reads what is new or changed. Files that are gone keep their place: a disk
@@ -597,7 +659,7 @@ impl Core {
                     }
                     if known.contains_key(&song.text) {
                         // A song the owner took out of the album stays out.
-                        save.prepare_cached("UPDATE music_tracks SET title=?2 WHERE media=?1")?
+                        save.prepare_cached("UPDATE music_tracks SET title=?2 WHERE media=?1 AND named=0")?
                             .execute(params![media, title(song, tags)])?;
                         scan.updated += 1;
                         continue;
@@ -904,6 +966,94 @@ mod tests {
         core.music_remove_folder(folder).unwrap();
         assert!(core.music_albums(None).unwrap().is_empty());
         assert!(away.join("One").is_dir());
+    }
+
+    #[test]
+    fn own_albums_take_songs_from_folders_and_follow_them() {
+        let temp = tempfile::tempdir().unwrap();
+        let core = Core::open_isolated(Some(temp.path().join("library")), true).unwrap();
+        let music = temp.path().join("music");
+        put(&music, "One/Me - One - 1 - Rain.mp3", b"a");
+        let snow = put(&music, "One/Me - One - 2 - Snow.mp3", b"b");
+        put(&music, "Two/Me - Two - 1 - Wind.mp3", b"c");
+        let old = marquee_platform::canonicalize(&music).unwrap();
+        let old = old.to_str().unwrap();
+        core.with_db(|db| {
+            db.conn
+                .execute("INSERT INTO music_folders VALUES(?1)", [old])?;
+            Ok(())
+        })
+        .unwrap();
+        core.music_scan_with(&tags).unwrap();
+        let own = core
+            .music_save_album(crate::music::AlbumDraft {
+                game_key: String::new(),
+                album_id: None,
+                title: "Mine".into(),
+                artist: String::new(),
+                source_url: String::new(),
+            })
+            .unwrap();
+        let album = |id: &str| {
+            let albums = core.music_albums(None).unwrap();
+            albums.into_iter().find(|a| a.id == id).unwrap()
+        };
+        let song = |name: &str| {
+            let albums = core.music_albums(None).unwrap();
+            let mut songs = albums
+                .iter()
+                .filter(|a| a.in_folder)
+                .flat_map(|a| &a.tracks);
+            songs.find(|t| t.title == name).unwrap().id.clone()
+        };
+        let names =
+            |id: &str| -> Vec<String> { album(id).tracks.into_iter().map(|t| t.title).collect() };
+        let chosen = [song("Wind"), song("Snow"), song("Rain")];
+        assert_eq!(core.music_add_songs(&own, &chosen).unwrap(), 3);
+        assert_eq!(core.music_add_songs(&own, &chosen).unwrap(), 0);
+        assert_eq!(names(&own), ["Wind", "Snow", "Rain"]);
+        assert!(!album(&own).in_folder);
+        // Nothing was copied.
+        assert!(!core.paths.data_dir.join("music").exists());
+
+        let ids: Vec<String> = album(&own).tracks.into_iter().map(|t| t.id).collect();
+        core.music_rename_track(&own, &ids[1], " First snow ")
+            .unwrap();
+        assert!(core.music_rename_track(&own, &ids[1], " ").is_err());
+        let order = [ids[1].clone(), ids[0].clone(), ids[2].clone()];
+        core.music_order(&own, &order).unwrap();
+        assert!(core.music_order(&own, &order[..2]).is_err());
+        assert_eq!(names(&own), ["First snow", "Wind", "Rain"]);
+        // A scan of the changed file keeps the owner's name for it.
+        fs::write(&snow, b"longer").unwrap();
+        assert_eq!(core.music_scan_with(&tags).unwrap().updated, 1);
+        assert_eq!(names(&own), ["First snow", "Wind", "Rain"]);
+
+        // Albums that are folders are neither filled nor deleted by hand.
+        let folder = core.music_albums(None).unwrap();
+        let folder = folder.iter().find(|a| a.in_folder).unwrap();
+        assert!(core.music_add_songs(&folder.id, &chosen).is_err());
+        assert!(core.music_delete_album(&folder.id).is_err());
+
+        // The folder is moved: a wrong place is refused, the right one keeps everything.
+        let new = temp.path().join("better/songs");
+        fs::create_dir_all(new.parent().unwrap()).unwrap();
+        fs::rename(&music, &new).unwrap();
+        assert!(album(&own).tracks.iter().all(|t| !t.available));
+        let wrong = temp.path().join("empty");
+        fs::create_dir(&wrong).unwrap();
+        assert!(core.music_move_folder(old, &wrong).is_err());
+        assert_eq!(core.music_move_folder(old, &new).unwrap().added, 0);
+        assert_eq!(names(&own), ["First snow", "Wind", "Rain"]);
+        assert_eq!(core.music_albums(None).unwrap().len(), 3);
+        for track in album(&own).tracks {
+            assert!(track.available);
+            core.music_open(&track.id).unwrap();
+        }
+
+        core.music_delete_album(&own).unwrap();
+        assert_eq!(core.music_albums(None).unwrap().len(), 2);
+        assert!(new.join("Two/Me - Two - 1 - Wind.mp3").is_file());
     }
 
     #[test]

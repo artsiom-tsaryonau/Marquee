@@ -21,6 +21,13 @@ pub fn ensure_tables(db: &Connection) -> Result<()> {
         CREATE TABLE IF NOT EXISTS music_tracks (id TEXT PRIMARY KEY, album_id TEXT NOT NULL REFERENCES music_albums(id), title TEXT NOT NULL, media TEXT NOT NULL, position INTEGER NOT NULL, UNIQUE(album_id,media));")?;
     db.execute_batch("CREATE TABLE IF NOT EXISTS music_media_metadata (media TEXT PRIMARY KEY, size INTEGER NOT NULL, modified TEXT NOT NULL, duration_seconds REAL);")?;
     db.execute_batch("CREATE TABLE IF NOT EXISTS music_album_artwork (album_id TEXT PRIMARY KEY REFERENCES music_albums(id), data_url TEXT NOT NULL, source TEXT NOT NULL);")?;
+    if db
+        .prepare("SELECT named FROM music_tracks LIMIT 0")
+        .is_err()
+    {
+        // Titles the owner wrote; a later scan leaves them alone.
+        db.execute_batch("ALTER TABLE music_tracks ADD COLUMN named INTEGER NOT NULL DEFAULT 0")?;
+    }
     Ok(())
 }
 
@@ -28,6 +35,8 @@ pub fn ensure_tables(db: &Connection) -> Result<()> {
 pub struct Track {
     pub id: String,
     pub title: String,
+    /// The file's name without its ending, for songs in the owner's own folders.
+    pub file: Option<String>,
     pub available: bool,
     pub duration_seconds: Option<f64>,
 }
@@ -44,6 +53,8 @@ pub struct Album {
     pub cover_source: Option<String>,
     /// The disk with its folder.
     pub drive: Option<String>,
+    /// One of the owner's folders, not an album put together in Marquee.
+    pub in_folder: bool,
     pub game_keys: Vec<String>,
     pub tracks: Vec<Track>,
 }
@@ -306,6 +317,26 @@ fn copy_audio(source: &Path, destination: &Path, total: &mut u64) -> Result<(Str
     ))
 }
 
+/// Refuses albums that are a folder: their songs are what is in the folder.
+fn own_album(db: &Connection, album: &str) -> Result<()> {
+    let (exists, folder): (bool, bool) = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM music_albums WHERE id=?1),
+                EXISTS(SELECT 1 FROM music_folder_albums WHERE album_id=?1)",
+        [album],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    if !exists {
+        return Err(AppError::new("MUSIC_ALBUM", "Select an existing album"));
+    }
+    if folder {
+        return Err(AppError::new(
+            "MUSIC_ALBUM",
+            "This album is one of your folders. Make a new album to choose its songs yourself",
+        ));
+    }
+    Ok(())
+}
+
 impl Core {
     pub fn music_set_cover(&self, album: &str, path: Option<PathBuf>) -> Result<()> {
         let cover = if let Some(path) = path {
@@ -397,6 +428,7 @@ impl Core {
                         cover_data_url: chosen,
                         cover_source: r.get(5)?,
                         drive: None,
+                        in_folder: false,
                         game_keys: vec![],
                         tracks: vec![],
                     })
@@ -432,6 +464,7 @@ impl Core {
         let mut connected: HashMap<String, bool> = HashMap::new();
         for album in &mut albums {
             let place = places.get(&album.id);
+            album.in_folder = place.is_some();
             album.drive = place
                 .and_then(|folder| drives.of(folder))
                 .map(|(drive, _)| drive.to_string());
@@ -446,9 +479,14 @@ impl Core {
                     }
                     None => self.music_media_info(&media),
                 };
+                let file = media
+                    .strip_prefix(crate::music_folders::IN_PLACE)
+                    .and_then(|path| Path::new(path).file_stem())
+                    .map(|stem| stem.to_string_lossy().into_owned());
                 album.tracks.push(Track {
                     id,
                     title,
+                    file,
                     available,
                     duration_seconds,
                 });
@@ -552,6 +590,101 @@ impl Core {
             for (i,(media,title)) in copied.iter().enumerate() { added+=tx.execute("INSERT OR IGNORE INTO music_tracks(id,album_id,title,media,position) VALUES(?1,?2,?3,?4,?5)",params![Uuid::new_v4().to_string(),album,title,media,start+i as i64])?; }
             if let Some(cover) = embedded { tx.execute("INSERT OR IGNORE INTO music_album_artwork(album_id,data_url,source) VALUES(?1,?2,'Embedded audio artwork')", params![album,cover])?; }
             tx.commit()?; Ok(added)
+        })
+    }
+
+    /// Puts songs from other albums into this one. The files are neither copied nor moved.
+    pub fn music_add_songs(&self, album: &str, songs: &[String]) -> Result<usize> {
+        if songs.is_empty() || songs.len() > 5000 {
+            return Err(AppError::new(
+                "MUSIC_INPUT",
+                "Choose between 1 and 5000 songs",
+            ));
+        }
+        self.with_db(|db| {
+            let tx = db.conn.unchecked_transaction()?;
+            own_album(&tx, album)?;
+            let start: i64 = tx.query_row(
+                "SELECT COALESCE(MAX(position)+1,0) FROM music_tracks WHERE album_id=?1",
+                [album],
+                |r| r.get(0),
+            )?;
+            let mut added = 0;
+            for (i, song) in songs.iter().enumerate() {
+                added += tx
+                    .prepare_cached(
+                        "INSERT OR IGNORE INTO music_tracks(id,album_id,title,media,position,named)
+                         SELECT ?1,?2,title,media,?3,named FROM music_tracks WHERE id=?4",
+                    )?
+                    .execute(params![
+                        Uuid::new_v4().to_string(),
+                        album,
+                        start + i as i64,
+                        song
+                    ])?;
+            }
+            tx.commit()?;
+            Ok(added)
+        })
+    }
+
+    pub fn music_rename_track(&self, album: &str, track: &str, title: &str) -> Result<()> {
+        text(title, 300, true)?;
+        self.with_db(|db| {
+            let changed = db.conn.execute(
+                "UPDATE music_tracks SET title=?3,named=1 WHERE album_id=?1 AND id=?2",
+                params![album, track, title.trim()],
+            )?;
+            if changed == 0 {
+                return Err(AppError::new(
+                    "MUSIC_MISSING",
+                    "This song is no longer in the album",
+                ));
+            }
+            Ok(())
+        })
+    }
+
+    /// Puts the songs of an own album in this order.
+    pub fn music_order(&self, album: &str, tracks: &[String]) -> Result<()> {
+        self.with_db(|db| {
+            let tx = db.conn.unchecked_transaction()?;
+            own_album(&tx, album)?;
+            let mut known = tx
+                .prepare("SELECT id FROM music_tracks WHERE album_id=?1")?
+                .query_map([album], |r| r.get(0))?
+                .collect::<rusqlite::Result<Vec<String>>>()?;
+            let mut wanted = tracks.to_vec();
+            known.sort();
+            wanted.sort();
+            if known != wanted {
+                return Err(AppError::new(
+                    "MUSIC_CHANGED",
+                    "The album has changed. Try again",
+                ));
+            }
+            for (i, track) in tracks.iter().enumerate() {
+                tx.execute(
+                    "UPDATE music_tracks SET position=?2 WHERE id=?1",
+                    params![track, i as i64],
+                )?;
+            }
+            tx.commit()?;
+            Ok(())
+        })
+    }
+
+    /// Forgets an own album. Its audio files stay.
+    pub fn music_delete_album(&self, album: &str) -> Result<()> {
+        self.with_db(|db| {
+            let tx = db.conn.unchecked_transaction()?;
+            own_album(&tx, album)?;
+            for table in ["music_links", "music_album_artwork", "music_tracks"] {
+                tx.execute(&format!("DELETE FROM {table} WHERE album_id=?1"), [album])?;
+            }
+            tx.execute("DELETE FROM music_albums WHERE id=?1", [album])?;
+            tx.commit()?;
+            Ok(())
         })
     }
 
