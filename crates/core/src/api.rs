@@ -243,6 +243,25 @@ fn run(core: &Arc<Core>, cmd: &str, args: Value) -> Result<Value> {
                 .and_then(Value::as_u64)
                 .ok_or_else(|| AppError::new("BAD_REQUEST", "Missing candidate ID"))?,
         )?),
+        "videos" => out(core.videos()?),
+        "videos_scan" => out(core.videos_scan()?),
+        "videos_add_folder" => {
+            out(core.videos_add_folder(PathBuf::from(text(&args, "path")?).as_path())?)
+        }
+        "videos_move_folder" => out(core.videos_move_folder(
+            &text(&args, "path")?,
+            PathBuf::from(text(&args, "to")?).as_path(),
+        )?),
+        "videos_rename" => out(core.videos_rename(&text(&args, "id")?, &text(&args, "title")?)?),
+        "videos_save_album" => {
+            out(core
+                .videos_save_album(maybe(&args, "album_id").as_deref(), &text(&args, "title")?)?)
+        }
+        "videos_delete_album" => out(core.videos_delete_album(&text(&args, "album_id")?)?),
+        "videos_set_album" => out(core.videos_set_album(
+            &text(&args, "album_id")?,
+            &serde_json::from_value::<Vec<String>>(args["ids"].clone())?,
+        )?),
         "films" => out(core.films()?),
         "films_add_folder" => {
             out(core.films_add_folder(PathBuf::from(text(&args, "path")?).as_path())?)

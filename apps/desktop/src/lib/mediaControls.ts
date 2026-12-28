@@ -62,3 +62,27 @@ export class MediaControls {
     if (duration > 0) try { this.session.setPositionState({ duration, position: Math.min(position, duration), playbackRate: 1 }); } catch { /* optional */ }
   }
 }
+
+/** The same for a video that plays in a list: its name, and next and previous. Play and
+ *  pause already reach a video that plays. */
+export class VideoControls {
+  private owns = false;
+  constructor(private session: Session | undefined, private step: (by: 1 | -1) => void) {}
+  /** Call when one of the list's videos starts. */
+  take(title: string, album: string) {
+    if (!this.session) return;
+    this.owns = true;
+    this.session.metadata = new MediaMetadata({ title, album });
+    this.session.setActionHandler('previoustrack', () => this.step(-1));
+    this.session.setActionHandler('nexttrack', () => this.step(1));
+  }
+  /** Something else plays now and has the keys. */
+  lost() { this.owns = false; }
+  release() {
+    if (!this.owns || !this.session) return;
+    this.owns = false;
+    this.session.setActionHandler('previoustrack', null);
+    this.session.setActionHandler('nexttrack', null);
+    this.session.metadata = null;
+  }
+}

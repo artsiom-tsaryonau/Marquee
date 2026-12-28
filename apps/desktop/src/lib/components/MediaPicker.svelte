@@ -1,15 +1,15 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import type { MusicAlbum } from '../api/contracts';
-  import { songsFor } from '../musicSongs';
-  import { trackTitle, musicTime } from '../music.svelte';
-  let { album, albums, busy, onadd, onclose }: { album: MusicAlbum; albums: MusicAlbum[]; busy: boolean; onadd: (ids: string[]) => void; onclose: () => void } = $props();
+  import { musicTime } from '../music.svelte';
+  /** Songs or videos to choose for an album. `find` lists those that match a search. */
+  type Row = { id: string; name: string; detail: string; length: number | null };
+  let { title, noun, empty, busy, find, onadd, onclose }: { title: string; noun: 'song' | 'video'; empty: string; busy: boolean; find: (query: string) => Row[]; onadd: (ids: string[]) => void; onclose: () => void } = $props();
   /** More rows than this make the page slow; a search finds the rest. */
   const SHOWN = 300;
   let query = $state('');
   let chosen = $state<string[]>([]);
   let search: HTMLInputElement;
-  const found = $derived(songsFor(album, albums, query));
+  const found = $derived(find(query));
   const shown = $derived(found.slice(0, SHOWN));
   const all = $derived(shown.length > 0 && shown.every(song => chosen.includes(song.id)));
   onMount(() => search.focus());
@@ -19,18 +19,18 @@
   }
 </script>
 
-<section class="glass-panel picker" aria-label={`Choose songs for ${album.title}`}>
-  <h3>Choose songs for “{album.title}”</h3>
-  <p class="hint">Songs are added in the order you choose them. The files stay where they are.</p>
-  <input class="search" data-nav type="search" bind:this={search} bind:value={query} placeholder="Search songs, artists or albums" aria-label="Search songs" />
+<section class="glass-panel picker" aria-label={`Choose ${noun}s for ${title}`}>
+  <h3>Choose {noun}s for “{title}”</h3>
+  <p class="hint">They are added in the order you choose them. The files stay where they are.</p>
+  <input class="search" data-nav type="search" bind:this={search} bind:value={query} placeholder={`Search ${noun}s or albums`} aria-label={`Search ${noun}s`} />
   {#if shown.length}
-    <label class="song everything"><input data-nav type="checkbox" checked={all} onchange={toggleAll} /><span>{query.trim() ? 'All songs found' : 'All songs'}</span></label>
+    <label class="song everything"><input data-nav type="checkbox" checked={all} onchange={toggleAll} /><span>All {noun}s{query.trim() ? ' found' : ''}</span></label>
     <ul>{#each shown as song (song.id)}
-      <li><label class="song"><input data-nav type="checkbox" bind:group={chosen} value={song.id} /><span class="name"><span>{trackTitle(song.name, song.place)}</span><small>{song.version === 'Original' ? '' : `${song.version} · `}{song.artist ? `${song.artist} · ` : ''}{song.album}</small></span><small>{song.duration_seconds ? musicTime(song.duration_seconds) : ''}</small></label></li>
+      <li><label class="song"><input data-nav type="checkbox" bind:group={chosen} value={song.id} /><span class="name"><span>{song.name}</span><small>{song.detail}</small></span><small>{song.length ? musicTime(song.length) : ''}</small></label></li>
     {/each}</ul>
-    {#if found.length > shown.length}<p class="hint">Showing {shown.length} of {found.length} songs. Search to find the others.</p>{/if}
-  {:else}<p>{query.trim() ? `No song matches “${query}”.` : 'There are no other songs yet. In Music, use Add folder to list the folder with your songs.'}</p>{/if}
-  <div class="actions"><button class="btn primary" data-nav disabled={busy || !chosen.length} onclick={() => onadd([...chosen])}>{chosen.length ? `Add ${chosen.length} ${chosen.length === 1 ? 'song' : 'songs'}` : 'Add songs'}</button><button class="btn glass" data-nav onclick={onclose}>Cancel</button></div>
+    {#if found.length > shown.length}<p class="hint">Showing {shown.length} of {found.length} {noun}s. Search to find the others.</p>{/if}
+  {:else}<p>{query.trim() ? `No ${noun} matches “${query}”.` : empty}</p>{/if}
+  <div class="actions"><button class="btn primary" data-nav disabled={busy || !chosen.length} onclick={() => onadd([...chosen])}>{chosen.length ? `Add ${chosen.length} ${noun}${chosen.length === 1 ? '' : 's'}` : `Add ${noun}s`}</button><button class="btn glass" data-nav onclick={onclose}>Cancel</button></div>
 </section>
 
 <style>

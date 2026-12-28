@@ -26,6 +26,9 @@ checked in the Android emulator only. Next, in this order:
    playing on with the window closed and media keys (2026-12-29). Next:
    the same in the TV and phone apps, a large "Now playing" page, opening a song from the
    file manager.
+   **Own videos** ([what is there](MEDIA_LIBRARY.md#own-videos--2026-12-29)) work the same
+   way since 2026-12-29: folders in place, own albums, repeat, shuffle and versions.
+   Next: the TV and phone apps.
 6. **Later:** translated subtitles from a local model,
    correcting a wrong film match (ML7), one page per story (ML8).
 7. **Dubbing by AI** (owner's idea, 2026-12-24): a film, series or other recording in

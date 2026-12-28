@@ -9,9 +9,9 @@
   import MediaSearch from './MediaSearch.svelte';
   import MusicMenu from './MusicMenu.svelte';
   import OtherMedia from './OtherMedia.svelte';
-  import SongPicker from './SongPicker.svelte';
+  import MediaPicker from './MediaPicker.svelte';
   import { nearEnd } from '../nearEnd';
-  import { moved } from '../musicSongs';
+  import { moved, songsFor } from '../musicSongs';
   import { findVersions, foldVersions, versionAlbums, versionKinds } from '../musicVersions';
   import YoutubeSearch from './YoutubeSearch.svelte';
   import { asError } from '../api/core';
@@ -22,6 +22,10 @@
   const saved=untrack(()=>mediaContext(library,gameKey).soundtrack);
   let scroll:BrowseScroll|undefined;
   let root = $state<HTMLElement>();
+  const songRows = (album: MusicAlbum, query: string) => songsFor(album, all, query).map(song => ({
+    id: song.id, name: trackTitle(song.name, song.place), length: song.duration_seconds ?? null,
+    detail: [song.version === 'Original' ? '' : song.version, song.artist, song.album].filter(Boolean).join(' · '),
+  }));
   async function chooseAlbum(id: string) {
     selected = id;
     songsShown = SONGS;
@@ -247,7 +251,7 @@
       <MusicMenu label={`Album options for ${album.title}`}><button data-nav disabled={busy} onclick={() => chooseArtwork(album)}><Icon name="image" size={16} />Choose album cover</button>{#if album.cover_data_url}<button data-nav disabled={busy} onclick={() => run(() => app.api.musicSetCover(album.id, null))}>Remove album cover</button>{/if}<button data-nav disabled={busy} onclick={() => edit(album)}><Icon name="settings" size={16} />Edit album details</button>{#if !library}<button data-nav disabled={busy} title="The album stays in Music; audio files are kept." onclick={() => run(() => app.api.musicLink(gameKey, album.id, false))}>Unlink from this game</button>{/if}{#if library && !album.in_folder}<button class="danger" data-nav disabled={busy} onclick={() => deleting = album.id}>Delete album</button>{/if}</MusicMenu>{/if}
     </div>
     {#if deleting === album.id}<div class="confirm" role="alertdialog" aria-label={`Delete ${album.title}`}><p>Delete “{album.title}”?{album.game_keys?.length ? ' It also disappears from the games it is linked to.' : ''} The audio files are kept.</p><div class="actions"><button class="btn glass" data-nav use:focusButton onclick={() => deleting = null}>Keep album</button><button class="btn glass danger" data-nav disabled={busy} onclick={() => deleteAlbum(album)}>Delete album</button></div></div>{/if}
-    {#if picking === album.id}<SongPicker {album} albums={all} {busy} onadd={(ids) => addSongs(album, ids)} onclose={() => picking = null} />{/if}
+    {#if picking === album.id}<MediaPicker title={album.title} noun="song" empty="There are no other songs yet. In Music, use Add folder to list the folder with your songs." find={(query) => songRows(album, query)} {busy} onadd={(ids) => addSongs(album, ids)} onclose={() => picking = null} />{/if}
     {#if album.tracks.length}
       <div class="list-heading" aria-hidden="true"><span>#</span><span>Title</span><span class="album-column">Album</span><span class="duration-column"><Icon name="clock" size={14} /></span></div>
       <ol class="tracks">{#each album.tracks.slice(0, songsShown) as track, index (track.id)}

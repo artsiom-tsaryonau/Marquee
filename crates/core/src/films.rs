@@ -131,6 +131,9 @@ pub fn ensure_tables(db: &rusqlite::Connection) -> Result<()> {
              UPDATE film_items SET added=modified;",
         )?;
     }
+    if db.prepare("SELECT videos FROM film_folders").is_err() {
+        db.execute_batch("ALTER TABLE film_folders ADD COLUMN videos INTEGER NOT NULL DEFAULT 0;")?;
+    }
     Ok(())
 }
 
@@ -211,13 +214,14 @@ fn season_folder(name: &str) -> bool {
     rest.is_some_and(|r| r.trim().bytes().all(|b| b.is_ascii_digit()))
 }
 
+fn stem(file: &Path) -> String {
+    let stem = file.file_stem().unwrap_or_default();
+    stem.to_string_lossy().into_owned()
+}
+
 /// Title, year and episode from a path relative to the library folder.
 fn name(relative: &Path) -> Name {
-    let stem = relative
-        .file_stem()
-        .unwrap_or_default()
-        .to_string_lossy()
-        .into_owned();
+    let stem = stem(relative);
     let mut found = words(&stem);
     // `Show/Season 1/S01E02.mkv`: the show is a folder.
     if found.season.is_some() && found.title.is_empty() {
@@ -457,6 +461,14 @@ pub struct Scan {
     pub added: usize,
     pub updated: usize,
     pub unreadable: usize,
+}
+
+/// A film or video and where it is.
+pub(crate) struct Placed {
+    pub film: Film,
+    pub bytes: u64,
+    pub folder: PathBuf,
+    pub path: PathBuf,
 }
 
 pub(crate) struct Source {
@@ -714,13 +726,7 @@ fn arguments(
 
 impl Core {
     pub fn films(&self) -> Result<Films> {
-        let folders = self.with_db(|db| {
-            let mut statement = db
-                .conn
-                .prepare("SELECT path FROM film_folders ORDER BY path")?;
-            let folders = statement.query_map([], |r| r.get(0))?;
-            Ok(folders.collect::<rusqlite::Result<Vec<String>>>()?)
-        })?;
+        let folders = self.folders_of(false)?;
         let mut drives = self.drives()?;
         let films = self.film_places()?.into_iter().map(|(film, _, folder)| {
             let drive = drives.of(&folder).map(|(drive, _)| drive.to_string());
@@ -733,12 +739,29 @@ impl Core {
         })
     }
 
+    /// The folders with films, or those with the owner's own videos ([`crate::videos`]).
+    pub(crate) fn folders_of(&self, videos: bool) -> Result<Vec<String>> {
+        self.with_db(|db| {
+            let mut statement = db
+                .conn
+                .prepare("SELECT path FROM film_folders WHERE videos=?1 ORDER BY path")?;
+            let folders = statement.query_map([videos], |r| r.get(0))?;
+            Ok(folders.collect::<rusqlite::Result<Vec<String>>>()?)
+        })
+    }
+
     /// Every film, its size (zero for a DVD, which is many files) and its folder.
     pub(crate) fn film_places(&self) -> Result<Vec<(Film, u64, PathBuf)>> {
+        let films = self.places_of(false)?.into_iter();
+        Ok(films.map(|p| (p.film, p.bytes, p.folder)).collect())
+    }
+
+    pub(crate) fn places_of(&self, videos: bool) -> Result<Vec<Placed>> {
         self.with_db(|db| {
-            let mut statement = db.conn.prepare("SELECT id,title,year,season,episode,duration,width,height,hdr,position,watched,path,video,audio,added,size,folder FROM film_items ORDER BY title COLLATE NOCASE,year,season,episode")?;
+            let mut statement = db.conn.prepare("SELECT id,title,year,season,episode,duration,width,height,hdr,position,watched,path,video,audio,added,size,folder FROM film_items
+                WHERE (folder IN (SELECT path FROM film_folders WHERE videos=1))=?1 ORDER BY title COLLATE NOCASE,year,season,episode")?;
             let films = statement
-                .query_map([], |r| {
+                .query_map([videos], |r| {
                     let (path, video, audio): (String, String, String) =
                         (r.get(11)?, r.get(12)?, r.get(13)?);
                     let height = r.get(7)?;
@@ -768,7 +791,12 @@ impl Core {
                         can_enhance: enhanceable(height),
                         drive: None,
                     };
-                    Ok((film, bytes, folder.into()))
+                    Ok(Placed {
+                        film,
+                        bytes,
+                        folder: folder.into(),
+                        path: path.into(),
+                    })
                 })?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
             Ok(films)
@@ -776,6 +804,11 @@ impl Core {
     }
 
     pub fn films_add_folder(&self, path: &Path) -> Result<Scan> {
+        self.add_folder_of(false, path)
+    }
+
+    /// Checks a folder before it joins the films or the videos: a file is one or the other.
+    pub(crate) fn folder_for(&self, videos: bool, path: &Path) -> Result<PathBuf> {
         if !path.is_absolute() || !path.is_dir() {
             return Err(err("Choose a folder on the Marquee computer"));
         }
@@ -785,23 +818,41 @@ impl Core {
                 "Choose the folder that holds your films, not the whole disk",
             ));
         }
+        let others = self.folders_of(!videos)?;
+        let overlaps =
+            |other: &String| path.starts_with(other) || Path::new(other).starts_with(&path);
+        if let Some(other) = others.iter().find(|other| overlaps(other)) {
+            let place = if videos { "Films" } else { "Videos" };
+            return Err(err(&format!(
+                "{other} is already in {place}. Remove it there first, or choose another folder"
+            )));
+        }
+        Ok(path)
+    }
+
+    pub(crate) fn add_folder_of(&self, videos: bool, path: &Path) -> Result<Scan> {
+        let path = self.folder_for(videos, path)?;
         let text = path
             .to_str()
             .ok_or_else(|| err("This folder's name is not readable text"))?;
         self.with_db(|db| {
             db.conn.execute(
-                "INSERT OR IGNORE INTO film_folders(path) VALUES(?1)",
-                [text],
+                "INSERT OR IGNORE INTO film_folders(path,videos) VALUES(?1,?2)",
+                params![text, videos],
             )?;
             Ok(())
         })?;
-        self.films_scan()
+        self.scan_of(videos)
     }
 
     /// Forgets the folder and its watch history. The files are not touched.
     pub fn films_remove_folder(&self, path: &str) -> Result<()> {
         self.with_db(|db| {
             let transaction = db.conn.unchecked_transaction()?;
+            db.conn.execute(
+                "DELETE FROM video_album_items WHERE video_id IN (SELECT id FROM film_items WHERE folder=?1)",
+                [path],
+            )?;
             db.conn
                 .execute("DELETE FROM film_items WHERE folder=?1", [path])?;
             db.conn
@@ -830,7 +881,7 @@ impl Core {
             Ok(db
                 .conn
                 .query_row(
-                    "SELECT path FROM film_folders ORDER BY rowid LIMIT 1",
+                    "SELECT path FROM film_folders WHERE videos=0 ORDER BY rowid LIMIT 1",
                     [],
                     |r| r.get::<_, String>(0),
                 )
@@ -856,25 +907,27 @@ impl Core {
     /// Files that are gone keep their row, and with it their watch history: a
     /// disk that is not connected looks the same as a deleted film.
     pub fn films_scan(&self) -> Result<Scan> {
-        self.films_scan_with(&probe)
+        self.scan_of(false)
     }
 
-    fn films_scan_with(
+    pub(crate) fn scan_of(&self, videos: bool) -> Result<Scan> {
+        self.scan_with(videos, &probe)
+    }
+
+    fn scan_with(
         &self,
+        videos: bool,
         probe: &(impl Fn(&Path, &Path) -> Option<Probe> + Sync),
     ) -> Result<Scan> {
-        let (folders, mut known) = self.with_db(|db| {
-            let mut statement = db.conn.prepare("SELECT path FROM film_folders")?;
-            let folders = statement
-                .query_map([], |r| r.get(0))?
-                .collect::<rusqlite::Result<Vec<String>>>()?;
+        let folders = self.folders_of(videos)?;
+        let mut known = self.with_db(|db| {
             let mut statement = db
                 .conn
                 .prepare("SELECT path,size,modified FROM film_items")?;
             let known = statement
                 .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
                 .collect::<rusqlite::Result<HashSet<(String, i64, i64)>>>()?;
-            Ok((folders, known))
+            Ok(known)
         })?;
         let paths: HashSet<String> = known.iter().map(|k| k.0.clone()).collect();
         let mut scan = Scan {
@@ -959,6 +1012,11 @@ impl Core {
                         };
                         let name = match dvd::place(Path::new(folder), file) {
                             Some(place) => on_disc(place),
+                            // Not a release: its name says nothing about a year or episode.
+                            None if videos => Name {
+                                title: stem(file),
+                                ..Name::default()
+                            },
                             None => name(file.strip_prefix(folder).unwrap_or(file)),
                         };
                         // The folder may have been forgotten while ffprobe ran. Guard
@@ -1312,7 +1370,7 @@ pub(crate) mod tests {
         core.films_add_folder(&path).unwrap();
         fs::write(path.join("Late.mp4"), b"film").unwrap();
         let scan = core
-            .films_scan_with(&|_, _| {
+            .scan_with(false, &|_, _| {
                 core.films_remove_folder(path.to_str().unwrap()).unwrap();
                 Some(Probe::default())
             })

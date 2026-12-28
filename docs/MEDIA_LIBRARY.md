@@ -68,6 +68,34 @@ games use. A first scan reads up to twelve files at once: 400 small test films t
 
 Not there yet: a corrected match by hand. The app for TVs and phones is ML9.
 
+### Own videos — 2026-12-29
+
+**Media > Videos** plays the owner's recordings, renders and clips from their own folders
+(`crates/core/src/videos.rs`), the way Music plays songs. Files are read where they are.
+
+- **Albums.** Every folder with videos is an album. **New album** makes one of your own
+  from any of them; its videos can be reordered and removed. A video can be renamed in
+  Marquee; its file keeps its name.
+- **Folders → Change location** is for a folder that was moved or renamed: names, albums
+  and progress stay.
+- **Versions** (`videoVersions.ts`). `delos-battle.mp4`, `delos-battle-small.mp4` and
+  `delos-battle-cartoon.mp4` are one video with three versions: same folder, same name but
+  for the version words, and a length within half a second. Known words are sizes
+  (`1080p`, `4k`), copies (`small`, `whatsapp`, `telegram`, `web`, `preview`,
+  `compressed`) and looks (`cartoon`, `gacha`, `anime`, `realistic`, `clay`, `silent`,
+  `subtitled` and similar). The best file plays first; the player's version list changes
+  it at the same second, and later videos use the same version when they have it.
+- **Playing.** The next video starts by itself, also in fullscreen. Repeat (off, all, this
+  video), shuffle, next and previous are in the player and on the media keys. Videos of
+  ten minutes or more go on where they were stopped; shorter ones start at the beginning.
+- They use the films' player and converter, so every format plays, with Enhance and
+  subtitles. They are **not** films: their names are not sent to Cinemeta, and they do not
+  appear in Films, in the TV and phone apps or on other computers. A folder is either in
+  Films or in Videos.
+- Trailers and extras of games are below, under **Videos of your games**.
+- Checked in the desktop window with the owner's 25 videos: scan, pictures, versions, next
+  by itself, fullscreen, repeat one, own album.
+
 ### Soundtrack acquisition and UX audit — 2026-11-30
 
 Music now offers explicit **Download audio** for individual YouTube videos and

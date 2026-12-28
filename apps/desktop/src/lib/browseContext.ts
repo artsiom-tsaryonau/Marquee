@@ -18,6 +18,7 @@ const gallery = (): GalleryContext => ({ query: '', collectionId: '', assetQuery
 const freshMedia = (library: boolean) => ({
   section: (library ? 'soundtrack' : 'images') as MediaSection,
   soundtrack: { query: '', selected: null as string | null, albums: 60, scrollY: 0 },
+  videos: { query: '', album: '' },
   image: gallery(), video: gallery(), all: gallery(),
 });
 const media = new Map<string, ReturnType<typeof freshMedia>>();

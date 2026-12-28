@@ -11,7 +11,7 @@ export class MediaUrls {
 
   constructor(private resolve: (id: string) => Promise<string>) {}
 
-  load(assets: MediaAsset[]): Promise<void[]> {
+  load(assets: Pick<MediaAsset, 'id' | 'available'>[]): Promise<void[]> {
     return Promise.all(assets.filter(asset => asset.available).map(asset => this.loadOne(asset.id)));
   }
 

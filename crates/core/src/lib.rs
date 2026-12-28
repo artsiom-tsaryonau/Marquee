@@ -80,6 +80,7 @@ pub mod storage;
 mod storage_moves;
 pub mod streaming;
 pub mod transfer;
+pub mod videos;
 pub mod wanted;
 pub mod windows;
 pub mod xbox360_arcade;

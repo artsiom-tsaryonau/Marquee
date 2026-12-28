@@ -113,7 +113,7 @@
 </script>
 
 <section bind:this={root} class="media-library media-browse" aria-label={library?'Media library':'Game media library'}>
-  <MediaHeader eyebrow={library?'YOUR MEDIA LIBRARY':'GAME EXTRAS'} title={view==='image'?'Pictures':view==='video'?'Videos':'Media'} description={view==='image'?'Artwork and screenshots from your collection.':view==='video'?'Linked videos, trailers and local bonus features.':'Artwork, bonus features and moments worth keeping.'}>
+  <MediaHeader eyebrow={library&&view!=='video'?'YOUR MEDIA LIBRARY':'GAME EXTRAS'} title={view==='image'?'Pictures':view==='video'?(library?'Videos of your games':'Videos'):'Media'} description={view==='image'?'Artwork and screenshots from your collection.':view==='video'?'Linked videos, trailers and local bonus features.':'Artwork, bonus features and moments worth keeping.'}>
     {#if editionId && view!=='video'}<button class="btn glass" data-nav disabled={busy || app.fetchingArt} onclick={findImages}><Icon name="search" size={16}/>Find pictures</button>{/if}
     <button class="btn primary" data-nav disabled={busy} aria-expanded={creating} onclick={beginCreate}>Add collection</button>
   </MediaHeader>

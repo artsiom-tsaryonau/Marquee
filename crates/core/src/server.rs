@@ -161,6 +161,12 @@ fn serve_film(core: &Core, req: Request, id: &str, query: &str) {
             Err(e) => respond_error(req, 404, e),
         };
     }
+    if query_value(query, "still").is_some() {
+        return match core.film_still(id) {
+            Ok(jpeg) => respond(req, 200, "image/jpeg", jpeg, true),
+            Err(e) => respond_error(req, 404, e),
+        };
+    }
     let Some(start) = query_value(query, "start") else {
         return match core.film_open(id) {
             Ok((file, mime)) => serve_file(req, file, mime, Some(any_origin())),

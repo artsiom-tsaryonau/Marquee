@@ -591,6 +591,18 @@ export interface LibraryApi {
   mediaRemove(id:string):Promise<void>;
   mediaRestoreHidden(id:string):Promise<void>;
   mediaUrl(id:string):Promise<string>;
+  videos(): Promise<VideoLibrary>;
+  videosScan(): Promise<FilmScan>;
+  videosAddFolder(path: string): Promise<FilmScan>;
+  /** The folder was moved or renamed; names, albums and progress stay. */
+  videosMoveFolder(path: string, to: string): Promise<FilmScan>;
+  /** Another name in Marquee; an empty one brings back the file's own. */
+  videosRename(id: string, title: string): Promise<void>;
+  /** Makes an own album, or renames the one with this id. */
+  videosSaveAlbum(title: string, albumId?: string): Promise<string>;
+  videosDeleteAlbum(albumId: string): Promise<void>;
+  /** What an own album holds, in this order. */
+  videosSetAlbum(albumId: string, ids: string[]): Promise<void>;
   films():Promise<FilmLibrary>;
   filmsAddFolder(path:string):Promise<FilmScan>;
   filmsRemoveFolder(path:string):Promise<void>;
@@ -852,6 +864,10 @@ export interface Film {
   duration: number; width: number; height: number; hdr: boolean; position: number; watched: boolean; added: number;
   available: boolean; direct: boolean; can_enhance: boolean; info_key: string; drive: string | null;
 }
+/** A video from the owner's folders. `file` is its file's name, `title` what it is called here. */
+export interface OwnVideo extends Film { file: string; bytes: number }
+export interface VideoAlbum { id: string; title: string; in_folder: boolean; videos: string[] }
+export interface VideoLibrary { folders: string[]; videos: OwnVideo[]; albums: VideoAlbum[] }
 export interface FilmInfo { imdb: string; series: boolean; title: string; year: number | null; description: string; genres: string[]; cast: string[]; rating: string; trailer: string | null; poster: string | null; episodes: Record<string, string> }
 /** `picture`: subtitles that are drawn into the film while it converts. */
 export interface FilmTrack { id: number; language: string; title: string; picture: boolean }

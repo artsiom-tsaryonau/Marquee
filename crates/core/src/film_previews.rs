@@ -66,9 +66,46 @@ impl Core {
         if f64::from(start) >= source.duration {
             return Err(err("The film ends before this"));
         }
+        let length = SECONDS.to_string();
+        self.film_picture(
+            id,
+            &source,
+            &sheet.to_string(),
+            &[
+                "-skip_frame",
+                "nokey",
+                "-ss",
+                &start.to_string(),
+                "-t",
+                &length,
+            ],
+            &format!("fps=1/{EVERY}:start_time=0,scale=240:-2"),
+            &format!(",tile={ACROSS}x{DOWN}"),
+        )
+    }
+
+    /// One picture from the first third, for a list. The very beginning is often black.
+    pub fn film_still(&self, id: &str) -> Result<Vec<u8>> {
+        let source = self.film_source(id)?;
+        let at = format!("{:.2}", (source.duration * 0.3).min(60.0));
+        let scale = "scale=480:-2";
+        self.film_picture(id, &source, "still", &["-ss", &at], scale, "")
+    }
+
+    /// A picture kept in the cache as `name`: what `place` reads, through the filters in
+    /// `first`, made SDR, then through `last`.
+    fn film_picture(
+        &self,
+        id: &str,
+        source: &crate::films::Source,
+        name: &str,
+        place: &[&str],
+        first: &str,
+        last: &str,
+    ) -> Result<Vec<u8>> {
         let path = PathBuf::from(&source.path);
         let folder = self.paths.cache_dir.join("film-previews");
-        let file = folder.join(format!("{}-{sheet}.jpg", mark(&path, id)?));
+        let file = folder.join(format!("{}-{name}.jpg", mark(&path, id)?));
         let _one = MAKING.lock().unwrap_or_else(|e| e.into_inner());
         if let Ok(known) = fs::read(&file) {
             return Ok(known);
@@ -88,19 +125,10 @@ impl Core {
                 "-protocol_whitelist",
                 "file,pipe",
             ])
-            .args([
-                "-skip_frame",
-                "nokey",
-                "-ss",
-                &start.to_string(),
-                "-t",
-                &SECONDS.to_string(),
-            ])
+            .args(place)
             .args(input(&path))
             .args(["-map", "0:v:0", "-vf"])
-            .arg(format!(
-                "fps=1/{EVERY}:start_time=0,scale=240:-2{hdr},format=yuvj420p,tile={ACROSS}x{DOWN}"
-            ))
+            .arg(format!("{first}{hdr},format=yuvj420p{last}"))
             .args(["-frames:v", "1", "-q:v", "6", "-f", "mjpeg", "pipe:1"]);
         let made = make.output()?.stdout;
         if made.is_empty() {
