@@ -421,7 +421,7 @@ passed. The next live gate is gameplay, followed by native save and relaunch.
 ## PS5 games: KytyPS5 (2026-11-29)
 
 - **Runner.** `kytyps5`, the PS5 default, pins the official `KytyPS5/KytyPS5`
-  build `2026-11-26-61db2f8` by SHA-256 and uses the same sandboxed launcher as
+  build `2026-12-04-d3e3251` by SHA-256 and uses the same sandboxed launcher as
   the Demon's Souls fork, with `--shader-cache` (off by default upstream). State
   is in `<data>/kytyps5/user/`. Demon's Souls keeps its title runner.
 - **Input needed.** A decrypted game folder (`eboot.bin` beside

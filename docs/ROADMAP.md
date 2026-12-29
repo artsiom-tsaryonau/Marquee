@@ -150,18 +150,12 @@ for a while, not completed, and play checks do not judge sound by themselves.
   the release now ignores its keys at the title). Saves work across a restart
   (2026-12-10). Skipping the intro video no longer closes the emulator
   (kytyps5-fixed revision 5). Open: sound heard.
-- **ASTRO BOT (PS5)** (2026-12-13, kytyps5-fixed revision 7 with upstream PRs
-  #2172 and #2141): title, save slots and the start of a new game, then the
-  game's assert "There are too many objects/batches in this scene".
-  Official d3e3251 with Marquee's patches gets further: 1 of 3 hidden runs
-  reached the desert planet's first prompt. Corrected 2026-12-23: the "null
-  write" at guest pc `0x9004a020e` in the other two is this same assert (its
-  thread is `Draw Shadow`; the game's command buffer for shadows is full). With
-  upstream PRs #2740, #2802, #2822 and #2931 added, 2 of 4 runs reached the
-  prompt ("shake the controller") at about 45 fps and stayed there, 2 stopped on
-  the assert after 82 and 116 s. `--occlusion-queries` makes no difference (1 of
-  2). Next: why that buffer fills up; then re-check PRAGMATA, Guilty Gear and
-  TMNT before moving the pinned commit.
+- **ASTRO BOT (PS5)** plays past its opening at about 57 fps on
+  [kytyps5-fixed](../catalog/source-builds/kytyps5-fixed/README.md) revision 8
+  (2026-12-23). The assert "There are too many objects/batches in this scene" was
+  the game's own fixed-size command buffers filling up; a change in memory doubles
+  them. Open: a crash seen once while streaming a model, a whole level, saves,
+  sound heard.
 - **Guilty Gear -Strive- (PS5)** reached the tutorial fight on `kytyps5` in a
   hidden check. Open: a Versus or Arcade match, saves, stutter, sound heard.
 - **PRAGMATA (PS5)** plays from Play on official KytyPS5 with Marquee's fix

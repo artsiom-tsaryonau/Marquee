@@ -1,5 +1,5 @@
 diff --git a/src/graphics/host_gpu/renderer/pipeline/descriptors.cpp b/src/graphics/host_gpu/renderer/pipeline/descriptors.cpp
-index 5ed48d45..59b6a2b2 100644
+index b1ce3f4d..0f8a3aba 100644
 --- a/src/graphics/host_gpu/renderer/pipeline/descriptors.cpp
 +++ b/src/graphics/host_gpu/renderer/pipeline/descriptors.cpp
 @@ -174,8 +174,9 @@ bool IsSupportedDepthTextureEncoding(const ShaderTextureResource& descriptor, bo

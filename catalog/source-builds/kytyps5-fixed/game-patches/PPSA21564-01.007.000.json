@@ -1,0 +1,19 @@
+{
+  "name": "ASTRO BOT",
+  "id": "PPSA21564",
+  "version": "01.007.000",
+  "process": "eboot.bin",
+  "mods": [
+    {
+      "name": "Command buffers twice the size (7, 7, 4, 4 and 6 MB in the game)",
+      "type": "checkbox",
+      "memory": [
+        {
+          "offset": "8495950",
+          "off": "0700000007000000040000000400000006000000",
+          "on": "0e0000000e00000008000000080000000c000000"
+        }
+      ]
+    }
+  ]
+}

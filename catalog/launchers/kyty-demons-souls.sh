@@ -137,19 +137,22 @@ if [ -x "$patched" ]; then program=(--ro-bind "$patched" /app/kyty_emulator); fi
 # support files and does not know --shader-cache.
 # MARQUEE_PRAGMATA_BUILD names a build folder for one run (testing); while it is
 # set, every title of this runner uses that build.
+assets=
 fixed=${config%/kytyps5/xdg-config}/builds/kytyps5-fixed
 re_engine=${config%/kytyps5/xdg-config}/builds/kyty-re-engine
 if [[ $config == */kytyps5/xdg-config ]] && [ -n "${MARQUEE_PRAGMATA_BUILD:-}" ] \
     && [ -x "$MARQUEE_PRAGMATA_BUILD/kyty_emulator" ] && [ -d "$MARQUEE_PRAGMATA_BUILD/assets" ]; then
     echo "KytyPS5: using the test build in $MARQUEE_PRAGMATA_BUILD" >&2
+    assets=$MARQUEE_PRAGMATA_BUILD/assets
     program=(--ro-bind "$MARQUEE_PRAGMATA_BUILD/kyty_emulator" /app/kyty_emulator
-        --ro-bind "$MARQUEE_PRAGMATA_BUILD/assets" /app/assets)
+        --ro-bind "$assets" /app/assets)
     build=()
 elif [[ $config == */kytyps5/xdg-config ]] && [ -x "$fixed/kyty_emulator" ] \
     && [ -d "$fixed/assets" ]; then
     echo "KytyPS5: using the fixed official build in $fixed" >&2
+    assets=$fixed/assets
     program=(--ro-bind "$fixed/kyty_emulator" /app/kyty_emulator
-        --ro-bind "$fixed/assets" /app/assets)
+        --ro-bind "$assets" /app/assets)
 elif [[ $config == */kytyps5/xdg-config ]] && [ -x "$re_engine/kyty_emulator" ] \
     && [ -d "$re_engine/assets" ] \
     && grep -a -q -E '"titleId": *"PPSA02530"' "$game/sce_sys/param.json" 2>/dev/null; then
@@ -157,6 +160,17 @@ elif [[ $config == */kytyps5/xdg-config ]] && [ -x "$re_engine/kyty_emulator" ] 
     program=(--ro-bind "$re_engine/kyty_emulator" /app/kyty_emulator
         --ro-bind "$re_engine/assets" /app/assets)
     build=()
+fi
+
+# A change to this game's program in memory, for exactly this title and version
+# (catalog/source-builds/kytyps5-fixed/game-patches). The game's files stay as they are.
+param() {
+    grep -a -o -m 1 -E "\"$1\": *\"[0-9A-Za-z.]+\"" "$game/sce_sys/param.json" 2>/dev/null \
+        | head -n 1 | cut -d '"' -f 4 || true
+}
+game_patch=game-patches/$(param titleId)-$(param contentVersion).json
+if [ -n "$assets" ] && [ -f "$assets/$game_patch" ]; then
+    build+=(--game-patch "/app/assets/$game_patch")
 fi
 
 # MARQUEE_KYTY_PRINTF=Console shows the emulator's own messages (window focus,

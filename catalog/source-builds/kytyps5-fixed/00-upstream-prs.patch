@@ -1,0 +1,2270 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index a55da3bf..57acd969 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -959,6 +959,8 @@ if(BUILD_TESTING)
+ 		COMMAND $<TARGET_FILE:shader_recompiler_compute_tests> --compute-meta-clear-only)
+ 	add_test(NAME buffer_cache_dirty_gc
+ 		COMMAND $<TARGET_FILE:shader_recompiler_compute_tests> --buffer-cache-gc-only)
++	add_test(NAME buffer_cache_detached_download
++		COMMAND $<TARGET_FILE:shader_recompiler_compute_tests> --buffer-cache-detached-only)
+ 	add_test(NAME color_render_target_1d
+ 		COMMAND $<TARGET_FILE:shader_recompiler_compute_tests> --rt1d-only)
+ 
+diff --git a/src/common/platform/sysWindowsFileIO.cpp b/src/common/platform/sysWindowsFileIO.cpp
+index 8b751c03..241341c3 100644
+--- a/src/common/platform/sysWindowsFileIO.cpp
++++ b/src/common/platform/sysWindowsFileIO.cpp
+@@ -31,8 +31,23 @@ constexpr DWORD READ_WRITE_DELETE = static_cast<DWORD>(GENERIC_READ) |
+                                     static_cast<DWORD>(GENERIC_WRITE) | static_cast<DWORD>(DELETE);
+ 
+ void SysFileRead(void* data, uint32_t size, sys_file_t& f, uint32_t* bytes_read) {
+-	DWORD r = 0;
+-	ReadFile(f.handle, data, size, &r, nullptr);
++	DWORD      r  = 0;
++	const BOOL ok = ReadFile(f.handle, data, size, &r, nullptr);
++	// A short read is the difference between a loaded model and an empty one, so report the
++	// exact failure instead of only the byte count.
++	if (ok == 0 || (size != 0 && r != size)) {
++		// The failing call owns the error until the next one; a short successful read has none.
++		const DWORD             error = ok != 0 ? ERROR_SUCCESS : GetLastError();
++		MEMORY_BASIC_INFORMATION info {};
++		const auto             query = VirtualQuery(data, &info, sizeof(info));
++		std::printf("\tSysFileRead: requested=%u read=%lu ok=%d error=%lu query=%llu base=%p "
++		            "region=0x%llx protect=0x%lx type=0x%lx\n",
++		            size, static_cast<unsigned long>(r), static_cast<int>(ok),
++		            static_cast<unsigned long>(error),
++		            static_cast<unsigned long long>(query), info.BaseAddress,
++		            static_cast<unsigned long long>(info.RegionSize),
++		            static_cast<unsigned long>(info.Protect), static_cast<unsigned long>(info.Type));
++	}
+ 	if (bytes_read != nullptr) {
+ 		*bytes_read = r;
+ 	}
+diff --git a/src/graphics/guest_gpu/graphicsRun.cpp b/src/graphics/guest_gpu/graphicsRun.cpp
+index 70df7ad8..d4199c26 100644
+--- a/src/graphics/guest_gpu/graphicsRun.cpp
++++ b/src/graphics/guest_gpu/graphicsRun.cpp
+@@ -945,8 +945,10 @@ void CommandProcessor::ReleaseMem(uint32_t data_sel, uint32_t interrupt_selector
+ 		return;
+ 	}
+ 
+-	// Dumped occlusion counters are written before any end-of-pipe signal reaches the guest.
+-	m_renderer.GetOcclusionQueries().Publish();
++	// Dumped occlusion counters are written before any end-of-pipe signal reaches the guest. The
++	// GPU already ran this dump's tick, so an unavailable sample counts as zero now instead of
++	// holding the label over counters from an earlier publish.
++	(void)m_renderer.GetOcclusionQueries().Publish(false);
+ 
+ 	// A label beside GPU-written bytes goes to the backing store, so they are not downloaded.
+ 	// Other labels go through the guest mapping: its fault keeps a clean cached copy current and
+diff --git a/src/graphics/host_gpu/renderer/cache/bufferCache.cpp b/src/graphics/host_gpu/renderer/cache/bufferCache.cpp
+index 6bd6ef22..46e5a6ac 100644
+--- a/src/graphics/host_gpu/renderer/cache/bufferCache.cpp
++++ b/src/graphics/host_gpu/renderer/cache/bufferCache.cpp
+@@ -14,6 +14,7 @@
+ #include "graphics/host_gpu/vulkanCommon.h"
+ #include "kernel/memory.h"
+ 
++#include <cstdlib>
+ #include <algorithm>
+ #include <cinttypes>
+ #include <cstring>
+@@ -152,7 +153,8 @@ void BufferCache::DeleteBuffer(BufferId id) {
+ }
+ 
+ template <bool async>
+-bool BufferCache::DownloadBufferMemory(Buffer& buffer, uint64_t vaddr, uint64_t size) {
++bool BufferCache::DownloadBufferMemory(Buffer& buffer, uint64_t vaddr, uint64_t size,
++                                       bool detached) {
+ 	std::vector<vk::BufferCopy> copies;
+ 	uint64_t                    total_size     = 0;
+ 	const auto                  buffer_address = buffer.CpuAddress();
+@@ -173,14 +175,15 @@ bool BufferCache::DownloadBufferMemory(Buffer& buffer, uint64_t vaddr, uint64_t
+ 	}
+ 	Common::DebugCounters::Add(Common::DebugCounters::Counter::BufferDownloadBytes, total_size);
+ 
+-	auto download = m_download_buffer.MapDownload(total_size, 64);
++	auto download = m_download_buffer.MapDownload(total_size, 64, !detached);
+ 	for (auto& copy: copies) {
+ 		copy.dstOffset += download.offset;
+ 	}
+ 
+-	auto& command = m_scheduler.Current();
+-	command.EndRendering();
+-	const auto              native = command.Handle();
++	if (!detached) {
++		m_scheduler.Current().EndRendering();
++	}
++	const auto native = detached ? m_scheduler.BeginDetached() : m_scheduler.Current().Handle();
+ 	vk::BufferMemoryBarrier before {};
+ 	before.srcAccessMask       = vk::AccessFlagBits::eMemoryRead | vk::AccessFlagBits::eMemoryWrite;
+ 	before.dstAccessMask       = vk::AccessFlagBits::eTransferRead;
+@@ -218,13 +221,56 @@ bool BufferCache::DownloadBufferMemory(Buffer& buffer, uint64_t vaddr, uint64_t
+ 		m_scheduler.DeferPriorityOperation(std::move(publish));
+ 	} else {
+ 		const auto tick = m_scheduler.CurrentTick();
+-		m_scheduler.Wait(tick);
+-		m_scheduler.WaitPriorityOperations(tick);
++		if (detached) {
++			m_scheduler.SubmitDetached();
++			m_scheduler.WaitPriorityOperations(tick - 1);
++		} else {
++			m_scheduler.Wait(tick);
++			m_scheduler.WaitPriorityOperations(tick);
++		}
+ 		publish();
+ 	}
+ 	return true;
+ }
+ 
++RangeSet& BufferCache::UnsubmittedWrites() {
++	if (m_scheduler.CurrentTick() > m_unsubmitted_tick) {
++		m_unsubmitted_writes = {};
++	}
++	return m_unsubmitted_writes;
++}
++
++void BufferCache::MarkUnsubmittedWrite(uint64_t vaddr, uint64_t size) {
++	UnsubmittedWrites().Add(vaddr, size);
++	m_unsubmitted_tick = std::max(m_unsubmitted_tick, m_scheduler.CurrentTick());
++}
++
++void BufferCache::RecordPendingWrites(bool address_writes) {
++	auto& writes = UnsubmittedWrites();
++	if (address_writes) {
++		writes.Add(0, UINT64_MAX);
++	}
++	m_unsubmitted_tick = m_scheduler.CurrentTick();
++}
++
++bool BufferCache::ClipToSubmittedWrites(uint64_t vaddr, uint64_t size, uint64_t& start,
++                                        uint64_t& end) {
++	const auto  first  = Common::AlignDown(vaddr, TRACKER_PAGE_SIZE);
++	const auto  last   = Common::AlignUp(vaddr + size, TRACKER_PAGE_SIZE);
++	const auto& writes = UnsubmittedWrites();
++	if (writes.Intersects(first, last - first)) {
++		return false;
++	}
++	writes.ForEachInRange(start, end - start, [&](uint64_t write_start, uint64_t write_end) {
++		if (write_end <= first) {
++			start = Common::AlignUp(write_end, TRACKER_PAGE_SIZE);
++		} else {
++			end = std::min(end, Common::AlignDown(write_start, TRACKER_PAGE_SIZE));
++		}
++	});
++	return true;
++}
++
+ BufferCache::BufferCache(GraphicContext& graphics, CommandScheduler& scheduler,
+                          PageManager& page_manager, TextureCache& texture_cache)
+     : m_graphics(graphics), m_scheduler(scheduler), m_fault_manager(graphics, scheduler, *this),
+@@ -294,11 +340,14 @@ void BufferCache::ReadMemory(uint64_t vaddr, uint64_t size, bool is_write) {
+ 		}
+ 		auto& buffer = m_slot_buffers[FindBuffer(vaddr, size)];
+ 		if (IsRegionGpuModified(vaddr, size)) {
+-			const auto start =
++			auto start =
+ 			    std::max(Common::AlignDown(vaddr, DownloadWindowSize), buffer.CpuAddress());
+-			const auto end = std::min(std::max(start + DownloadWindowSize, vaddr + size),
++			auto       end = std::min(std::max(start + DownloadWindowSize, vaddr + size),
+ 			                          buffer.CpuAddress() + buffer.Size());
+-			if (DownloadBufferMemory<false>(buffer, start, end - start)) {
++			const bool detached =
++			    !m_scheduler.HasPriorityOperationsSince(m_scheduler.CurrentTick()) &&
++			    ClipToSubmittedWrites(vaddr, size, start, end);
++			if (DownloadBufferMemory<false>(buffer, start, end - start, detached)) {
+ 				m_memory_tracker.UnmarkRegionAsGpuModified(start, end - start);
+ 			}
+ 		}
+@@ -387,6 +436,7 @@ void BufferCache::JoinOverlap(BufferId new_id, BufferId overlap_id, bool accumul
+ 	}
+ 	new_buffer.CopyFrom(m_scheduler.Current(), overlap, 0,
+ 	                    overlap.CpuAddress() - new_buffer.CpuAddress(), overlap.Size());
++	MarkUnsubmittedWrite(overlap.CpuAddress(), overlap.Size());
+ 	DeleteBuffer(overlap_id);
+ }
+ 
+@@ -518,6 +568,8 @@ std::pair<Buffer*, uint64_t> BufferCache::ObtainBuffer(uint64_t vaddr, uint64_t
+ 	if (is_written) {
+ 		m_gpu_modified_ranges.Add(vaddr, size);
+ 		ForgetColorMetadataChecks(vaddr, size);
++		UnsubmittedWrites().Add(vaddr, size);
++		m_unsubmitted_tick = UINT64_MAX;
+ 	}
+ 	return {&buffer, buffer.Offset(vaddr)};
+ }
+@@ -570,6 +622,7 @@ void BufferCache::FillBuffer(uint64_t vaddr, uint64_t size, uint32_t value, bool
+ 	m_texture_cache.InvalidateMemoryFromGPU(vaddr, size);
+ 	auto [dst, dst_offset] = ObtainBuffer(vaddr, size, true, true);
+ 	dst->Fill(dst_offset, size, value);
++	RecordPendingWrites();
+ }
+ 
+ void BufferCache::CopyBuffer(uint64_t dst_vaddr, uint64_t src_vaddr, uint64_t size, bool dst_gds,
+@@ -609,6 +662,7 @@ void BufferCache::CopyBuffer(uint64_t dst_vaddr, uint64_t src_vaddr, uint64_t si
+ 	auto [dst, dst_offset] = dst_memory ? ObtainBuffer(dst_vaddr, size, true, true, dst_id)
+ 	                                    : std::pair {&m_gds_buffer, dst_vaddr};
+ 	dst->CopyFrom(command, *src, src_offset, dst_offset, size);
++	RecordPendingWrites();
+ }
+ 
+ bool BufferCache::IsRegionRegistered(uint64_t vaddr, uint64_t size) {
+diff --git a/src/graphics/host_gpu/renderer/cache/bufferCache.h b/src/graphics/host_gpu/renderer/cache/bufferCache.h
+index f0888aac..ed8585b5 100644
+--- a/src/graphics/host_gpu/renderer/cache/bufferCache.h
++++ b/src/graphics/host_gpu/renderer/cache/bufferCache.h
+@@ -95,6 +95,7 @@ public:
+ 	// Queue after the range's state change becomes visible, or a drain could consume it first.
+ 	void               QueueBdaSync(uint64_t vaddr, uint64_t size);
+ 	void               RunGarbageCollector();
++	void               RecordPendingWrites(bool address_writes = false);
+ 
+ private:
+ 	friend struct BufferCacheTestAccess;
+@@ -146,7 +147,12 @@ private:
+ 	[[nodiscard]] bool SynchronizeBufferFromImage(Buffer& buffer, uint64_t vaddr, uint64_t size);
+ 	// Synchronous downloads publish before returning; asynchronous callers wait before reuse.
+ 	template <bool async>
+-	[[nodiscard]] bool DownloadBufferMemory(Buffer& buffer, uint64_t vaddr, uint64_t size);
++	[[nodiscard]] bool      DownloadBufferMemory(Buffer& buffer, uint64_t vaddr, uint64_t size,
++	                                             bool detached = false);
++	[[nodiscard]] RangeSet& UnsubmittedWrites();
++	void                    MarkUnsubmittedWrite(uint64_t vaddr, uint64_t size);
++	[[nodiscard]] bool      ClipToSubmittedWrites(uint64_t vaddr, uint64_t size, uint64_t& start,
++	                                              uint64_t& end);
+ 	void               ForgetColorMetadataChecks(uint64_t vaddr, uint64_t size);
+ 
+ 	GraphicContext&                                   m_graphics;
+@@ -159,6 +165,8 @@ private:
+ 	BufferMap                                         m_buffers;
+ 	PageTable                                         m_page_table;
+ 	RangeSet                                          m_gpu_modified_ranges;
++	RangeSet                                           m_unsubmitted_writes;
++	uint64_t                                           m_unsubmitted_tick = 0;
+ 	// One per TileManager::ColorClearSlots key slot.
+ 	std::array<RangeSet, 8>                           m_checked_color_metadata;
+ 	MemoryTracker                                     m_memory_tracker;
+diff --git a/src/graphics/host_gpu/renderer/cache/streamBuffer.cpp b/src/graphics/host_gpu/renderer/cache/streamBuffer.cpp
+index faa969b2..ccd2c051 100644
+--- a/src/graphics/host_gpu/renderer/cache/streamBuffer.cpp
++++ b/src/graphics/host_gpu/renderer/cache/streamBuffer.cpp
+@@ -284,8 +284,9 @@ void StreamBuffer::Commit() {
+ 	watch.tick        = tick;
+ }
+ 
+-StreamBuffer::Download StreamBuffer::MapDownload(uint64_t size, uint64_t alignment) {
+-	if (const auto [mapped, offset] = Map(size, alignment); mapped != nullptr) {
++StreamBuffer::Download StreamBuffer::MapDownload(uint64_t size, uint64_t alignment,
++                                                 bool allow_wait) {
++	if (const auto [mapped, offset] = Map(size, alignment, allow_wait); mapped != nullptr) {
+ 		Commit();
+ 		return {this, mapped, offset, nullptr};
+ 	}
+diff --git a/src/graphics/host_gpu/renderer/cache/streamBuffer.h b/src/graphics/host_gpu/renderer/cache/streamBuffer.h
+index 5b17c3b5..84eea27f 100644
+--- a/src/graphics/host_gpu/renderer/cache/streamBuffer.h
++++ b/src/graphics/host_gpu/renderer/cache/streamBuffer.h
+@@ -112,7 +112,7 @@ public:
+ 	[[nodiscard]] std::pair<uint8_t*, uint64_t> Map(uint64_t size, uint64_t alignment = 0,
+ 	                                                bool allow_wait = true);
+ 	void                                        Commit();
+-	[[nodiscard]] Download                      MapDownload(uint64_t size, uint64_t alignment);
++	[[nodiscard]] Download MapDownload(uint64_t size, uint64_t alignment, bool allow_wait = true);
+ 	[[nodiscard]] uint64_t Copy(const void* source, uint64_t size, uint64_t alignment = 0);
+ 	// Bytes the ring has moved past; a wrap skips the rest of the lap.
+ 	[[nodiscard]] uint64_t Position() const noexcept { return m_lap_start + m_offset; }
+diff --git a/src/graphics/host_gpu/renderer/cache/textureCache.cpp b/src/graphics/host_gpu/renderer/cache/textureCache.cpp
+index b2671cd9..e233ca30 100644
+--- a/src/graphics/host_gpu/renderer/cache/textureCache.cpp
++++ b/src/graphics/host_gpu/renderer/cache/textureCache.cpp
+@@ -1899,6 +1899,7 @@ bool BufferCache::SynchronizeBufferFromImage(Buffer& buffer, uint64_t vaddr, uin
+ 	}
+ 	ForgetColorMetadataChecks(image.info.data.address, copy_size);
+ 	m_texture_cache.DownloadImage(image, buffer, buf_offset, copy_size, levels);
++	MarkUnsubmittedWrite(image.info.data.address, copy_size);
+ 	return true;
+ }
+ 
+diff --git a/src/graphics/host_gpu/renderer/commandScheduler.cpp b/src/graphics/host_gpu/renderer/commandScheduler.cpp
+index 930a5a83..2cdd3cda 100644
+--- a/src/graphics/host_gpu/renderer/commandScheduler.cpp
++++ b/src/graphics/host_gpu/renderer/commandScheduler.cpp
+@@ -3,6 +3,7 @@
+ #include "common/assert.h"
+ #include "common/debugCounters.h"
+ #include "graphics/host_gpu/graphicContext.h"
++#include "graphics/host_gpu/renderer/renderDraw.h"
+ 
+ #include <algorithm>
+ #include <optional>
+@@ -40,6 +41,12 @@ size_t CommandScheduler::CommandPool::Grow() {
+ 	return first;
+ }
+ 
++vk::CommandBuffer CommandScheduler::CommandPool::Reserve() {
++	const auto index = Grow();
++	m_ticks[index]   = UINT64_MAX;
++	return m_buffers[index];
++}
++
+ vk::CommandBuffer CommandScheduler::CommandPool::Commit() {
+ 	auto       gpu_tick = m_master.KnownGpuTick();
+ 	const auto search   = [this, &gpu_tick](size_t begin, size_t end) -> std::optional<size_t> {
+@@ -76,11 +83,41 @@ bool CommandScheduler::InDeferredOperation() noexcept {
+ 
+ CommandScheduler::CommandScheduler(RenderContext& context, GraphicContext& graphics)
+     : m_master(graphics), m_context(context), m_graphics(graphics),
+-      m_command_pool(graphics, m_master), m_command(*this),
+-      m_priority_thread([this](std::stop_token stop) { PriorityOperationsThread(stop); }) {}
++      m_command_pool(graphics, m_master), m_detached_command(m_command_pool.Reserve()),
++      m_command(*this),
++      m_priority_thread([this](std::stop_token stop) { PriorityOperationsThread(stop); }) {
++	const vk::FenceCreateInfo create {};
++	EXIT_NOT_IMPLEMENTED(graphics.device.createFence(&create, nullptr, &m_detached_fence) !=
++	                     vk::Result::eSuccess);
++}
+ 
+ CommandScheduler::~CommandScheduler() {
+ 	Shutdown();
++	m_graphics.device.destroyFence(m_detached_fence);
++}
++
++vk::CommandBuffer CommandScheduler::BeginDetached() {
++	CheckActive();
++	vk::CommandBufferBeginInfo begin {};
++	begin.flags = vk::CommandBufferUsageFlagBits::eOneTimeSubmit;
++	EXIT_NOT_IMPLEMENTED(m_detached_command.begin(&begin) != vk::Result::eSuccess);
++	return m_detached_command;
++}
++
++void CommandScheduler::SubmitDetached() {
++	EXIT_NOT_IMPLEMENTED(m_detached_command.end() != vk::Result::eSuccess);
++	vk::SubmitInfo submit {};
++	submit.commandBufferCount = 1;
++	submit.pCommandBuffers    = &m_detached_command;
++	{
++		Common::LockGuard lock(m_graphics.queue_mutex);
++		EXIT_NOT_IMPLEMENTED(m_graphics.queue.submit(1, &submit, m_detached_fence) !=
++		                     vk::Result::eSuccess);
++	}
++	EXIT_NOT_IMPLEMENTED(m_graphics.device.waitForFences(1, &m_detached_fence, VK_TRUE,
++	                                                     UINT64_MAX) != vk::Result::eSuccess);
++	EXIT_NOT_IMPLEMENTED(m_graphics.device.resetFences(1, &m_detached_fence) !=
++	                     vk::Result::eSuccess);
+ }
+ 
+ void CommandScheduler::Shutdown() {
+@@ -217,6 +254,12 @@ void CommandScheduler::QueueOperation(Common::UniqueFunction<void>&& operation,
+ 	operation();
+ }
+ 
++bool CommandScheduler::HasPriorityOperationsSince(uint64_t tick) {
++	std::lock_guard lock(m_operation_mutex);
++	return m_priority_active_tick >= tick ||
++	       (!m_priority_operations.empty() && m_priority_operations.back().tick >= tick);
++}
++
+ bool CommandScheduler::HasPendingPriorityOperations() {
+ 	std::lock_guard lock(m_operation_mutex);
+ 	return !m_priority_operations.empty() || m_priority_active_tick != 0;
+@@ -336,6 +379,7 @@ uint64_t CommandScheduler::Submit(SubmitInfo submit) {
+ 	Common::DebugCounters::Add(Common::DebugCounters::Counter::QueueSubmits);
+ 
+ 	if (result != vk::Result::eSuccess) {
++		DumpRecentDraws();
+ 		EXIT("vkQueueSubmit failed: %s, tick=%" PRIu64 "\n", vk::to_string(result).c_str(), tick);
+ 	}
+ 
+diff --git a/src/graphics/host_gpu/renderer/commandScheduler.h b/src/graphics/host_gpu/renderer/commandScheduler.h
+index ab0b8058..24057d3c 100644
+--- a/src/graphics/host_gpu/renderer/commandScheduler.h
++++ b/src/graphics/host_gpu/renderer/commandScheduler.h
+@@ -28,6 +28,8 @@ public:
+ 	void           Finish();
+ 	CommandBuffer& BeginCommand();
+ 	uint64_t       Submit(SubmitInfo submit = {});
++	[[nodiscard]] vk::CommandBuffer BeginDetached();
++	void                            SubmitDetached();
+ 	// Deferred callbacks can observe an externally owned drain, but cannot initiate shutdown:
+ 	// the priority runner cannot join itself.
+ 	void                      Shutdown();
+@@ -39,6 +41,7 @@ public:
+ 	void                      DeferOperation(Common::UniqueFunction<void>&& operation);
+ 	void                      DeferPriorityOperation(Common::UniqueFunction<void>&& operation);
+ 	[[nodiscard]] bool        HasPendingPriorityOperations();
++	[[nodiscard]] bool        HasPriorityOperationsSince(uint64_t tick);
+ 	[[nodiscard]] static bool InDeferredOperation() noexcept;
+ 
+ 	[[nodiscard]] bool Active() const noexcept { return m_command.m_registers != nullptr; }
+@@ -59,6 +62,7 @@ private:
+ 		KYTY_CLASS_NO_COPY(CommandPool);
+ 
+ 		vk::CommandBuffer Commit();
++		vk::CommandBuffer Reserve();
+ 
+ 	private:
+ 		static constexpr size_t GrowStep = 4;
+@@ -89,6 +93,8 @@ private:
+ 	RenderContext&               m_context;
+ 	GraphicContext&              m_graphics;
+ 	CommandPool                  m_command_pool;
++	vk::CommandBuffer            m_detached_command;
++	vk::Fence                    m_detached_fence;
+ 	CommandBuffer                m_command;
+ 	DynamicState                 m_dynamic_state;
+ 	std::queue<PendingOperation> m_pending_operations;
+diff --git a/src/graphics/host_gpu/renderer/occlusionQueries.cpp b/src/graphics/host_gpu/renderer/occlusionQueries.cpp
+index 6d9be433..1bb95af9 100644
+--- a/src/graphics/host_gpu/renderer/occlusionQueries.cpp
++++ b/src/graphics/host_gpu/renderer/occlusionQueries.cpp
+@@ -9,6 +9,9 @@ namespace Libs::Graphics {
+ 
+ // Queries no dump has read yet; past them a draw counts one sample.
+ constexpr uint32_t QUERY_COUNT = 16384;
++// A query the GPU never ran (draw faulted or dropped between begin and end) stays unavailable
++// forever. After this many publishes its samples read as zero and the range is freed.
++constexpr uint64_t STALL_LIMIT = 256;
+ 
+ OcclusionQueries::OcclusionQueries(GraphicContext& graphics, CommandScheduler& scheduler)
+     : m_scheduler(scheduler) {
+@@ -52,19 +55,52 @@ void OcclusionQueries::Dump(uint64_t address) {
+ 	m_dumps.push_back({address, m_scheduler.CurrentTick(), m_begun, m_uncounted});
+ }
+ 
+-void OcclusionQueries::PublishDumps() {
+-	if (const auto last = m_dumps.back().queries; last != m_read) {
++bool OcclusionQueries::PublishDumps(bool allow_retry) {
++	if (m_dumps.empty()) {
++		return true;
++	}
++	// Begins and ends of the same dump pair up, so the last dump carries the newest query range.
++	const auto last = m_dumps.back().queries;
++	if (last != m_read) {
+ 		m_scheduler.Wait(m_dumps.back().tick);
+-		// The unread queries wrap around the pool at most once.
++		// Read every chunk before resetting any. A reset makes its slots unavailable until the
++		// draws that use them again, so resetting the first chunk of a wrapped range before the
++		// rest arrived would turn a stall into zeroes for samples already read.
++		for (uint64_t read = m_read; read < last;) {
++			const auto first = static_cast<uint32_t>(read % QUERY_COUNT);
++			const auto count =
++			    static_cast<uint32_t>(std::min<uint64_t>(last - read, QUERY_COUNT - first));
++			const auto result = m_device.getQueryPoolResults(
++			    m_pool, first, count, count * sizeof(uint64_t), m_results.data() + first,
++			    sizeof(uint64_t), vk::QueryResultFlagBits::e64);
++			if (result == vk::Result::eNotReady) {
++				// Not a failure: the results are not in yet. Keep the dumps and try on the next
++				// publish, so a slow frame does not lose the guest's counters.
++				if (allow_retry) {
++					if (++m_stalls < STALL_LIMIT) {
++						return false;
++					}
++					LOGF("\tocclusion queries: %u samples still unavailable after %" PRIu64
++					     " publishes, counted as zero\n",
++					     count, m_stalls);
++				} else {
++					// The caller releases a label: the GPU ran this dump's tick, so a query still
++					// unavailable was never written and counts as zero.
++					LOGF("\tocclusion queries: %u samples unavailable at a label, counted as "
++					     "zero\n",
++					     count);
++				}
++				std::fill_n(m_results.begin() + first, count, 0);
++			}
++			RequireVulkanSuccess(result == vk::Result::eNotReady ? vk::Result::eSuccess : result,
++			                     "vkGetQueryPoolResults");
++			m_stalls = 0;
++			read += count;
++		}
+ 		for (uint64_t read = m_read; read < last;) {
+ 			const auto first = static_cast<uint32_t>(read % QUERY_COUNT);
+ 			const auto count =
+ 			    static_cast<uint32_t>(std::min<uint64_t>(last - read, QUERY_COUNT - first));
+-			RequireVulkanSuccess(
+-			    m_device.getQueryPoolResults(m_pool, first, count, count * sizeof(uint64_t),
+-				                             m_results.data() + first, sizeof(uint64_t),
+-				                             vk::QueryResultFlagBits::e64),
+-			    "vkGetQueryPoolResults");
+ 			m_device.resetQueryPool(m_pool, first, count);
+ 			read += count;
+ 		}
+@@ -77,6 +113,7 @@ void OcclusionQueries::PublishDumps() {
+ 		                   m_samples + dump.uncounted, (dump.address & 8u) == 0);
+ 	}
+ 	m_dumps.clear();
++	return true;
+ }
+ 
+ } // namespace Libs::Graphics
+diff --git a/src/graphics/host_gpu/renderer/occlusionQueries.h b/src/graphics/host_gpu/renderer/occlusionQueries.h
+index 904729ad..97a0a467 100644
+--- a/src/graphics/host_gpu/renderer/occlusionQueries.h
++++ b/src/graphics/host_gpu/renderer/occlusionQueries.h
+@@ -49,11 +49,11 @@ public:
+ 
+ 	// A PIXEL_PIPE_STAT_DUMP to address, after the draws recorded so far.
+ 	void Dump(uint64_t address);
+-	// Waits for the GPU to run the dumps and writes their counters.
+-	void Publish() {
+-		if (!m_dumps.empty()) {
+-			PublishDumps();
+-		}
++	// Waits for the GPU to run the dumps and writes their counters. Returns false while a stalled
++	// query keeps them pending; a caller that releases a label passes retry = false, which counts
++	// the unavailable samples as zero so the counters still land before the label.
++	bool Publish(bool allow_retry = true) {
++		return m_dumps.empty() || PublishDumps(allow_retry);
+ 	}
+ 
+ private:
+@@ -65,7 +65,7 @@ private:
+ 	};
+ 
+ 	int32_t BeginQuery(vk::CommandBuffer command);
+-	void    PublishDumps();
++	bool    PublishDumps(bool allow_retry);
+ 
+ 	CommandScheduler&        m_scheduler;
+ 	vk::Device               m_device;
+@@ -78,6 +78,7 @@ private:
+ 	uint64_t                 m_read      = 0;
+ 	uint64_t                 m_samples   = 0;
+ 	uint64_t                 m_uncounted = 0;
++	uint64_t                 m_stalls    = 0;
+ };
+ 
+ } // namespace Libs::Graphics
+diff --git a/src/graphics/host_gpu/renderer/pipeline/descriptors.cpp b/src/graphics/host_gpu/renderer/pipeline/descriptors.cpp
+index 059c9bd6..b1ce3f4d 100644
+--- a/src/graphics/host_gpu/renderer/pipeline/descriptors.cpp
++++ b/src/graphics/host_gpu/renderer/pipeline/descriptors.cpp
+@@ -420,9 +420,14 @@ static bool ResolveTextureMipView(ImageInfo& info, uint32_t physical_levels, boo
+ 		return false;
+ 	}
+ 	ImageInfo physical = info;
+-	// A view entirely past MAX_MIP addresses its own chain starting at its base mip (PPSA02110
+-	// compresses mip 1 through a T# that declares one level).
++	// A view that names the whole declared chain renumbers it instead of slicing a longer one:
++	// the T# address holds that chain (No Man's Sky compresses mip 1 through a T# that declares
++	// one level). A view past MAX_MIP inside a longer chain is decided by the caller against the
++	// mapped span; this helper only renumbers levels that the address really holds.
+ 	if (base_level >= physical_levels) {
++		if (physical_levels != view_levels) {
++			return false;
++		}
+ 		const auto mip  = info.MipExtent(base_level);
+ 		physical.extent = {mip.width, mip.height, info.IsVolume() ? mip.depth : 1u};
+ 		physical_levels = view_levels;
+@@ -502,12 +507,12 @@ TextureBinding RenderExecutor::ResolveTexture(const ShaderRecompiler::IR::ImageR
+ 	const auto address         = descriptor.Base40();
+ 	const auto width           = static_cast<uint32_t>(descriptor.Width5()) + 1u;
+ 	const auto height          = static_cast<uint32_t>(descriptor.Height5()) + 1u;
+-	const auto base_level      = descriptor.BaseLevel();
++	auto       base_level      = descriptor.BaseLevel();
+ 	const auto last_level      = descriptor.LastLevel();
+ 	const auto type            = TextureType(descriptor);
+ 	const bool multisampled    = IsMultisampledTexture(type);
+ 	const auto max_mip         = resource.r128 ? last_level : descriptor.MaxMip();
+-	const auto physical_levels = multisampled ? 1u : static_cast<uint32_t>(max_mip) + 1u;
++	auto       physical_levels = multisampled ? 1u : static_cast<uint32_t>(max_mip) + 1u;
+ 	// IMAGE_STORE addresses BASE_LEVEL; only IMAGE_STORE_MIP selects other view mips.
+ 	const bool single_storage_mip =
+ 	    storage && resource.mip_mode != ShaderRecompiler::IR::ImageMipMode::Dynamic;
+@@ -587,16 +592,64 @@ TextureBinding RenderExecutor::ResolveTexture(const ShaderRecompiler::IR::ImageR
+ 		                           view_base)) {
+ 			// The layout stores no mip past MAX_MIP here, so a view starting in the chain ends at
+ 			// MAX_MIP; dynamic-mip shaders still count mips up to LAST_LEVEL.
+-			if (base_level >= physical_levels ||
+-			    resource.mip_mode == ShaderRecompiler::IR::ImageMipMode::Dynamic) {
++			// Astro Bot (PPSA21564) submits draws whose GCN descriptor has BASE_LEVEL == the
++			// texture's physical mip count — the view starts past the chain. Clamp to the
++			// deepest valid mip instead of panic; incorrect filtering on this one sampler is
++			// preferable to EXIT on first bind.
++			if (resource.mip_mode == ShaderRecompiler::IR::ImageMipMode::Dynamic) {
+ 				EXIT("unsupported texture mip view changes physical layout: base=%u last=%u "
+ 				     "max=%u extent=%ux%ux%u tile=%u\n",
+ 				     base_level, last_level, max_mip, width, height, depth,
+ 				     static_cast<uint32_t>(tile));
+ 			}
+-			view_levels                = physical_levels - base_level;
+-			desc.info.resources.levels = physical_levels;
+-			desc.info.data.size        = 0;
++			if (base_level < physical_levels) {
++				view_levels                = physical_levels - base_level;
++				desc.info.resources.levels = physical_levels;
++			} else {
++				// The descriptor selects a mip past MAX_MIP while its base address is level 0 —
++				// the same address is bound with BASE_LEVEL 1, 2, ... 6, so the base is the chain
++				// start and not that level's own slice. Astro Bot builds one more level than
++				// MAX_MIP declares (1920x1080, mip 6 = 30x16). Grow the chain only if the guest
++				// mapping actually holds it; reading a level the allocation lacks is what the
++				// driver reports as a lost device.
++				const auto extended = base_level + view_levels;
++				auto       grown    = desc.info;
++				grown.resources.levels = extended;
++				grown.UpdateSize();
++				static std::atomic_bool warned {};
++				if (m_context.IsMapped(address, grown.data.size)) {
++					physical_levels            = extended;
++					desc.info.resources.levels = extended;
++					if (!warned.exchange(true, std::memory_order_relaxed)) {
++						LOGF("warning: texture mip view past MAX_MIP (base=%u last=%u max=%u extent=%ux%u "
++						     "tile=%u addr=0x%010" PRIx64 "): the mapping holds %u levels\n",
++						     base_level, last_level, max_mip, width, height,
++						     static_cast<uint32_t>(tile), address, physical_levels);
++					}
++				} else if (storage) {
++					// A storage write lands on the level the descriptor selects, and the deepest
++					// stored mip is another level: reject the view rather than update it.
++					EXIT("unsupported storage texture mip view past MAX_MIP: base=%u last=%u "
++					     "max=%u extent=%ux%u tile=%u addr=0x%010" PRIx64 "\n",
++					     base_level, last_level, max_mip, width, height,
++					     static_cast<uint32_t>(tile), address);
++				} else {
++					// The span is not mapped: the stored chain ends at MAX_MIP and the view is
++					// asking for a level the game never allocated. Sample the deepest stored one.
++					view_base                  = physical_levels - 1u;
++					view_levels                = 1u;
++					desc.info.resources.levels = physical_levels;
++					if (!warned.exchange(true, std::memory_order_relaxed)) {
++						LOGF("warning: texture mip view past MAX_MIP (base=%u last=%u max=%u extent=%ux%u "
++						     "tile=%u addr=0x%010" PRIx64 "): %" PRIu64
++						     " bytes are not mapped, sampling level %u\n",
++						     base_level, last_level, max_mip, width, height,
++						     static_cast<uint32_t>(tile), address, grown.data.size,
++						     physical_levels - 1u);
++					}
++				}
++			}
++			desc.info.data.size = 0;
+ 			desc.info.UpdateSize();
+ 		}
+ 	} else {
+diff --git a/src/graphics/host_gpu/renderer/renderCompute.cpp b/src/graphics/host_gpu/renderer/renderCompute.cpp
+index cc42b6e5..61e494ed 100644
+--- a/src/graphics/host_gpu/renderer/renderCompute.cpp
++++ b/src/graphics/host_gpu/renderer/renderCompute.cpp
+@@ -489,6 +489,7 @@ void RenderExecutor::DispatchDirect(CommandBuffer& buffer, uint32_t thread_group
+ 		vk_buffer.dispatch(thread_group_x, thread_group_y, thread_group_z);
+ 	}
+ 	Common::DebugCounters::Add(Common::DebugCounters::Counter::Dispatches);
++	m_context.GetBufferCache().RecordPendingWrites(program.has_address_writes);
+ 
+ 	// The removed host fence also ordered read-only dispatches before later writers.
+ 	ShaderAccessBarrier(vk_buffer, vk::PipelineStageFlagBits::eComputeShader);
+@@ -547,6 +548,7 @@ void RenderExecutor::DispatchIndirect(CommandBuffer& buffer, uint64_t args_addr,
+ 	vk_buffer.bindPipeline(vk::PipelineBindPoint::eCompute, pipeline.pipeline);
+ 	vk_buffer.dispatchIndirect(args_buffer->Handle(), args_offset);
+ 	Common::DebugCounters::Add(Common::DebugCounters::Counter::Dispatches);
++	m_context.GetBufferCache().RecordPendingWrites(program.has_address_writes);
+ 	ShaderAccessBarrier(vk_buffer, vk::PipelineStageFlagBits::eComputeShader);
+ 	ResetBindings();
+ }
+diff --git a/src/graphics/host_gpu/renderer/renderDraw.cpp b/src/graphics/host_gpu/renderer/renderDraw.cpp
+index 0c5cdb6a..3fdc711a 100644
+--- a/src/graphics/host_gpu/renderer/renderDraw.cpp
++++ b/src/graphics/host_gpu/renderer/renderDraw.cpp
+@@ -48,6 +48,48 @@
+ 
+ namespace Libs::Graphics {
+ 
++namespace {
++
++// A device-lost report names no draw, so keep the last ones ready for the fault path.
++constexpr size_t RECENT_DRAWS = 32;
++
++struct RecentDraw {
++	const char* name           = nullptr;
++	uint32_t    prim           = 0;
++	uint32_t    index_count    = 0;
++	uint32_t    instance_count = 0;
++	bool        indexed        = false;
++	bool        restart        = false;
++	bool        mesh           = false;
++};
++
++std::array<RecentDraw, RECENT_DRAWS> g_recent_draws {};
++std::atomic<size_t>                  g_recent_next {0};
++// The fault reporter snapshots the ring from another thread while a draw records into it.
++std::mutex g_recent_mutex;
++
++} // namespace
++
++void DumpRecentDraws() {
++	std::array<RecentDraw, RECENT_DRAWS> draws {};
++	size_t                               next = 0;
++	{
++		const std::lock_guard lock(g_recent_mutex);
++		draws = g_recent_draws;
++		next  = g_recent_next.load(std::memory_order_relaxed);
++	}
++	std::printf("recent draws (%zu of a %zu ring):\n", std::min(next, RECENT_DRAWS), RECENT_DRAWS);
++	for (size_t i = 0; i < RECENT_DRAWS; i++) {
++		const auto& draw = draws[(next + i) % RECENT_DRAWS];
++		if (draw.name == nullptr) {
++			continue;
++		}
++		std::printf("\t%s prim=%u indexed=%u restart=%u mesh=%u indices=%u instances=%u\n",
++		            draw.name, draw.prim, draw.indexed ? 1u : 0u, draw.restart ? 1u : 0u,
++		            draw.mesh ? 1u : 0u, draw.index_count, draw.instance_count);
++	}
++}
++
+ std::pair<int32_t, uint32_t> ResolveDrawOffsets(uint32_t index_offset,
+ 	                                           const ShaderVertexInputInfo& vs_input_info) {
+ 	auto     vertex_offset   = static_cast<int32_t>(index_offset);
+@@ -600,6 +642,8 @@ struct DrawIndexBufferSource {
+ 	uint32_t    guest_element_size = 0;
+ };
+ 
++constexpr uint32_t RequiredMeshGroupCount = 65535;
++
+ // The task shader's inputs for an indirect mesh draw: Params in gpu_mesh_indirect.task.
+ struct MeshTaskParams {
+ 	vk::DeviceAddress records        = 0;
+@@ -1057,9 +1101,10 @@ void RenderExecutor::ExecutePreparedDraw(CommandBuffer& buffer, const DrawCallIn
+ 		EXIT_NOT_IMPLEMENTED(mesh.fast_launch && (draw.indexed || primitive_restart_enable));
+ 		static std::atomic_bool restart_warned = false;
+ 		if (primitive_restart_enable && !restart_warned.exchange(true, std::memory_order_relaxed)) {
+-			std::printf("Warning: primitive restart is not implemented for mesh shaders; "
+-			            "continuing draw (primitive=%u indexed=%u)\n",
+-			            static_cast<uint32_t>(ucfg.GetPrimType()), draw.indexed);
++			std::printf("Mesh draw with primitive restart: strips split at the restart index "
++			            "(primitive=%u indexed=%u indices=%u)\n",
++			            static_cast<uint32_t>(ucfg.GetPrimType()), draw.indexed,
++			            draw.index_count);
+ 		}
+ 		if (mesh.primitives_per_group == 0) {
+ 			EXIT("unsupported mesh draw: primitive=%u indexed=%u restart=%u\n",
+@@ -1107,13 +1152,67 @@ void RenderExecutor::ExecutePreparedDraw(CommandBuffer& buffer, const DrawCallIn
+ 	}
+ 	const auto stages = std::span {descriptor_stages.data(), stage_count};
+ 	PrepareGraphicsBindings(stages, m_targets);
+-	PreparedVertexBuffers vertex_bindings;
+-	PreparedIndexBuffer   index_binding;
+-	vk::DeviceAddress     mesh_indices = 0;
++	PreparedVertexBuffers                      vertex_bindings;
++	PreparedIndexBuffer                        index_binding;
++	vk::DeviceAddress                          mesh_indices = 0;
++	std::vector<std::pair<uint32_t, uint32_t>> mesh_runs;
+ 	if (!mesh_active) {
+ 		AcquireVertexBuffers(buffer, state.vertex_info[0], vertex_bindings);
+ 		index_binding = PrepareIndexBuffer(buffer, index_source);
+ 	} else if (draw.indexed) {
++		const auto element_size = index_source.guest_element_size;
++		const auto count        = static_cast<size_t>(draw.index_count);
++		const bool split_restart =
++		    primitive_restart_enable && !mesh_task && index_source.host_data == nullptr &&
++		    (element_size == 2 || element_size == 4) &&
++		    (ucfg.GetPrimType() == Prospero::PrimitiveType::kTriStrip ||
++		     ucfg.GetPrimType() == Prospero::PrimitiveType::kTriFan ||
++		     mesh.input_primitive ==
++		         static_cast<uint32_t>(Prospero::PrimitiveType::kTriStrip) ||
++		     mesh.input_primitive == static_cast<uint32_t>(Prospero::PrimitiveType::kTriFan)) &&
++		    count * element_size <= index_source.size &&
++		    m_context.IsMapped(index_source.address, count * element_size);
++		if (split_restart) {
++			// The mesh shader assembles primitives from the guest indices itself, so a restart
++			// index reaches it as a vertex number: separate strips join and the level's cards
++			// become sheets across the whole screen. Replacing the marker only degenerates two of
++			// the three triangles around it and shifts the strip winding after it, so record one
++			// draw per separated run instead: the mesh path restarts the winding at every draw.
++			// Task draws keep the single stream, so nothing races their payload copy.
++			constexpr size_t                      SCAN_INDICES = 4096;
++			std::array<uint8_t, SCAN_INDICES * 4> scan {};
++			const auto restart = element_size == 2 ? uint32_t {0xFFFFu} : uint32_t {0xFFFFFFFFu};
++			uint32_t   run_first = 0;
++			for (size_t base = 0; base < count; base += SCAN_INDICES) {
++				const auto scanned = std::min<size_t>(SCAN_INDICES, count - base);
++				LibKernel::Memory::ReadGuestMemory(index_source.address + base * element_size,
++				                                   scan.data(), scanned * element_size);
++				for (size_t i = 0; i < scanned; ++i) {
++					const auto index =
++					    element_size == 2
++					        ? static_cast<uint32_t>(
++					              reinterpret_cast<const uint16_t*>(scan.data())[i])
++					        : reinterpret_cast<const uint32_t*>(scan.data())[i];
++					if (index != restart) {
++						continue;
++					}
++					const auto first = static_cast<uint32_t>(base + i);
++					if (first > run_first) {
++						mesh_runs.emplace_back(run_first, first - run_first);
++					}
++					run_first = first + 1u;
++				}
++			}
++			if (count > run_first) {
++				mesh_runs.emplace_back(run_first, static_cast<uint32_t>(count - run_first));
++			}
++			// A stream without a marker keeps the single draw it had; a trailing marker still
++			// needs the split, or it reaches the shader as a vertex number.
++			if (mesh_runs.size() == 1u && mesh_runs.front().first == 0u &&
++			    mesh_runs.front().second == count) {
++				mesh_runs.clear();
++			}
++		}
+ 		const auto [indices, offset] =
+ 		    m_context.GetBufferCache().ObtainBuffer(index_begin, index_end - index_begin, false);
+ 		mesh_indices = indices->BufferDeviceAddress() + offset + (index_source.address & 3u);
+@@ -1140,7 +1239,7 @@ void RenderExecutor::ExecutePreparedDraw(CommandBuffer& buffer, const DrawCallIn
+ 		    .index_limit    = draw.index_count,
+ 		    .primitive_size = mesh.InputPrimitiveSize(),
+ 		    .group_step     = mesh.primitives_per_group * mesh.InputPrimitiveStep(),
+-		    .max_groups     = limits.maxMeshWorkGroupCount[0],
++		    .max_groups     = std::min(limits.maxMeshWorkGroupCount[0], RequiredMeshGroupCount),
+ 		    .max_instances  = limits.maxMeshWorkGroupCount[1],
+ 		    .max_total      = limits.maxMeshWorkGroupTotalCount,
+ 		};
+@@ -1160,18 +1259,16 @@ void RenderExecutor::ExecutePreparedDraw(CommandBuffer& buffer, const DrawCallIn
+ 		CommitIndexBuffer(vk_buffer, index_binding);
+ 	}
+ 	using ShaderRecompiler::IR::PushData;
+-	if (mesh_active) {
+-		std::array<uint32_t, PushData::MeshDrawDwordCount> draw_data {};
+-		if (mesh_task) {
+-			draw_data[0] = static_cast<uint32_t>(task_params);
+-			draw_data[1] = static_cast<uint32_t>(task_params >> 32u);
+-		} else {
+-			draw_data = {draw.index_count,
+-			             static_cast<uint32_t>(emit.vertex_offset),
+-			             index_source.guest_element_size,
+-			             static_cast<uint32_t>(mesh_indices),
+-			             static_cast<uint32_t>(mesh_indices >> 32u)};
+-		}
++	if (mesh_task) {
++		const std::array<uint32_t, PushData::MeshDrawDwordCount> draw_data = {
++		    static_cast<uint32_t>(task_params), static_cast<uint32_t>(task_params >> 32u)};
++		vk_buffer.pushConstants(pipeline.pipeline_layout, pipeline.push_stages, 0,
++		                        sizeof(draw_data), draw_data.data());
++	} else if (mesh_active && mesh_runs.empty()) {
++		const std::array<uint32_t, PushData::MeshDrawDwordCount> draw_data = {
++		    draw.index_count, static_cast<uint32_t>(emit.vertex_offset),
++		    index_source.guest_element_size, static_cast<uint32_t>(mesh_indices),
++		    static_cast<uint32_t>(mesh_indices >> 32u)};
+ 		vk_buffer.pushConstants(pipeline.pipeline_layout, pipeline.push_stages, 0,
+ 		                        sizeof(draw_data), draw_data.data());
+ 	}
+@@ -1213,8 +1310,25 @@ void RenderExecutor::ExecutePreparedDraw(CommandBuffer& buffer, const DrawCallIn
+ 	const int32_t occlusion_query   = occlusion_queries.Begin(vk_buffer);
+ 	if (mesh_task) {
+ 		vk_buffer.drawMeshTasksEXT(emit.indirect.count, 1, 1);
+-	} else if (mesh_active) {
++	} else if (mesh_active && mesh_runs.empty()) {
+ 		vk_buffer.drawMeshTasksEXT(mesh_groups, draw.instance_count, 1);
++	} else if (mesh_active) {
++		for (const auto& [first, run_count]: mesh_runs) {
++			const auto primitives = mesh.InputPrimitiveCount(run_count);
++			if (primitives == 0) {
++				continue;
++			}
++			const auto run_address =
++			    mesh_indices + static_cast<uint64_t>(first) * index_source.guest_element_size;
++			const std::array<uint32_t, PushData::MeshDrawDwordCount> run_data = {
++			    run_count, static_cast<uint32_t>(emit.vertex_offset),
++			    index_source.guest_element_size, static_cast<uint32_t>(run_address),
++			    static_cast<uint32_t>(run_address >> 32u)};
++			vk_buffer.pushConstants(pipeline.pipeline_layout, pipeline.push_stages, 0,
++			                        sizeof(run_data), run_data.data());
++			vk_buffer.drawMeshTasksEXT((primitives - 1u) / mesh.primitives_per_group + 1u,
++			                           draw.instance_count, 1);
++		}
+ 	} else if (args_buffer.first == nullptr) {
+ 		EmitDrawPrimitives(ucfg, vk_buffer, draw, emit);
+ 	} else if (draw.indexed) {
+@@ -1227,6 +1341,22 @@ void RenderExecutor::ExecutePreparedDraw(CommandBuffer& buffer, const DrawCallIn
+ 	occlusion_queries.End(vk_buffer, occlusion_query);
+ 	Common::DebugCounters::Add(Common::DebugCounters::Counter::Draws);
+ 	Common::DebugCounters::Add(Common::DebugCounters::Counter::DrawInstances, draw.instance_count);
++	m_context.GetBufferCache().RecordPendingWrites(
++	    std::ranges::any_of(stages, [](const PreparedBindings* stage) {
++		    return stage->runtime->module->info.has_address_writes;
++	    }));
++	{
++		const std::lock_guard lock(g_recent_mutex);
++		const auto            recent =
++		    g_recent_next.fetch_add(1, std::memory_order_relaxed) % RECENT_DRAWS;
++		g_recent_draws[recent] = {draw.Name(),
++		                          static_cast<uint32_t>(ucfg.GetPrimType()),
++		                          draw.index_count,
++		                          draw.instance_count,
++		                          draw.indexed,
++		                          primitive_restart_enable,
++		                          mesh_active};
++	}
+ 
+ 	if (shader_write_stages) {
+ 		buffer.EndRendering();
+diff --git a/src/graphics/host_gpu/renderer/renderDraw.h b/src/graphics/host_gpu/renderer/renderDraw.h
+index 6c6de1bc..bc8a84c6 100644
+--- a/src/graphics/host_gpu/renderer/renderDraw.h
++++ b/src/graphics/host_gpu/renderer/renderDraw.h
+@@ -11,6 +11,9 @@ struct ShaderVertexInputInfo;
+ [[nodiscard]] std::pair<int32_t, uint32_t>
+ ResolveDrawOffsets(uint32_t index_offset, const ShaderVertexInputInfo& vs_input_info);
+ 
++// Prints the draws that preceded a faulted submission; a device-lost report needs a suspect.
++void DumpRecentDraws();
++
+ } // namespace Libs::Graphics
+ 
+ #endif // EMULATOR_SRC_GRAPHICS_HOST_GPU_RENDERER_RENDERDRAW_H_
+diff --git a/src/graphics/host_gpu/shaders/gpu_mesh_indirect.task b/src/graphics/host_gpu/shaders/gpu_mesh_indirect.task
+index 9d31406f..58646e4e 100644
+--- a/src/graphics/host_gpu/shaders/gpu_mesh_indirect.task
++++ b/src/graphics/host_gpu/shaders/gpu_mesh_indirect.task
+@@ -28,7 +28,7 @@ layout(push_constant) uniform Push {
+ 	Params params;
+ };
+ 
+-taskPayloadSharedEXT uint payload[6];
++taskPayloadSharedEXT uint payload[9];
+ 
+ void main() {
+ 	Record   record        = Record(params.records + uint64_t(gl_WorkGroupID.x) * params.stride);
+@@ -52,10 +52,20 @@ void main() {
+ 	payload[5] = record.dwords[base + 1];
+ 	uint groups =
+ 	    count < params.primitive_size ? 0 : (count - params.primitive_size) / params.group_step + 1;
++	uint64_t cells = uint64_t(groups) * instances;
++	uint     width = groups;
++	uint64_t rows  = instances;
++	if (groups > params.max_groups || instances > params.max_instances) {
++		width = cells <= params.max_groups ? uint(cells) : 1u << findMSB(params.max_groups);
++		rows  = width == 0 ? 0 : (cells + width - 1) / width;
++	}
+ 	// Past the host launch limits, where direct draws exit, the record draws nothing.
+-	if (groups > params.max_groups || instances > params.max_instances ||
+-	    uint64_t(groups) * instances > params.max_total) {
+-		groups = 0;
++	if (rows > params.max_instances || rows * width > params.max_total) {
++		width = 0;
++		rows  = 0;
+ 	}
+-	EmitMeshTasksEXT(groups, instances, 1);
++	payload[6] = width;
++	payload[7] = groups;
++	payload[8] = uint(cells);
++	EmitMeshTasksEXT(width, uint(rows), 1);
+ }
+diff --git a/src/graphics/presentation/window/vulkanWindow.cpp b/src/graphics/presentation/window/vulkanWindow.cpp
+index c3190ec1..a14696e2 100644
+--- a/src/graphics/presentation/window/vulkanWindow.cpp
++++ b/src/graphics/presentation/window/vulkanWindow.cpp
+@@ -827,8 +827,13 @@ static VKAPI_ATTR vk::Bool32 VKAPI_CALL VulkanDebugMessengerCallback(
+ 	}
+ 
+ 	if (error) {
+-		EXIT("[Vulkan][%s][%u]: %s\n", severity_str, static_cast<uint32_t>(message_types),
+-		     callback_data->pMessage);
++		// GPU-assisted validation instruments every shader, and the guest shaders race on
++		// shared memory in ways the PS5 GPU tolerates. Stopping on the first such report
++		// hides the access that actually kills the device, so keep going and log instead.
++		if (!Config::GpuAssistedValidationEnabled()) {
++			EXIT("[Vulkan][%s][%u]: %s\n", severity_str, static_cast<uint32_t>(message_types),
++			     callback_data->pMessage);
++		}
+ 	}
+ 
+ 	if (!skip) {
+diff --git a/src/graphics/shader/recompiler/backend/spirv/spirvEmitterFlow.cpp b/src/graphics/shader/recompiler/backend/spirv/spirvEmitterFlow.cpp
+index f2d1daed..110172e4 100644
+--- a/src/graphics/shader/recompiler/backend/spirv/spirvEmitterFlow.cpp
++++ b/src/graphics/shader/recompiler/backend/spirv/spirvEmitterFlow.cpp
+@@ -737,7 +737,7 @@ uint32_t EmitLaneId(EmitterState& state) {
+ uint32_t EmitMeshDrawParameter(ValueEmitContext& ctx, const IR::Inst& inst) {
+ 	auto&      state  = ctx.state;
+ 	const auto index  = inst.Arg(0).U32();
+-	const auto count  = state.mesh_payload != 0 ? IR::PushData::MeshTaskPayloadDwordCount
++	const auto count  = state.mesh_payload != 0 ? IR::PushData::MeshTaskGroupIndexDword + 1u
+ 	                                            : IR::PushData::MeshDrawDwordCount;
+ 	if (state.program.stage != ShaderType::Mesh || index >= count) {
+ 		ctx.Fail(inst, "invalid mesh draw parameter");
+@@ -745,13 +745,7 @@ uint32_t EmitMeshDrawParameter(ValueEmitContext& ctx, const IR::Inst& inst) {
+ 	if (state.mesh_payload == 0) {
+ 		return EmitPushDataLoad(state, ConstantU32(state, index));
+ 	}
+-	const auto pointer = state.builder.AllocateId();
+-	const auto value   = state.builder.AllocateId();
+-	state.builder.AddFunction(
+-	    spv::OpAccessChain, TypeU32ElementPointer(state, spv::StorageClassTaskPayloadWorkgroupEXT),
+-	    pointer, state.mesh_payload, ConstantU32(state, index));
+-	state.builder.AddFunction(spv::OpLoad, TypeU32(state), value, pointer);
+-	return value;
++	return EmitMeshTaskParameter(state, index);
+ }
+ 
+ uint32_t EmitGetUserData(EmitterState& state, IR::ScalarReg reg) {
+diff --git a/src/graphics/shader/recompiler/backend/spirv/spirvEmitterInternal.h b/src/graphics/shader/recompiler/backend/spirv/spirvEmitterInternal.h
+index fda7bb48..5f10c77b 100644
+--- a/src/graphics/shader/recompiler/backend/spirv/spirvEmitterInternal.h
++++ b/src/graphics/shader/recompiler/backend/spirv/spirvEmitterInternal.h
+@@ -150,6 +150,7 @@ struct EmitterState {
+ 	uint32_t                   mesh_primitives                       = 0;
+ 	uint32_t                   mesh_cull                             = 0;
+ 	uint32_t                   mesh_payload                          = 0;
++	uint32_t                   mesh_group_index                      = 0;
+ 	uint32_t                   entry_label                           = 0;
+ 	uint32_t                   current_label                         = 0;
+ 	const IR::Block*           current_block                         = nullptr;
+@@ -373,6 +374,7 @@ void     DefineTessellationExecutionModes(EmitterState& state);
+ void     DefineMeshOutputs(EmitterState& state, uint32_t clip_distance_count,
+                            uint32_t cull_distance_count);
+ void     EmitMeshEntryPoint(EmitterState& state);
++uint32_t EmitMeshTaskParameter(EmitterState& state, uint32_t index);
+ uint32_t MeshOutputPointer(EmitterState& state, IR::StageOutputKind kind, uint32_t index = 0);
+ uint32_t MeshPrimitivePointer(EmitterState& state, uint32_t component);
+ 
+diff --git a/src/graphics/shader/recompiler/backend/spirv/spirvEmitterMemory.cpp b/src/graphics/shader/recompiler/backend/spirv/spirvEmitterMemory.cpp
+index 9f3194ab..a30edb11 100644
+--- a/src/graphics/shader/recompiler/backend/spirv/spirvEmitterMemory.cpp
++++ b/src/graphics/shader/recompiler/backend/spirv/spirvEmitterMemory.cpp
+@@ -90,11 +90,17 @@ uint32_t BufferByteAddress(ValueEmitContext& ctx, const IR::Inst& inst, const IR
+ 		index = Binary(state, spv::OpIAdd, TypeU32(state), index, BufferLane(state));
+ 	}
+ 	const bool swizzle = stride != 0u && (packed & (1u << 14u)) != 0u;
+-	return CalculateBufferAddress(state, index, ctx.Arg(inst, 2), ctx.Arg(inst, 3), mem.offset,
+-	                              ConstantU32(state, stride),
+-	                              swizzle ? ConstantBool(state, true) : 0u,
+-	                              ConstantU32(state, (packed >> 16u) & 3u))
+-	    .byte;
++	const auto address =
++	    CalculateBufferAddress(state, index, ctx.Arg(inst, 2), ctx.Arg(inst, 3), mem.offset,
++	                           ConstantU32(state, stride), swizzle ? ConstantBool(state, true) : 0u,
++	                           ConstantU32(state, (packed >> 16u) & 3u))
++	        .byte;
++	if ((packed & IR::BufferResource::IndexCheckBit) == 0u || index == ConstantU32(state, 0))
++		return address;
++	constexpr auto end = IR::BufferResource::MaxIndexCheckedSize;
++	const auto     valid =
++	    Binary(state, spv::OpULessThan, TypeBool(state), index, ConstantU32(state, end / stride));
++	return Select(state, TypeU32(state), valid, address, ConstantU32(state, end));
+ }
+ 
+ uint32_t AddU64Low(EmitterState& state, uint32_t low, uint32_t high, uint32_t add_low,
+diff --git a/src/graphics/shader/recompiler/backend/spirv/spirvEmitterMesh.cpp b/src/graphics/shader/recompiler/backend/spirv/spirvEmitterMesh.cpp
+index 95152239..bbca43b1 100644
+--- a/src/graphics/shader/recompiler/backend/spirv/spirvEmitterMesh.cpp
++++ b/src/graphics/shader/recompiler/backend/spirv/spirvEmitterMesh.cpp
+@@ -149,18 +149,45 @@ void EmitMeshAllocate(ValueEmitContext& ctx, const IR::Inst& inst) {
+ 	});
+ }
+ 
++uint32_t EmitMeshTaskParameter(EmitterState& state, uint32_t index) {
++	if (index == IR::PushData::MeshTaskGroupIndexDword) {
++		const auto value = state.builder.AllocateId();
++		state.builder.AddFunction(spv::OpLoad, TypeU32(state), value, state.mesh_group_index);
++		return value;
++	}
++	return MeshLoad(state, state.mesh_payload, spv::StorageClassTaskPayloadWorkgroupEXT,
++	                TypeU32(state), ConstantU32(state, index));
++}
++
+ void EmitMeshEntryPoint(EmitterState& state) {
+ 	state.builder.AddFunction(spv::OpFunction, TypeVoid(state), state.main_func,
+ 	                          spv::FunctionControlMaskNone, TypeFunction(state));
+ 	EmitLabel(state, state.builder.AllocateId());
+-	state.builder.AddFunction(spv::OpFunctionCall, TypeVoid(state), state.builder.AllocateId(),
+-	                          state.mesh_guest_func);
++	auto launched = ConstantBool(state, true);
++	if (state.mesh_payload != 0) {
++		const auto column     = EmitInputComponentU32(state, IR::StageInputKind::WorkgroupId, 0);
++		const auto row        = EmitInputComponentU32(state, IR::StageInputKind::WorkgroupId, 1);
++		const auto row_groups = EmitMeshTaskParameter(state, IR::PushData::MeshTaskRowGroupsDword);
++		const auto index =
++		    EmitAddU32(state, EmitBinaryU32(state, spv::OpIMul, row, row_groups), column);
++		state.builder.AddFunction(spv::OpStore, state.mesh_group_index, index);
++		launched = Binary(state, spv::OpULessThan, TypeBool(state), index,
++		                  EmitMeshTaskParameter(state, IR::PushData::MeshTaskGroupCountDword));
++	}
++	EmitIfCondition(state, launched, [&] {
++		state.builder.AddFunction(spv::OpFunctionCall, TypeVoid(state), state.builder.AllocateId(),
++		                          state.mesh_guest_func);
++	});
+ 	// All guest waves finish before the uniform Vulkan allocation and output stores.
+ 	EmitBarrier(state);
+-	const auto vertices   = MeshLoad(state, state.mesh_allocation, spv::StorageClassWorkgroup,
+-	                                 TypeU32(state), ConstantU32(state, 0));
+-	const auto primitives = MeshLoad(state, state.mesh_allocation, spv::StorageClassWorkgroup,
+-	                                 TypeU32(state), ConstantU32(state, 1));
++	auto vertices   = MeshLoad(state, state.mesh_allocation, spv::StorageClassWorkgroup,
++	                           TypeU32(state), ConstantU32(state, 0));
++	auto primitives = MeshLoad(state, state.mesh_allocation, spv::StorageClassWorkgroup,
++	                           TypeU32(state), ConstantU32(state, 1));
++	if (state.mesh_payload != 0) {
++		vertices   = Select(state, TypeU32(state), launched, vertices, ConstantU32(state, 0));
++		primitives = Select(state, TypeU32(state), launched, primitives, ConstantU32(state, 0));
++	}
+ 	state.builder.AddFunction(spv::OpSetMeshOutputsEXT, vertices,
+ 	                          primitives); // OpSetMeshOutputsEXT
+ 	for (uint32_t half = 0; half < state.lane_count; half++) {
+diff --git a/src/graphics/shader/recompiler/backend/spirv/spirvEmitterModule.cpp b/src/graphics/shader/recompiler/backend/spirv/spirvEmitterModule.cpp
+index 1ba22cdd..0b6ec50b 100644
+--- a/src/graphics/shader/recompiler/backend/spirv/spirvEmitterModule.cpp
++++ b/src/graphics/shader/recompiler/backend/spirv/spirvEmitterModule.cpp
+@@ -484,6 +484,9 @@ void DefineInputs(EmitterState& state) {
+ 		add_builtin(IR::StageInputKind::WorkgroupId, 3, "gl_WorkGroupID");
+ 		add_builtin(IR::StageInputKind::NumWorkgroups, 3, "gl_NumWorkGroups");
+ 	}
++	if (state.program.stage == ShaderType::Mesh && state.input_info.vertex->indirect_draw) {
++		add_builtin(IR::StageInputKind::WorkgroupId, 3, "gl_WorkGroupID");
++	}
+ 	if (state.lane_count == 2) {
+ 		add_builtin(IR::StageInputKind::LocalInvocationIndex, 1, "gl_LocalInvocationIndex");
+ 		if (std::ranges::any_of(state.inputs, [](const InputBinding& input) {
+@@ -753,6 +756,9 @@ void DefineModule(EmitterState& state) {
+ 			state.mesh_payload = DefineInterfaceVariable(
+ 			    state, state.builder.Type(spv::OpTypeArray, TypeU32(state), count),
+ 			    spv::StorageClassTaskPayloadWorkgroupEXT, "payload");
++			state.mesh_group_index = state.builder.DefineGlobalVariable(
++			    TypePointer(state, spv::StorageClassPrivate, TypeU32(state)),
++			    spv::StorageClassPrivate);
+ 		}
+ 	}
+ 	if (state.program.stage == ShaderType::TessellationControl ||
+diff --git a/src/graphics/shader/recompiler/frontend/translate/Translate.cpp b/src/graphics/shader/recompiler/frontend/translate/Translate.cpp
+index ba7c0b38..8c09d4d7 100644
+--- a/src/graphics/shader/recompiler/frontend/translate/Translate.cpp
++++ b/src/graphics/shader/recompiler/frontend/translate/Translate.cpp
+@@ -1225,7 +1225,18 @@ IR::Program TranslateProgram(const Decoder::Program& decoded, const CFG::Graph&
+ 				return entry_ir.ISub(lhs, minimum(lhs, rhs));
+ 			};
+ 			const auto local = builtin(IR::StageInputKind::LocalInvocationIndex);
+-			const auto group = builtin(IR::StageInputKind::WorkgroupId, 0);
++			const bool indirect = options.input_info.vertex->indirect_draw;
++			IR::U32    group;
++			IR::U32    instance;
++			if (indirect) {
++				const auto index  = draw(IR::PushData::MeshTaskGroupIndexDword);
++				const auto groups = draw(IR::PushData::MeshTaskInstanceGroupsDword);
++				instance = IR::U32(entry_ir.Emit(IR::ValueOpcode::UDiv32, {index, groups}));
++				group    = entry_ir.ISub(index, entry_ir.IMul(instance, groups));
++			} else {
++				group    = builtin(IR::StageInputKind::WorkgroupId, 0);
++				instance = builtin(IR::StageInputKind::WorkgroupId, 1);
++			}
+ 			const auto primitive_chunk = mesh.fast_launch ? group :
+ 			    entry_ir.IMul(group, u32(mesh.primitives_per_group));
+ 			const auto step  = u32(mesh.InputPrimitiveStep());
+@@ -1259,8 +1270,7 @@ IR::Program TranslateProgram(const Decoder::Program& decoded, const CFG::Graph&
+ 			// Instance IDs exclude the start instance, which shaders add from user data. An
+ 			// indirect record's bases reach only the user SGPRs its packet patches; NGG user
+ 			// SGPRs start at s8.
+-			const bool  indirect = options.input_info.vertex->indirect_draw;
+-			const auto& offsets  = options.input_info.vertex->indirect_offsets;
++			const auto& offsets = options.input_info.vertex->indirect_offsets;
+ 			for (const auto [slot, parameter]:
+ 			     {std::pair {offsets.vertex, 1u},
+ 			      std::pair {offsets.instance, IR::PushData::MeshDrawDwordCount}}) {
+@@ -1274,8 +1284,7 @@ IR::Program TranslateProgram(const Decoder::Program& decoded, const CFG::Graph&
+ 			if (mesh.fast_launch) {
+ 				// Fast launch broadcasts the subgroup's base vertex and instance to every lane.
+ 				entry_ir.SetVectorReg(static_cast<IR::VectorReg>(5), vertex_index(group));
+-				entry_ir.SetVectorReg(static_cast<IR::VectorReg>(6),
+-				                      builtin(IR::StageInputKind::WorkgroupId, 1));
++				entry_ir.SetVectorReg(static_cast<IR::VectorReg>(6), instance);
+ 			} else {
+ 				// GS adjacency addresses local ES records in LDS. Fans retain the draw's
+ 				// center in every subgroup; strip winding follows the global primitive.
+@@ -1328,8 +1337,7 @@ IR::Program TranslateProgram(const Decoder::Program& decoded, const CFG::Graph&
+ 				     entry_ir.IMul(index_bytes, u32(8))}));
+ 				entry_ir.SetVectorReg(static_cast<IR::VectorReg>(5),
+ 				                      vertex_index(entry_ir.Select(indexed, index, input_vertex)));
+-				entry_ir.SetVectorReg(static_cast<IR::VectorReg>(8),
+-				                      builtin(IR::StageInputKind::WorkgroupId, 1));
++				entry_ir.SetVectorReg(static_cast<IR::VectorReg>(8), instance);
+ 			}
+ 		} else if (options.stage == ShaderType::Local) {
+ 			entry_ir.SetScalarReg(static_cast<IR::ScalarReg>(3), active_lane_count());
+diff --git a/src/graphics/shader/recompiler/ir/ShaderIR.h b/src/graphics/shader/recompiler/ir/ShaderIR.h
+index f5f5572d..8133e580 100644
+--- a/src/graphics/shader/recompiler/ir/ShaderIR.h
++++ b/src/graphics/shader/recompiler/ir/ShaderIR.h
+@@ -108,7 +108,9 @@ struct ExportInfo {
+ };
+ 
+ struct BufferResource {
+-	static constexpr uint32_t NoIndirectBuffer = UINT32_MAX;
++	static constexpr uint32_t NoIndirectBuffer    = UINT32_MAX;
++	static constexpr uint32_t IndexCheckBit       = 1u << 21u;
++	static constexpr uint32_t MaxIndexCheckedSize = 0xf0000000u;
+ 
+ 	uint32_t               source             = 0;
+ 	uint32_t               descriptor_index   = UINT32_MAX;
+@@ -378,7 +380,11 @@ struct PushData {
+ 	static constexpr uint32_t MeshDrawDwordCount = 5;
+ 	// Indirect mesh draws read the draw parameters, then the record's first instance, from the
+ 	// task payload (gpu_mesh_indirect.task).
+-	static constexpr uint32_t MeshTaskPayloadDwordCount = MeshDrawDwordCount + 1;
++	static constexpr uint32_t MeshTaskRowGroupsDword      = MeshDrawDwordCount + 1;
++	static constexpr uint32_t MeshTaskInstanceGroupsDword = MeshDrawDwordCount + 2;
++	static constexpr uint32_t MeshTaskGroupCountDword     = MeshDrawDwordCount + 3;
++	static constexpr uint32_t MeshTaskPayloadDwordCount   = MeshDrawDwordCount + 4;
++	static constexpr uint32_t MeshTaskGroupIndexDword     = MeshTaskPayloadDwordCount;
+ 	static constexpr uint32_t NoStart    = UINT32_MAX;
+ 	std::array<uint32_t, DwordCount> dwords {};
+ 
+diff --git a/src/graphics/shader/recompiler/ir/passes/ResourceMaterialization.cpp b/src/graphics/shader/recompiler/ir/passes/ResourceMaterialization.cpp
+index e6a9e5be..7a0cc921 100644
+--- a/src/graphics/shader/recompiler/ir/passes/ResourceMaterialization.cpp
++++ b/src/graphics/shader/recompiler/ir/passes/ResourceMaterialization.cpp
+@@ -1748,6 +1748,10 @@ bool MaterializeResources(const ResourcePlan& program, const SrtRuntime& runtime
+ 		} else if (!swizzle) {
+ 			packed_stride &= ~(3u << 16u);
+ 		}
++		if (descriptor.ChecksIndex() &&
++		    descriptor.GetSize() <= BufferResource::MaxIndexCheckedSize) {
++			packed_stride |= BufferResource::IndexCheckBit;
++		}
+ 		auto& buffer         = specialization.buffers[i];
+ 		buffer.packed_stride = packed_stride;
+ 		buffer.descriptor_format =
+diff --git a/src/graphics/shader/shaderBindings.h b/src/graphics/shader/shaderBindings.h
+index dd4a0917..a418a8ee 100644
+--- a/src/graphics/shader/shaderBindings.h
++++ b/src/graphics/shader/shaderBindings.h
+@@ -64,6 +64,9 @@ struct ShaderBufferResource {
+ 		return static_cast<Prospero::BufferFormat>(RawFormat());
+ 	}
+ 	[[nodiscard]] uint8_t OutOfBounds() const { return (fields[3] >> 28u) & 0x3u; }
++	[[nodiscard]] bool    ChecksIndex() const {
++		return Stride() != 0 && (OutOfBounds() < 2 || (OutOfBounds() == 3 && SwizzleEnabled()));
++	}
+ 	[[nodiscard]] uint8_t Type() const { return (fields[3] >> 30u) & 0x3u; }
+ };
+ 
+diff --git a/src/kernel/fileSystem.cpp b/src/kernel/fileSystem.cpp
+index c5b76755..f1a089d1 100644
+--- a/src/kernel/fileSystem.cpp
++++ b/src/kernel/fileSystem.cpp
+@@ -659,6 +659,46 @@ int KYTY_SYSV_ABI KernelFcntl(int d, int command, int arg) {
+ 	}
+ }
+ 
++// The guest hands read(2)/pread(2) a buffer inside its own address space. That buffer can land in
++// a view the host will not let ReadFile write: a guest mprotect, a GPU write-tracked page, or a
++// view the host splits at either boundary. ReadFile then fails with ERROR_INVALID_USER_BUFFER and
++// the syscall reports a short read of zero. Game loaders read that as EOF, deserialize an empty
++// record and fault on the null it leaves behind, so deposit those bytes page by page and write
++// through the backing store on the pages whose view refuses the write.
++// Reads the request through a staging buffer and deposits what the guest view accepts. A short
++// deposit rewinds the file to the first byte the guest did not get, so the next sequential read
++// starts there instead of after it.
++static uint32_t ReadIntoGuestBuffer(File& file, void* buffer, uint64_t size, bool seek,
++                                    int64_t offset) {
++	constexpr uint64_t ChunkSize = 0x40000;
++	if (size == 0) {
++		return 0;
++	}
++	const auto           start = seek ? static_cast<uint64_t>(offset) : file.f.Tell();
++	std::vector<uint8_t> staging(static_cast<size_t>(std::min<uint64_t>(ChunkSize, size)));
++	uint64_t             total = 0;
++	while (total < size) {
++		const auto chunk = static_cast<uint32_t>(std::min<uint64_t>(ChunkSize, size - total));
++		if (seek) {
++			file.f.Seek(start + total);
++		}
++		uint32_t got = 0;
++		file.f.Read(staging.data(), chunk, &got);
++		if (got == 0) {
++			break;
++		}
++		const auto deposited = Memory::WriteGuestMemory(
++		    reinterpret_cast<uint64_t>(buffer) + total, staging.data(), got);
++		total += deposited;
++		if (deposited != got) {
++			// The cursor sits past the bytes the guest did not receive.
++			file.f.Seek(start + total);
++			break;
++		}
++	}
++	return static_cast<uint32_t>(total);
++}
++
+ int64_t KYTY_SYSV_ABI KernelRead(int d, void* buf, size_t nbytes) {
+ 	PRINT_NAME();
+ 
+@@ -713,6 +753,10 @@ int64_t KYTY_SYSV_ABI KernelRead(int d, void* buf, size_t nbytes) {
+ 	                         std::min<uint64_t>(nbytes, remaining));
+ 	uint32_t bytes_read = 0;
+ 	file->f.Read(buf, static_cast<uint32_t>(nbytes), &bytes_read);
++	if (bytes_read == 0 && nbytes != 0 && remaining != 0) {
++		bytes_read =
++		    ReadIntoGuestBuffer(*file, buf, std::min<uint64_t>(nbytes, remaining), false, 0);
++	}
+ 	Common::DebugCounters::Add(Common::DebugCounters::Counter::GuestFileReadBytes, bytes_read);
+ 
+ 	file->mutex.Unlock();
+@@ -722,7 +766,9 @@ int64_t KYTY_SYSV_ABI KernelRead(int d, void* buf, size_t nbytes) {
+ 		return KERNEL_ERROR_EIO;
+ 	}
+ 
+-	LOGF("\tRead %u bytes from: %s\n", bytes_read, Common::PathToString(file->real_name).c_str());
++	LOGF("\tRead %u of %" PRIu64 " bytes (pos = %" PRIu64 ") from: %s\n", bytes_read,
++	     static_cast<uint64_t>(nbytes), static_cast<uint64_t>(pos),
++	     Common::PathToString(file->real_name).c_str());
+ 
+ 	return bytes_read;
+ }
+@@ -841,6 +887,10 @@ int64_t KYTY_SYSV_ABI KernelPread(int d, void* buf, size_t nbytes, int64_t offse
+ 	uint32_t bytes_read = 0;
+ 	file->f.Seek(offset);
+ 	file->f.Read(buf, static_cast<uint32_t>(nbytes), &bytes_read);
++	if (bytes_read == 0 && nbytes != 0 && remaining != 0) {
++		bytes_read = ReadIntoGuestBuffer(*file, buf, std::min<uint64_t>(nbytes, remaining), true,
++		                                 offset);
++	}
+ 	Common::DebugCounters::Add(Common::DebugCounters::Counter::GuestFileReadBytes, bytes_read);
+ 	file->f.Seek(pos);
+ 
+@@ -1245,6 +1295,10 @@ int KYTY_SYSV_ABI KernelFstat(int d, FileStat* sb) {
+ 	SetStatTimes(&stat, times);
+ 	*sb = stat;
+ 
++	// The guest derives read sizes from st_size, so log the value it will see.
++	LOGF("\tstat size = %" PRId64 " blocks = %" PRId64 " mode = %o\n", stat.st_size,
++	     stat.st_blocks, stat.st_mode);
++
+ 	return OK;
+ }
+ 
+diff --git a/src/kernel/memory.cpp b/src/kernel/memory.cpp
+index d3fb5ad2..7716dc59 100644
+--- a/src/kernel/memory.cpp
++++ b/src/kernel/memory.cpp
+@@ -806,6 +806,61 @@ bool TryReadBacking(uint64_t vaddr, void* data, uint64_t size) {
+ 	return g_guest_address_space->TryReadBacking(vaddr, data, size);
+ }
+ 
++uint64_t WriteGuestMemory(uint64_t vaddr, const void* data, uint64_t size) {
++	constexpr uint64_t PageSize = 0x4000;
++	const auto*        source   = static_cast<const uint8_t*>(data);
++	uint64_t           done     = 0;
++	while (done < size) {
++		const auto page = vaddr + done;
++		const auto part = std::min<uint64_t>(PageSize - (page & (PageSize - 1u)), size - done);
++#if KYTY_PLATFORM == KYTY_PLATFORM_WINDOWS
++		MEMORY_BASIC_INFORMATION info {};
++		DWORD                    protect = 0;
++		if (VirtualQuery(reinterpret_cast<const void*>(page), &info, sizeof(info)) != 0 &&
++		    info.State == MEM_COMMIT) {
++			protect = info.Protect;
++		}
++		const bool writable =
++		    (protect & (PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE |
++		                PAGE_EXECUTE_WRITECOPY)) != 0 &&
++		    (protect & (PAGE_GUARD | PAGE_NOACCESS)) == 0;
++#else
++		const bool writable = true;
++		const uint32_t protect = 0;
++#endif
++		if (writable) {
++			std::memcpy(reinterpret_cast<void*>(page), source + done, part);
++		} else {
++			// The backing alias holds the same bytes the view maps, so the guest observes the
++			// write whatever protection the view itself carries. The sparse writer skips backing
++			// gaps and still reports success, so a page that is not fully backed cannot take it.
++			if (!g_guest_address_space->IsBacked(page, part)) {
++				LOGF("\tguest memory write: page 0x%016" PRIx64
++				     " is neither writable (protect = 0x%lx) nor backed\n",
++				     page, static_cast<unsigned long>(protect));
++				return done;
++			}
++			// A host write to a tracked page never faults on this path, so the handler's
++			// invalidation runs here, before the deposit: it flushes the older GPU bytes and
++			// drops the cached copies, which keeps the file's bytes the last write.
++			if (g_gpu_resources != nullptr) {
++				(void)g_gpu_resources->InvalidateMemory(page, part);
++			}
++			if (!TryWriteBacking(page, source + done, part)) {
++				LOGF("\tguest memory write: backing write failed on page 0x%016" PRIx64
++				     " (protect = 0x%lx)\n",
++				     page, static_cast<unsigned long>(protect));
++				return done;
++			}
++			LOGF("\tguest memory write: page 0x%016" PRIx64
++			     " written through the backing (protect = 0x%lx)\n",
++			     page, static_cast<unsigned long>(protect));
++		}
++		done += part;
++	}
++	return done;
++}
++
+ bool TryReadBufferBacking(uint64_t vaddr, void* data, uint64_t size) {
+ 	if (g_gpu_resources != nullptr && IsGpuAddressRange(vaddr, size)) {
+ 		if (!Graphics::GuestGpu::IsGpuThread()) {
+diff --git a/src/kernel/memory.h b/src/kernel/memory.h
+index ab511f73..73f3482e 100644
+--- a/src/kernel/memory.h
++++ b/src/kernel/memory.h
+@@ -146,6 +146,13 @@ bool                   CopySparseMemory(uint64_t vaddr, void* data, uint64_t siz
+ // Stops at the first hole, or with span_holes at the end of the last committed range.
+ [[nodiscard]] uint64_t ClampRangeSize(uint64_t vaddr, uint64_t size, bool span_holes = false);
+ void                   WriteBacking(uint64_t vaddr, const void* data, uint64_t size) noexcept;
++// Deposits host-side bytes into guest memory page by page, writing through the backing store on
++// pages whose host view refuses the write. Returns false only when a page is neither writable nor
++// backed, which leaves the caller to report the short transfer.
++// Copies into a guest view page by page, through the backing store when the view refuses the
++// write; a page taken that way has its GPU copies dropped first, since no write fault runs.
++// Returns the bytes deposited: a page that is neither writable nor backed ends the copy.
++uint64_t               WriteGuestMemory(uint64_t vaddr, const void* data, uint64_t size);
+ void                   InvalidateMemory(uint64_t vaddr, uint64_t size);
+ void                   InstallGpuResources(Graphics::RenderContext* renderer) noexcept;
+ [[nodiscard]] bool HandleGpuFault(Graphics::PageFaultAccess access, uint64_t fault_vaddr) noexcept;
+diff --git a/src/loader/runtimeLinker.cpp b/src/loader/runtimeLinker.cpp
+index ae81a601..54f0c981 100644
+--- a/src/loader/runtimeLinker.cpp
++++ b/src/loader/runtimeLinker.cpp
+@@ -622,6 +622,31 @@ static bool IsReadableRange(uint64_t addr, uint64_t size) {
+ 	return true;
+ }
+ 
++// Copies a diagnostic range with the kernel performing the access, so a guest thread that unmaps
++// the range after IsReadableRange reads it anyway cannot fault inside the reporter and keep the
++// report from reaching fflush and EXIT.
++static bool ProbeCopy(uint64_t addr, void* data, uint64_t size) {
++	if (addr == 0 || data == nullptr || size == 0 || UINT64_MAX - addr < size) {
++		return false;
++	}
++#if KYTY_PLATFORM == KYTY_PLATFORM_WINDOWS
++	SIZE_T copied = 0;
++	return ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(addr), data,
++	                         static_cast<SIZE_T>(size), &copied) != 0 &&
++	       copied == size;
++#elif defined(__APPLE__)
++	mach_vm_size_t copied = 0;
++	return mach_vm_read_overwrite(mach_task_self(), addr, size,
++	                              reinterpret_cast<mach_vm_address_t>(data), &copied) ==
++	           KERN_SUCCESS &&
++	       copied == size;
++#else
++	iovec local {data, size};
++	iovec remote {reinterpret_cast<void*>(addr), size};
++	return process_vm_readv(getpid(), &local, 1, &remote, 1, 0) == static_cast<ssize_t>(size);
++#endif
++}
++
+ bool KytyExceptionHandler(const Common::HostException::ExceptionInfo& exception_info) {
+ 	const auto* info = &exception_info;
+ 
+@@ -694,6 +719,87 @@ bool KytyExceptionHandler(const Common::HostException::ExceptionInfo& exception_
+ 			}
+ 			std::printf("\n");
+ 		}
++		// Registry lookups read [object + 0x24] as the entry count and [object + 0x1a0] as the
++		// entry array; when those disagree the guest indexes a NULL table. Dump the fields the
++		// lookup reads while the registers still mean something.
++		{
++			static constexpr const char* probe_names[] = {"rsi", "r12", "rdi", "rcx"};
++			const uint64_t               probes[]      = {info->rsi, info->r12, info->rdi,
++			                                              info->rcx};
++			constexpr size_t             probe_count   = sizeof(probes) / sizeof(probes[0]);
++			for (size_t index = 0; index < probe_count; index++) {
++				const uint64_t address = probes[index];
++				uint8_t        probed[0x1e8] {};
++				if (address < 0x10000 || !ProbeCopy(address, probed, sizeof(probed))) {
++					continue;
++				}
++				const auto field = [&probed](size_t offset) {
++					uint64_t value = 0;
++					std::memcpy(&value, probed + offset, sizeof(value));
++					return value;
++				};
++				std::printf("probe %s=0x%016" PRIx64 " count24=%u count34=%u array=0x%016" PRIx64
++				            " names=0x%016" PRIx64 "\n",
++				            probe_names[index], address, static_cast<uint16_t>(field(0x24)),
++				            static_cast<uint16_t>(field(0x34)), field(0x1a0), field(0x1e0));
++			}
++		}
++		// Guest code is rbp-linked, so the caller of the faulting function is still reachable
++		// here; without it the report only says where it died, not who asked. Stop at the first
++		// frame that is unreadable or does not move up the stack.
++		{
++			std::printf("frames:");
++			uint64_t frame = info->rbp;
++			for (int depth = 0; depth < 24; depth++) {
++				if (frame < 0x10000 || (frame & 7) != 0 || !IsReadableRange(frame, 16)) {
++					break;
++				}
++				uint64_t links[2] = {};
++				if (!ProbeCopy(frame, links, sizeof(links))) {
++					break;
++				}
++				const uint64_t saved_rbp      = links[0];
++				const uint64_t return_address = links[1];
++				std::printf("%s [%02d] rbp=%016" PRIx64 " ret=%016" PRIx64, (depth % 2 == 0) ? "\n " : "",
++				            depth, frame, return_address);
++				if (saved_rbp <= frame) {
++					break;
++				}
++				frame = saved_rbp;
++			}
++			std::printf("\n");
++		}
++		// The arguments that matter are usually strings: print what the register points at when
++		// it is mapped, so a NULL or a truncated name is visible without a second run.
++		{
++			static constexpr const char* arg_names[] = {"rdi", "rsi", "rdx", "r12", "r15", "rbx"};
++			const uint64_t               args[]      = {info->rdi, info->rsi, info->rdx,
++			                                            info->r12, info->r15, info->rbx};
++			constexpr size_t             arg_count   = sizeof(args) / sizeof(args[0]);
++			for (size_t index = 0; index < arg_count; index++) {
++				const uint64_t address = args[index];
++				if (address < 0x10000 || !IsReadableRange(address, 8)) {
++					continue;
++				}
++				char   shown[65] {};
++				size_t shown_len = 0;
++				// The long probe is only taken when the whole window is mapped, so a name that
++				// runs into an unmapped page cannot fault a second time inside the reporter.
++				const size_t limit = IsReadableRange(address, sizeof(shown)) ? sizeof(shown) - 1 : 8;
++				if (!ProbeCopy(address, shown, limit)) {
++					continue;
++				}
++				for (; shown_len < limit; shown_len++) {
++					const char value = shown[shown_len];
++					if (value < 0x20 || value > 0x7e) {
++						break;
++					}
++					shown[shown_len] = value;
++				}
++				shown[shown_len] = '\0';
++				std::printf("arg %s=0x%016" PRIx64 " \"%s\"\n", arg_names[index], address, shown);
++			}
++		}
+ 		std::fflush(stdout);
+ 	}
+ 	EXIT("Unhandled host exception: type=%u code=%u pc=0x%016" PRIx64
+diff --git a/tests/ResourceTrackingTests.cpp b/tests/ResourceTrackingTests.cpp
+index b79c5794..fddcc929 100644
+--- a/tests/ResourceTrackingTests.cpp
++++ b/tests/ResourceTrackingTests.cpp
+@@ -9057,6 +9057,48 @@ void TestBufferSwizzleSpecialization() {
+         "buffer swizzle change did not select a new specialization key");
+ }
+ 
++void TestBufferIndexCheckSpecialization() {
++  Fixture fixture;
++  const auto handle = fixture.Buffer({fixture.UserData(0), fixture.UserData(1),
++                                      fixture.UserData(2), fixture.UserData(3)},
++                                     4);
++  MemoryInfo memory;
++  memory.kind = ResourceKind::Buffer;
++  fixture.Emit(ValueOpcode::LoadBufferU32,
++               {handle, fixture.UserData(4), Value(0u), Value(0u), Value(true)},
++               fixture.AddMemory(memory, 4));
++  fixture.PlanAndTrack();
++  const auto plan = ExtractResourcePlan(fixture.program);
++
++  struct Case {
++    uint32_t oob_select;
++    bool swizzle;
++    uint32_t stride;
++    uint32_t records;
++    bool checked;
++  };
++  constexpr uint32_t max_records = BufferResource::MaxIndexCheckedSize / 16u;
++  for (const auto [oob_select, swizzle, stride, records, checked] :
++       {Case{0, false, 16, 1, true}, Case{1, false, 16, 1, true},
++        Case{2, false, 16, 1, false}, Case{3, false, 16, 1, false},
++        Case{3, true, 16, 1, true}, Case{0, false, 0, 1, false},
++        Case{0, false, 16, max_records, true},
++        Case{0, false, 16, max_records + 1u, false},
++        Case{0, false, 16, UINT32_MAX, false}}) {
++    const std::array<uint32_t, 5> user_data{
++        0x1000u, stride << 16u | uint32_t{swizzle} << 31u, records,
++        Libs::Graphics::DstSel(4, 5, 6, 7) | 1u << 24u | oob_select << 28u, 0u};
++    const SrtRuntime runtime{.user_data = user_data};
++    ResourceSnapshot snapshot;
++    ResourceSpecialization specialization;
++    Check(MaterializeResources(plan, runtime, snapshot, specialization),
++          "strided buffer did not materialize");
++    Check(((specialization.buffers[0].packed_stride &
++            BufferResource::IndexCheckBit) != 0u) == checked,
++          "record index check does not follow OOB_SELECT and the buffer size");
++  }
++}
++
+ enum class ConditionalBufferUse { Optional, Shared, Loop, Writable };
+ 
+ ResourcePlan ConditionalBufferPlan(ConditionalBufferUse use) {
+@@ -9712,6 +9754,7 @@ int main() {
+     Run("DMA address materialization", TestDmaAddressMaterialization);
+     Run("dynamic FLAT address", TestDynamicFlatAddressesUseDma);
+     Run("buffer swizzle specialization", TestBufferSwizzleSpecialization);
++    Run("buffer index check specialization", TestBufferIndexCheckSpecialization);
+     Run("conditional buffer materialization", TestConditionalBufferMaterialization);
+     Run("guarded scalar descriptor reads", TestGuardedScalarDescriptorReads);
+     Run("conservative buffer reachability", TestConservativeBufferReachability);
+diff --git a/tests/ShaderRecompilerComputeTests.cpp b/tests/ShaderRecompilerComputeTests.cpp
+index 1d18e869..64106b04 100644
+--- a/tests/ShaderRecompilerComputeTests.cpp
++++ b/tests/ShaderRecompilerComputeTests.cpp
+@@ -2931,6 +2931,98 @@ public:
+     std::printf("[host]    %-32s ok\n", "SchedulerTimeline");
+   }
+ 
++  void CheckSchedulerDetachedSubmission() {
++    constexpr const char *name = "SchedulerDetachedSubmission";
++    EnsureRuntimeContext();
++    CommandScheduler scheduler(Renderer(), m_runtime_context);
++    HW::Context registers{};
++    HW::UserConfig user_config{};
++    HW::Shader shaders{};
++    scheduler.Begin(registers, user_config, shaders);
++
++    vk::SemaphoreTypeCreateInfo timeline_type{};
++    timeline_type.sType = vk::StructureType::eSemaphoreTypeCreateInfo;
++    timeline_type.semaphoreType = vk::SemaphoreType::eTimeline;
++    vk::SemaphoreCreateInfo timeline_create{};
++    timeline_create.sType = vk::StructureType::eSemaphoreCreateInfo;
++    timeline_create.pNext = &timeline_type;
++    vk::Semaphore gate = nullptr;
++    Require(name, "gate create",
++            m_runtime_context.device.createSemaphore(&timeline_create, nullptr,
++                                                     &gate) ==
++                    vk::Result::eSuccess &&
++                gate != nullptr,
++            "failed to create the gate timeline semaphore");
++
++    constexpr u32 value = 0x5aa5c33cu;
++    auto source = CreateHostBuffer(
++        name, sizeof(u32),
++        vk::BufferUsageFlagBits::eTransferSrc |
++            vk::BufferUsageFlagBits::eTransferDst,
++        {0});
++    auto destination = CreateHostBuffer(
++        name, sizeof(u32), vk::BufferUsageFlagBits::eTransferDst, {0});
++    scheduler.Current().Handle().fillBuffer(source.buffer, 0, sizeof(u32),
++                                            value);
++    SubmitInfo gated;
++    gated.AddWait(gate, 1);
++    scheduler.Flush(gated);
++    const auto open_tick = scheduler.CurrentTick();
++    const auto open_handle = scheduler.Current().Handle();
++
++    std::binary_semaphore submitting{0};
++    std::atomic<bool> opened{false};
++    std::jthread opener([&] {
++      submitting.acquire();
++      std::this_thread::sleep_for(std::chrono::milliseconds(50));
++      opened = true;
++      vk::SemaphoreSignalInfo signal_info{};
++      signal_info.sType = vk::StructureType::eSemaphoreSignalInfo;
++      signal_info.semaphore = gate;
++      signal_info.value = 1;
++      RequireVk(name, "gate signal",
++                m_runtime_context.device.signalSemaphore(&signal_info),
++                "vkSignalSemaphore");
++    });
++    const auto command = scheduler.BeginDetached();
++    vk::MemoryBarrier before{};
++    before.sType = vk::StructureType::eMemoryBarrier;
++    before.srcAccessMask = vk::AccessFlagBits::eMemoryWrite;
++    before.dstAccessMask = vk::AccessFlagBits::eTransferRead;
++    command.pipelineBarrier(vk::PipelineStageFlagBits::eAllCommands,
++                            vk::PipelineStageFlagBits::eTransfer, {}, 1,
++                            &before, 0, nullptr, 0, nullptr);
++    const vk::BufferCopy copy{0, 0, sizeof(u32)};
++    command.copyBuffer(source.buffer, destination.buffer, 1, &copy);
++    vk::MemoryBarrier after{};
++    after.sType = vk::StructureType::eMemoryBarrier;
++    after.srcAccessMask = vk::AccessFlagBits::eTransferWrite;
++    after.dstAccessMask = vk::AccessFlagBits::eHostRead;
++    command.pipelineBarrier(vk::PipelineStageFlagBits::eTransfer,
++                            vk::PipelineStageFlagBits::eHost, {}, 1, &after,
++                            0, nullptr, 0, nullptr);
++    submitting.release();
++    scheduler.SubmitDetached();
++    const bool waited_for_gate = opened.load();
++    opener.join();
++    Require(name, "runs behind submitted work",
++            waited_for_gate && ReadBuffer(name, destination, 1)[0] == value,
++            "the detached copy completed before earlier submitted work");
++    Require(name, "open command buffer",
++            scheduler.CurrentTick() == open_tick &&
++                scheduler.Current().Handle() == open_handle,
++            "the detached submission flushed or replaced the recording");
++    Require(name, "command buffer reuse", scheduler.BeginDetached() == command,
++            "a second detached submission in one tick took another command buffer");
++    scheduler.SubmitDetached();
++    scheduler.Finish();
++    m_runtime_context.device.destroySemaphore(gate, nullptr);
++    DestroyBuffer(&source);
++    DestroyBuffer(&destination);
++    scheduler.Shutdown();
++    std::printf("[host]    %-32s ok\n", name);
++  }
++
+   void CheckGpuMappedRangeLifecycle() {
+     EnsureRuntimeContext();
+     RenderContext context(m_runtime_context);
+@@ -6481,6 +6573,250 @@ public:
+     std::printf("[host]    %-32s ok\n", name);
+   }
+ 
++  void CheckBufferCacheDetachedDownload() {
++    constexpr const char *name = "BufferCacheDetachedDownload";
++    constexpr uintptr_t base = 0x0000000208400000ull;
++    constexpr uint64_t allocation_size = 0x400000;
++    constexpr uint64_t allocation_alignment = 0x10000;
++    constexpr uint64_t page = TRACKER_PAGE_SIZE;
++    constexpr uint64_t owner_size = 0x100000;
++    constexpr uint64_t old_offset = 0x10000;
++    constexpr uint64_t front_offset = old_offset - 2 * page;
++    constexpr uint64_t old_neighbour_offset = old_offset + 2 * page;
++    constexpr uint64_t new_neighbour_offset = old_offset + 3 * page;
++    constexpr uint64_t far_offset = old_offset + 0x60000;
++    constexpr uint64_t new_offset = 0xc0000;
++    constexpr uint64_t pending_offset = 0x180000;
++    constexpr uint64_t late_offset = 0x1c0000;
++    constexpr uint64_t join_offset = 0x200000;
++    constexpr uint64_t join_second_offset = join_offset + 0x10000;
++    constexpr uint64_t order_offset = 0x280000;
++    constexpr uint64_t address_offset = 0x300000;
++    constexpr uint64_t image_offset = 0x380000;
++    constexpr uint32_t stale = 0x0badf00du;
++
++    EnsureRuntimeContext();
++    RenderContext context(m_runtime_context);
++    auto &scheduler = context.GetCommandScheduler();
++    HW::Context registers{};
++    HW::UserConfig user_config{};
++    HW::Shader shaders{};
++    scheduler.Begin(registers, user_config, shaders);
++    context.InitializeGpu(nullptr);
++
++    int64_t direct_offset = -1;
++    Require(name, "direct allocation",
++            Libs::LibKernel::Memory::KernelAllocateDirectMemory(
++                0, Libs::LibKernel::Memory::KernelGetDirectMemorySize(),
++                allocation_size, allocation_alignment, 0, &direct_offset) == 0,
++            "direct-memory allocation failed");
++    void *mapped = reinterpret_cast<void *>(base);
++    Require(name, "direct mapping",
++            Libs::LibKernel::Memory::KernelMapDirectMemory(
++                &mapped, allocation_size, 0x3, 0x10, direct_offset,
++                allocation_alignment) == 0 &&
++                mapped == reinterpret_cast<void *>(base),
++            "fixed direct-memory mapping failed");
++    auto *memory = static_cast<uint8_t *>(mapped);
++    for (uint64_t offset = 0; offset < allocation_size; offset += page) {
++      std::memcpy(memory + offset, &stale, sizeof(stale));
++    }
++
++    {
++      auto &cache = context.GetBufferCache();
++      context.MapMemory(base, allocation_size);
++      const auto GpuWrite = [&](uint64_t offset, uint32_t value) {
++        (void)cache.ObtainBuffer(base + offset, sizeof(value), true, false);
++        cache.FillBuffer(base + offset, sizeof(value), value, false);
++      };
++      const auto Backing = [&](uint64_t offset) {
++        uint32_t value = 0;
++        Libs::LibKernel::Memory::TryReadBacking(base + offset, &value,
++                                                sizeof(value));
++        return value;
++      };
++      const auto Owned = [&](uint64_t offset) {
++        return cache.IsRegionGpuModified(base + offset, sizeof(uint32_t)) &&
++               cache.HasGpuDirtyBytes(base + offset, sizeof(uint32_t));
++      };
++      const auto Released = [&](uint64_t offset) {
++        return !cache.IsRegionGpuModified(base + offset, sizeof(uint32_t)) &&
++               !cache.HasGpuDirtyBytes(base + offset, sizeof(uint32_t));
++      };
++
++      (void)cache.FindBuffer(base, owner_size);
++      GpuWrite(old_offset, 0x11111111u);
++      GpuWrite(old_neighbour_offset, 0x22222222u);
++      GpuWrite(far_offset, 0x33333333u);
++      scheduler.Flush();
++      GpuWrite(front_offset, 0x12121212u);
++      GpuWrite(new_neighbour_offset, 0x44444444u);
++      GpuWrite(new_offset, 0x55555555u);
++      const auto open_tick = scheduler.CurrentTick();
++      const auto open_handle = scheduler.Current().Handle();
++      cache.ReadMemory(base + old_offset, sizeof(uint32_t));
++      Require(name, "detached download",
++              Backing(old_offset) == 0x11111111u && Released(old_offset) &&
++                  scheduler.CurrentTick() == open_tick &&
++                  scheduler.Current().Handle() == open_handle,
++              "submitted GPU data was not published without flushing the "
++              "open command buffer");
++      Require(name, "finished neighbour",
++              Backing(old_neighbour_offset) == 0x22222222u &&
++                  Released(old_neighbour_offset),
++              "a finished neighbouring page was not published with the "
++              "download");
++      Require(name, "unsubmitted neighbour",
++              Backing(front_offset) == stale && Owned(front_offset) &&
++                  Backing(new_neighbour_offset) == stale &&
++                  Owned(new_neighbour_offset),
++              "a page written by the open command buffer was published");
++      Require(name, "distant page",
++              Backing(far_offset) == stale && Owned(far_offset),
++              "a page behind an unsubmitted write was published");
++
++      cache.ReadMemory(base + new_offset, sizeof(uint32_t));
++      Require(name, "unsubmitted write",
++              Backing(new_offset) == 0x55555555u && Released(new_offset) &&
++                  scheduler.CurrentTick() == open_tick + 1,
++              "data written by the open command buffer was read without a "
++              "flush");
++      const auto later_tick = scheduler.CurrentTick();
++      cache.ReadMemory(base + new_neighbour_offset, sizeof(uint32_t));
++      cache.ReadMemory(base + far_offset, sizeof(uint32_t));
++      Require(name, "completed writes",
++              Backing(new_neighbour_offset) == 0x44444444u &&
++                  Backing(far_offset) == 0x33333333u &&
++                  Released(new_neighbour_offset) && Released(far_offset) &&
++                  scheduler.CurrentTick() == later_tick,
++              "flushed data was not published by detached downloads");
++
++      GpuWrite(new_offset, 0xbbbbbbbbu);
++      scheduler.Flush();
++      auto &ring = BufferCacheTestAccess::DownloadBuffer(cache);
++      (void)ring.Map(ring.Size());
++      ring.Commit();
++      const auto full_tick = scheduler.CurrentTick();
++      cache.ReadMemory(base + new_offset, sizeof(uint32_t));
++      Require(name, "full download ring",
++              Backing(new_offset) == 0xbbbbbbbbu && Released(new_offset) &&
++                  scheduler.CurrentTick() == full_tick,
++              "a detached download flushed the open command buffer to reuse "
++              "the download ring");
++
++      GpuWrite(pending_offset, 0x66666666u);
++      GpuWrite(pending_offset + page, 0x77777777u);
++      scheduler.Flush();
++      (void)cache.ObtainBuffer(base + pending_offset + page, sizeof(uint32_t),
++                               true, false);
++      const auto pending_tick = scheduler.CurrentTick();
++      cache.ReadMemory(base + pending_offset, sizeof(uint32_t));
++      Require(name, "pending neighbour",
++              Backing(pending_offset) == 0x66666666u &&
++                  scheduler.CurrentTick() == pending_tick &&
++                  Backing(pending_offset + page) == stale &&
++                  Owned(pending_offset + page),
++              "a page bound for writing was published before its command "
++              "was recorded");
++      cache.ReadMemory(base + pending_offset + page, sizeof(uint32_t));
++      Require(name, "pending write",
++              Backing(pending_offset + page) == 0x77777777u &&
++                  scheduler.CurrentTick() == pending_tick + 1,
++              "a range bound for writing was read without a flush");
++      cache.RecordPendingWrites();
++
++      const auto [late_buffer, late_buffer_offset] =
++          cache.ObtainBuffer(base + late_offset, sizeof(uint32_t), true, false);
++      scheduler.Flush();
++      late_buffer->Fill(late_buffer_offset, sizeof(uint32_t), 0xeeeeeeeeu);
++      cache.RecordPendingWrites();
++      const auto late_tick = scheduler.CurrentTick();
++      cache.ReadMemory(base + late_offset, sizeof(uint32_t));
++      Require(name, "write recorded after a submission",
++              Backing(late_offset) == 0xeeeeeeeeu &&
++                  scheduler.CurrentTick() == late_tick + 1,
++              "a write bound before a submission and recorded after it was missed");
++
++      (void)cache.FindBuffer(base + join_offset, BufferCache::CACHING_PAGESIZE);
++      (void)cache.FindBuffer(base + join_second_offset,
++                             BufferCache::CACHING_PAGESIZE);
++      GpuWrite(join_offset, 0x88888888u);
++      GpuWrite(join_second_offset, 0x99999999u);
++      scheduler.Flush();
++      const auto joined = cache.FindBuffer(
++          base + join_offset,
++          join_second_offset - join_offset + BufferCache::CACHING_PAGESIZE);
++      const auto join_tick = scheduler.CurrentTick();
++      cache.ReadMemory(base + join_second_offset, sizeof(uint32_t));
++      Require(name, "joined owner",
++              cache.GetBuffer(joined).IsInBounds(base + join_offset,
++                                                 join_second_offset -
++                                                     join_offset + 4) &&
++                  Backing(join_second_offset) == 0x99999999u &&
++                  scheduler.CurrentTick() == join_tick + 1,
++              "a download read a joined owner before its copy ran");
++      cache.ReadMemory(base + join_offset, sizeof(uint32_t));
++
++      GpuWrite(order_offset, 0xaaaaaaaau);
++      scheduler.Flush();
++      scheduler.DeferPriorityOperation([] {});
++      const auto order_tick = scheduler.CurrentTick();
++      cache.ReadMemory(base + order_offset, sizeof(uint32_t));
++      Require(name, "deferred publication",
++              Backing(order_offset) == 0xaaaaaaaau &&
++                  scheduler.CurrentTick() == order_tick + 1,
++              "a download skipped a publication deferred at the open tick");
++
++      GpuWrite(address_offset, 0xbbbbbbbbu);
++      scheduler.Flush();
++      cache.RecordPendingWrites(true);
++      const auto address_tick = scheduler.CurrentTick();
++      cache.ReadMemory(base + address_offset, sizeof(uint32_t));
++      Require(name, "address writes",
++              Backing(address_offset) == 0xbbbbbbbbu &&
++                  scheduler.CurrentTick() == address_tick + 1,
++              "a download ignored address writes of the open command buffer");
++
++      (void)cache.FindBuffer(base + image_offset, BufferCache::CACHING_PAGESIZE);
++      GpuWrite(image_offset, 0xccccccccu);
++      scheduler.Flush();
++      auto &texture_cache = context.GetTextureCache();
++      auto image_desc = MakeLinearDesc(
++          base + image_offset, sizeof(uint32_t), vk::Format::eR32Uint,
++          Prospero::BufferFormat::k32UInt, Prospero::ImageType::kColor2D,
++          {1, 1, 1}, 1, 4, 1);
++      const auto image = texture_cache.FindImage(image_desc);
++      Require(name, "image clear",
++              image &&
++                  texture_cache.ClearImageFromBuffer(
++                      scheduler.Current(), base + image_offset,
++                      sizeof(uint32_t), 0xddddddddu) &&
++                  texture_cache.GetImage(image).IsGpuModified(),
++              "the image over the owner was not cleared on the GPU");
++      scheduler.Flush();
++      (void)cache.ObtainBuffer(base + image_offset, sizeof(uint32_t), false,
++                               true);
++      const auto image_tick = scheduler.CurrentTick();
++      cache.ReadMemory(base + image_offset, sizeof(uint32_t));
++      Require(name, "image copy",
++              Backing(image_offset) == 0xddddddddu &&
++                  scheduler.CurrentTick() == image_tick + 1,
++              "a download read an owner before its copy from an image ran");
++
++      context.UnmapMemory(base, allocation_size);
++      scheduler.Finish();
++    }
++    context.ShutdownGpu();
++    Require(name, "unmap direct backing",
++            Libs::LibKernel::Memory::KernelMunmap(base, allocation_size) == 0,
++            "direct-memory mapping release failed");
++    Require(name, "release direct backing",
++            Libs::LibKernel::Memory::KernelReleaseDirectMemory(
++                direct_offset, allocation_size) == 0,
++            "direct-memory allocation release failed");
++    std::printf("[host]    %-32s ok\n", name);
++  }
++
+   void CheckResidentImageHeap() {
+     constexpr const char *name = "ResidentImageHeap";
+     constexpr uintptr_t base = 0x0000000206800000ull;
+@@ -22933,21 +23269,23 @@ public:
+         const vk::DrawIndexedIndirectCommand indexed_records[]{
+             {0, 1, 0, 0, 0}, {9, 1, 0, 7, 5}, {3, 2, 6, 7, 4}, {3, 1, 6, 100, 50}};
+         // Auto: empty; vertices 6..8 plus base 1 in the second subgroup.
+-        const vk::DrawIndirectCommand auto_records[]{{0, 1, 0, 0}, {9, 1, 1, 5}};
++        const vk::DrawIndirectCommand auto_records[]{{0, 1, 0, 0}, {9, 1, 1, 5}, {3, 2, 7, 4},
++                                                     {3, 3, 7, 2}, {6, 70000, 4, 5u - 69999u},
++                                                     {15, 2, 7u - 12u, 4}};
+         std::memcpy(reinterpret_cast<void *>(mesh_indices_address), mesh_indices.data(),
+                     sizeof(mesh_indices));
+         for (u32 i = 0; i < 4; i++) {
+           std::memcpy(reinterpret_cast<void *>(mesh_args_address + i * stride),
+                       &indexed_records[i], sizeof(indexed_records[i]));
+         }
+-        for (u32 i = 0; i < 2; i++) {
++        for (u32 i = 0; i < std::size(auto_records); i++) {
+           std::memcpy(reinterpret_cast<void *>(mesh_args_address + (4 + i) * stride),
+                       &auto_records[i], sizeof(auto_records[i]));
+         }
+         // Larger than a caching page, so the arguments are cached instead of streamed.
+         (void)context.GetBufferCache().ObtainBuffer(
+             mesh_indices_address, BufferCache::CACHING_PAGESIZE * 2, false);
+-        const std::array<u32, 6 * stride / 4> zeros{};
++        const std::array<u32, 10 * stride / 4> zeros{};
+         Require("GpuMeshIndirectDraw", "CPU backing",
+                 LibKernel::Memory::TryWriteBacking(mesh_args_address, zeros.data(),
+                                                    sizeof(zeros)),
+@@ -23013,6 +23351,26 @@ public:
+         check("auto subgroups", false, 4, 2, {0, 1});
+         // Index reads stop at INDEX_BUFFER_SIZE: two of the record's three indices remain.
+         check("index buffer size", true, 2, 1, {0, 1}, 8, false);
++        check("instances past the host limit", false, 8, 1, {0, 1});
++        auto &mesh_limits = m_runtime_context.mesh_shader_properties;
++        const auto host_mesh_limits = mesh_limits;
++        const auto set_limits = [&](u32 groups, u32 instances, u32 total) {
++          mesh_limits.maxMeshWorkGroupCount[0] = groups;
++          mesh_limits.maxMeshWorkGroupCount[1] = instances;
++          mesh_limits.maxMeshWorkGroupTotalCount = total;
++        };
++        set_limits(1, 8, 8);
++        check("wrapped groups", false, 5, 1, {0, 1});
++        check("wrapped indexed groups", true, 1, 1, {0, 1});
++        set_limits(4, 1, 2);
++        check("wrapped instances", false, 6, 1, {0, 1});
++        set_limits(2, 8, 8);
++        check("row ending inside an instance", false, 9, 1, {0, 1});
++        set_limits(2, 2, 8);
++        check("surplus grid cells", false, 7, 1, {0, 1}, 9, false);
++        set_limits(1, 8, 1);
++        check("groups past the host total", false, 5, 1, {0, 1}, 9, false);
++        mesh_limits = host_mesh_limits;
+         LibKernel::Memory::InstallGpuResources(nullptr);
+       }
+ 
+@@ -37199,6 +37557,110 @@ TestCase BufferStoreDwordIdxenUsesDescriptorStride() {
+   return test;
+ }
+ 
++TestCase BufferLoadIdxenWrappedIndex() {
++  using O = ShaderOpcode;
++
++  std::vector<u32> code;
++  AppendVMovLiteral(&code, 20, 0x10000000u);
++  code.push_back(EncodeMubuf0(0x0cu, 0, true, false));
++  code.push_back(EncodeMubuf1(0, 0, 20));
++  AppendStoreVgpr(&code, 0, 0);
++  AppendEnd(&code);
++
++  TestCase test;
++  test.name = "BufferLoadIdxenWrappedIndex";
++  test.code = code;
++  test.initial = {0xdeadbeefu, 0u, 0u, 0u};
++  test.expected = {0u, 0u, 0u, 0u};
++  test.opcodes = {O::V_MOV_B32, O::BUFFER_LOAD_DWORD, O::BUFFER_STORE_DWORD,
++                  O::S_ENDPGM};
++  test.user_data = MakeStructuredStorageBufferData(16, 1);
++  test.has_user_data = true;
++  return test;
++}
++
++TestCase BufferLoadIdxenUncheckedIndexWraps(u32 oob_select, u32 num_records) {
++  auto test = BufferLoadIdxenWrappedIndex();
++  test.name = oob_select == 2   ? "BufferLoadIdxenWrappedIndexOobSelect2"
++              : oob_select == 3 ? "BufferLoadIdxenWrappedIndexOobSelect3Raw"
++                                : "BufferLoadIdxenWrappedIndexUnlimitedRecords";
++  test.expected = {0xdeadbeefu, 0u, 0u, 0u};
++  test.user_data = MakeStructuredStorageBufferData(16, num_records);
++  test.user_data[3] |= oob_select << 28u;
++  return test;
++}
++
++TestCase BufferStoreIdxenWrappedIndex(u32 soffset) {
++  using O = ShaderOpcode;
++
++  std::vector<u32> code;
++  AppendSMovLiteral(&code, 8, soffset);
++  AppendVMovLiteral(&code, 0, 0xabcdef01u);
++  AppendVMovLiteral(&code, 20, 0x10000000u);
++  code.push_back(EncodeMubuf0(0x1cu, 0, true, false));
++  code.push_back(EncodeMubuf1(0, 0, 20, 8));
++  AppendEnd(&code);
++
++  TestCase test;
++  test.name = soffset == 0 ? "BufferStoreIdxenWrappedIndex"
++                           : "BufferStoreIdxenWrappedIndexAndOffset";
++  test.code = code;
++  test.initial = {0x11111111u, 0x22222222u, 0x33333333u, 0x44444444u};
++  test.expected = test.initial;
++  test.opcodes = {O::S_MOV_B32, O::V_MOV_B32, O::BUFFER_STORE_DWORD, O::S_ENDPGM};
++  test.user_data = MakeStructuredStorageBufferData(16, 1);
++  test.has_user_data = true;
++  return test;
++}
++
++TestCase BufferAtomicIdxenWrappedIndex() {
++  using O = ShaderOpcode;
++
++  std::vector<u32> code;
++  AppendVMovU32(&code, 0, 1);
++  AppendVMovLiteral(&code, 20, 0x10000000u);
++  code.push_back(EncodeMubuf0(0x32u, 0, true, false, true));
++  code.push_back(EncodeMubuf1(0, 0, 20));
++  AppendStoreVgpr(&code, 0, 1);
++  AppendEnd(&code);
++
++  TestCase test;
++  test.name = "BufferAtomicIdxenWrappedIndex";
++  test.code = code;
++  test.initial = {5u, 0x11111111u, 0x22222222u, 0x33333333u};
++  test.expected = {5u, 0u, 0x22222222u, 0x33333333u};
++  test.opcodes = {O::V_MOV_B32, O::BUFFER_ATOMIC_ADD, O::BUFFER_STORE_DWORD,
++                  O::S_ENDPGM};
++  test.user_data = MakeStructuredStorageBufferData(16, 1);
++  test.has_user_data = true;
++  return test;
++}
++
++TestCase BufferAtomicIdxenUsesDescriptorStride() {
++  using O = ShaderOpcode;
++
++  std::vector<u32> code;
++  AppendVMovU32(&code, 0, 1);
++  AppendVMovU32(&code, 20, 1);
++  code.push_back(EncodeMubuf0(0x32u, 0, true, false, true));
++  code.push_back(EncodeMubuf1(0, 0, 20));
++  AppendStoreVgpr(&code, 0, 1);
++  AppendEnd(&code);
++
++  TestCase test;
++  test.name = "BufferAtomicIdxenUsesDescriptorStride";
++  test.code = code;
++  test.initial = {0x11111111u, 0x22222222u, 0x33333333u, 0x44444444u,
++                  10u, 0u, 0u, 0u};
++  test.expected = {0x11111111u, 10u, 0x33333333u, 0x44444444u,
++                   11u, 0u, 0u, 0u};
++  test.opcodes = {O::V_MOV_B32, O::BUFFER_ATOMIC_ADD, O::BUFFER_STORE_DWORD,
++                  O::S_ENDPGM};
++  test.user_data = MakeStructuredStorageBufferData(16, 2);
++  test.has_user_data = true;
++  return test;
++}
++
+ TestCase BufferStoreDwordAppliesHostOffset() {
+   using O = ShaderOpcode;
+ 
+@@ -50868,6 +51330,14 @@ std::vector<TestCase> MakeCases() {
+   AddCase(BufferLoadDwordIdxenUsesDescriptorStride);
+   AddCase(BufferStoreDwordIdxenUsesDescriptorStride);
+   AddCase(BufferStoreDwordAppliesHostOffset);
++  AddCase(BufferLoadIdxenWrappedIndex);
++  cases.push_back(BufferLoadIdxenUncheckedIndexWraps(2, 1));
++  cases.push_back(BufferLoadIdxenUncheckedIndexWraps(3, 16));
++  cases.push_back(BufferLoadIdxenUncheckedIndexWraps(0, UINT32_MAX));
++  for (const u32 soffset : {0u, 0x10000000u})
++    cases.push_back(BufferStoreIdxenWrappedIndex(soffset));
++  AddCase(BufferAtomicIdxenWrappedIndex);
++  AddCase(BufferAtomicIdxenUsesDescriptorStride);
+   for (const u32 wave : {32u, 64u}) {
+     for (const bool robust : {false, true}) cases.push_back(BufferTailAccesses(wave, robust));
+   }
+@@ -58953,6 +59423,14 @@ int main(int argc, char **argv) {
+     RunCase(&vulkan, BufferLoadDwordx4SnapshotsOverlappingAddress());
+     RunCase(&vulkan, BufferLoadDwordx4ZeroesOnlyOutOfBoundsTail());
+     RunCase(&vulkan, BufferLoadDwordIdxenUsesDescriptorStride());
++    RunCase(&vulkan, BufferLoadIdxenWrappedIndex());
++    RunCase(&vulkan, BufferLoadIdxenUncheckedIndexWraps(2, 1));
++    RunCase(&vulkan, BufferLoadIdxenUncheckedIndexWraps(3, 16));
++    RunCase(&vulkan, BufferLoadIdxenUncheckedIndexWraps(0, UINT32_MAX));
++    for (const u32 soffset : {0u, 0x10000000u})
++      RunCase(&vulkan, BufferStoreIdxenWrappedIndex(soffset));
++    RunCase(&vulkan, BufferAtomicIdxenWrappedIndex());
++    RunCase(&vulkan, BufferAtomicIdxenUsesDescriptorStride());
+     RunCase(&vulkan, BufferStoreFormatXAddTidUsesLaneIndex());
+     RunCase(&vulkan, FlatVirtualAddressRebasesGuestAllocation());
+     return 0;
+@@ -59100,6 +59578,7 @@ int main(int argc, char **argv) {
+   if (argc == 2 && std::strcmp(argv[1], "--scheduler-only") == 0) {
+     VulkanHarness vulkan;
+     vulkan.CheckSchedulerTimeline();
++    vulkan.CheckSchedulerDetachedSubmission();
+     return 0;
+   }
+   if (argc == 2 && std::strcmp(argv[1], "--host-image-allocation-only") == 0) {
+@@ -59608,6 +60087,11 @@ int main(int argc, char **argv) {
+     vulkan.CheckBufferCacheDirtyGarbageCollection();
+     return 0;
+   }
++  if (argc == 2 && std::strcmp(argv[1], "--buffer-cache-detached-only") == 0) {
++    VulkanHarness vulkan;
++    vulkan.CheckBufferCacheDetachedDownload();
++    return 0;
++  }
+   if (argc == 2 && std::strcmp(argv[1], "--sampler-border-only") == 0) {
+     CheckImageSamplerSpecialization();
+     VulkanHarness vulkan;
+@@ -59848,6 +60332,7 @@ int main(int argc, char **argv) {
+   CheckWave64WholeWaveResults();
+   CheckPs5GameExampleImageClearRuntimeShape();
+   vulkan.CheckSchedulerTimeline();
++  vulkan.CheckSchedulerDetachedSubmission();
+   vulkan.CheckHostImageAllocation();
+   vulkan.CheckVideoOutHdr10ToSdr();
+   vulkan.CheckDescriptorHeapLargeSet();
+@@ -59899,6 +60384,7 @@ int main(int argc, char **argv) {
+     vulkan.CheckRasterization(false, Prospero::BufferFormat::k11_11_10Float);
+     vulkan.CheckRasterization(false, Prospero::BufferFormat::k10_10_10_2UScaled);
+     vulkan.CheckBufferCacheDirtyGarbageCollection();
++    vulkan.CheckBufferCacheDetachedDownload();
+   } else {
+     skipped_device_checks = true;
+   }
+diff --git a/tests/shaderCfgTests.cpp b/tests/shaderCfgTests.cpp
+index f4d25d49..511617c2 100644
+--- a/tests/shaderCfgTests.cpp
++++ b/tests/shaderCfgTests.cpp
+@@ -8403,6 +8403,72 @@ void TestMeshInputAssembly() {
+   }
+ }
+ 
++void TestMeshTaskLaunchGrid() {
++  using namespace ShaderRecompiler;
++  using namespace ShaderRecompiler::IR;
++  struct Case {
++    uint32_t groups, instances;
++  };
++  const Case cases[] = {{65535, 64}, {7, 65535}, {173400, 1}, {65536, 64}, {4194304, 1},
++                        {1, 76426},  {3, 70000}, {5, 3},      {1, 1}};
++  for (const auto &test : cases) {
++    const uint32_t last_group = test.groups - 1u;
++    const uint32_t last_instance = test.instances - 1u;
++    for (const auto &[group, instance] :
++         {std::pair{0u, 0u}, std::pair{last_group, 0u}, std::pair{0u, last_instance},
++          std::pair{last_group / 2u, last_instance / 2u}, std::pair{last_group, last_instance}}) {
++      for (const bool fast_launch : {false, true}) {
++        ShaderVertexInputInfo input{};
++        input.indirect_draw = true;
++        auto &mesh = input.mesh;
++        mesh.input_primitive = static_cast<uint32_t>(Prospero::PrimitiveType::kPointList);
++        mesh.wave_size = 64;
++        mesh.fast_launch = fast_launch;
++        mesh.primitives_per_group = mesh.vertices_per_group = fast_launch ? 1 : 12;
++        mesh.threads_num[0] = 64;
++        mesh.threads_num[1] = mesh.threads_num[2] = 1;
++        Decoder::Program decoded;
++        CFG::Graph graph;
++        CFG::BasicBlock block;
++        block.id = 0;
++        block.terminator.kind = CFG::TerminatorKind::Return;
++        graph.blocks.push_back(std::move(block));
++        graph.entry_block = 0;
++        Frontend::TranslateOptions options{};
++        options.stage = ShaderType::Mesh;
++        options.wave_size = mesh.wave_size;
++        options.user_data_count = 0;
++        options.input_info.vertex = &input;
++        auto program = Frontend::TranslateProgram(decoded, graph, options);
++        std::array<uint32_t, PushData::MeshTaskGroupIndexDword + 1u> payload{};
++        payload[0] = test.groups * mesh.vertices_per_group;
++        payload[PushData::MeshTaskInstanceGroupsDword] = test.groups;
++        payload[PushData::MeshTaskGroupIndexDword] = instance * test.groups + group;
++        for (auto &inst : *program.blocks.front()) {
++          if (inst.GetOpcode() == ValueOpcode::MeshDrawParameter) {
++            inst.ReplaceUsesWith(Value(payload.at(inst.Arg(0).U32())));
++          } else if (inst.GetOpcode() == ValueOpcode::GetBuiltin) {
++            Check(static_cast<StageInputKind>(inst.Arg(0).U32()) != StageInputKind::WorkgroupId,
++                  "an indirect mesh prolog read the host grid's coordinates");
++            inst.ReplaceUsesWith(Value(0u));
++          } else if (inst.GetOpcode() == ValueOpcode::LoadDeviceAddressU32) {
++            inst.ReplaceUsesWith(Value(0u));
++          }
++        }
++        ConstantPropagationPass(program.blocks);
++        std::array<uint32_t, 9> vgprs{};
++        for (const auto &inst : *program.blocks.front()) {
++          if (inst.GetOpcode() == ValueOpcode::SetVectorRegister) {
++            vgprs[RegIndex(inst.Arg(0).VectorRegister())] = inst.Arg(1).Resolve().U32();
++          }
++        }
++        Check(vgprs[5] == group * mesh.vertices_per_group && vgprs[fast_launch ? 6 : 8] == instance,
++              "a wrapped mesh launch changed the record's vertex or instance ID");
++      }
++    }
++  }
++}
++
+ void TestNewShaderRecompilerSetpcJumpTable() {
+   const uint32_t shader[] = {
+       EncodeSop2(0x07, 0, 0, 129), // s_min_u32 s0, s0, 1
+@@ -13809,6 +13875,7 @@ int main() {
+   TestMeshExportStorage();
+   TestMergedShaderUserDataSnapshot();
+   TestMeshInputAssembly();
++  TestMeshTaskLaunchGrid();
+   TestEmbeddedFetchPreservesSharedScalarLoad();
+   TestEmbeddedVertexFormatSwizzle();
+   TestNewShaderRecompilerSetpcJumpTable();

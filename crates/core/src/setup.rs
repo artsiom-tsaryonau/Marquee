@@ -16,6 +16,14 @@ use std::sync::Arc;
 /// `catalog/source-builds/`.
 const RECIPE_FILES: &[(&str, &str)] = &[
     (
+        "kytyps5-fixed/00-upstream-prs.patch",
+        include_str!("../../../catalog/source-builds/kytyps5-fixed/00-upstream-prs.patch"),
+    ),
+    (
+        "kytyps5-fixed/avplayer-close-race.patch",
+        include_str!("../../../catalog/source-builds/kytyps5-fixed/avplayer-close-race.patch"),
+    ),
+    (
         "kytyps5-fixed/build.sh",
         include_str!("../../../catalog/source-builds/kytyps5-fixed/build.sh"),
     ),
@@ -24,8 +32,18 @@ const RECIPE_FILES: &[(&str, &str)] = &[
         include_str!("../../../catalog/source-builds/kytyps5-fixed/depth-dcc-bits.patch"),
     ),
     (
+        "kytyps5-fixed/game-patches/PPSA21564-01.007.000.json",
+        include_str!(
+            "../../../catalog/source-builds/kytyps5-fixed/game-patches/PPSA21564-01.007.000.json"
+        ),
+    ),
+    (
         "kytyps5-fixed/meta-clear-runs.patch",
         include_str!("../../../catalog/source-builds/kytyps5-fixed/meta-clear-runs.patch"),
+    ),
+    (
+        "kytyps5-fixed/shake-key.patch",
+        include_str!("../../../catalog/source-builds/kytyps5-fixed/shake-key.patch"),
     ),
     (
         "kytyps5-fixed/thread-dispatch-on-gpu.patch",
@@ -36,12 +54,12 @@ const RECIPE_FILES: &[(&str, &str)] = &[
         include_str!("../../../catalog/source-builds/kytyps5-fixed/user-service-init.patch"),
     ),
     (
-        "kyty-demons-souls/build.sh",
-        include_str!("../../../catalog/source-builds/kyty-demons-souls/build.sh"),
-    ),
-    (
         "kyty-demons-souls/Containerfile",
         include_str!("../../../catalog/source-builds/kyty-demons-souls/Containerfile"),
+    ),
+    (
+        "kyty-demons-souls/build.sh",
+        include_str!("../../../catalog/source-builds/kyty-demons-souls/build.sh"),
     ),
     (
         "kyty-demons-souls/marquee-layout.patch",
@@ -52,44 +70,72 @@ const RECIPE_FILES: &[(&str, &str)] = &[
         include_str!("../../../catalog/source-builds/kyty-demons-souls/precompile.sh"),
     ),
     (
-        "rpcs3/build.sh",
-        include_str!("../../../catalog/source-builds/rpcs3/build.sh"),
-    ),
-    (
         "rpcs3/Containerfile",
         include_str!("../../../catalog/source-builds/rpcs3/Containerfile"),
+    ),
+    (
+        "rpcs3/build.sh",
+        include_str!("../../../catalog/source-builds/rpcs3/build.sh"),
     ),
     (
         "rpcs3/vk-empty-framebuffer.patch",
         include_str!("../../../catalog/source-builds/rpcs3/vk-empty-framebuffer.patch"),
     ),
     (
+        "shadps4/Containerfile",
+        include_str!("../../../catalog/source-builds/shadps4/Containerfile"),
+    ),
+    (
         "shadps4/build.sh",
         include_str!("../../../catalog/source-builds/shadps4/build.sh"),
     ),
     (
-        "shadps4/Containerfile",
-        include_str!("../../../catalog/source-builds/shadps4/Containerfile"),
+        "shadps4/marquee-avplayer-eof.patch",
+        include_str!("../../../catalog/source-builds/shadps4/marquee-avplayer-eof.patch"),
+    ),
+    (
+        "shadps4/marquee-barrier-runs.patch",
+        include_str!("../../../catalog/source-builds/shadps4/marquee-barrier-runs.patch"),
+    ),
+    (
+        "shadps4/marquee-exec-write.patch",
+        include_str!("../../../catalog/source-builds/shadps4/marquee-exec-write.patch"),
+    ),
+    (
+        "shadps4/marquee-glare.patch",
+        include_str!("../../../catalog/source-builds/shadps4/marquee-glare.patch"),
+    ),
+    (
+        "shadps4/marquee-gt-cores.patch",
+        include_str!("../../../catalog/source-builds/shadps4/marquee-gt-cores.patch"),
     ),
     (
         "shadps4/marquee-gt.patch",
         include_str!("../../../catalog/source-builds/shadps4/marquee-gt.patch"),
     ),
     (
-        "shadps4/marquee-ngs2.patch",
-        include_str!("../../../catalog/source-builds/shadps4/marquee-ngs2.patch"),
+        "shadps4/marquee-gt169.patch",
+        include_str!("../../../catalog/source-builds/shadps4/marquee-gt169.patch"),
     ),
     (
-        "shadps4/marquee-motion.patch",
-        include_str!("../../../catalog/source-builds/shadps4/marquee-motion.patch"),
+        "shadps4/marquee-host-sync.patch",
+        include_str!("../../../catalog/source-builds/shadps4/marquee-host-sync.patch"),
     ),
     (
         "shadps4/marquee-memory-safety.patch",
         include_str!("../../../catalog/source-builds/shadps4/marquee-memory-safety.patch"),
     ),
     (
-        "shadps4/marquee-glare.patch",
-        include_str!("../../../catalog/source-builds/shadps4/marquee-glare.patch"),
+        "shadps4/marquee-motion.patch",
+        include_str!("../../../catalog/source-builds/shadps4/marquee-motion.patch"),
+    ),
+    (
+        "shadps4/marquee-ngs2.patch",
+        include_str!("../../../catalog/source-builds/shadps4/marquee-ngs2.patch"),
+    ),
+    (
+        "shadps4/marquee-sdl-default-device.patch",
+        include_str!("../../../catalog/source-builds/shadps4/marquee-sdl-default-device.patch"),
     ),
     (
         "shadps4/marquee-sxlock.patch",
@@ -223,6 +269,14 @@ fn emulator_for(system: &str, title_id: &str) -> Result<Option<crate::emulators:
 /// Write the built-in recipes under `<data>/recipes/` and return one script.
 fn write_recipes(data: &Path, script: &str) -> Result<PathBuf> {
     let base = data.join("recipes");
+    // Only these files: a patch left from an older Marquee would be applied too.
+    // Build logs beside the folders stay.
+    for (name, _) in RECIPE_FILES {
+        let folder = base.join(name.split('/').next().unwrap_or(name));
+        if folder.is_dir() {
+            fs::remove_dir_all(folder)?;
+        }
+    }
     for (name, content) in RECIPE_FILES {
         let path = base.join(name);
         if let Some(parent) = path.parent() {
@@ -474,6 +528,13 @@ impl Core {
 mod tests {
     use super::*;
 
+    fn walkdir(folder: &Path) -> Vec<PathBuf> {
+        let entries = fs::read_dir(folder).unwrap().map(|e| e.unwrap().path());
+        entries
+            .flat_map(|p| if p.is_dir() { walkdir(&p) } else { vec![p] })
+            .collect()
+    }
+
     #[test]
     fn every_build_names_a_built_in_recipe_and_a_known_emulator() {
         let builds = builds().unwrap();
@@ -491,8 +552,24 @@ mod tests {
         }
         let tmp = tempfile::tempdir().unwrap();
         for build in &builds {
+            let stale = tmp.path().join("recipes/kytyps5-fixed/old.patch");
+            fs::create_dir_all(stale.parent().unwrap()).unwrap();
+            fs::write(&stale, b"x").unwrap();
             let script = write_recipes(tmp.path(), &build.script).unwrap();
-            assert!(script.is_file());
+            assert!(script.is_file() && !stale.exists());
+        }
+        // A script applies every patch it finds, so a patch missing from the list
+        // would silently build something else than the repository does.
+        let catalog = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../catalog/source-builds");
+        for script in builds.iter().map(|b| &b.script) {
+            let folder = Path::new(script).parent().unwrap();
+            for file in walkdir(&catalog.join(folder)) {
+                let name = file.strip_prefix(&catalog).unwrap().to_str().unwrap();
+                assert!(
+                    name.ends_with(".md") || RECIPE_FILES.iter().any(|(n, _)| *n == name),
+                    "{name} is not built into Marquee"
+                );
+            }
         }
         // The KytyPS5 recipe reads the image recipe beside it.
         assert!(tmp
@@ -580,7 +657,7 @@ mod tests {
             .join("builds/kytyps5-fixed/kyty_emulator");
         fs::create_dir_all(program.parent().unwrap()).unwrap();
         fs::write(&program, b"x").unwrap();
-        fs::write(program.with_file_name("revision"), "7\n").unwrap();
+        fs::write(program.with_file_name("revision"), "8\n").unwrap();
         let ready = core.title_setup("ps5", "PPSA02530").unwrap();
         assert!(need(&ready, "kytyps5-fixed").unwrap().ready);
         // A build from an older recipe counts as missing until it is rebuilt.

@@ -8,10 +8,10 @@
 # BUILD_ONLY=1 builds without installing. BUILD_CPUS="8-15,24-31" and BUILD_JOBS
 # keep a running game's cores free.
 set -eu
-# The commit behind KytyPS5-2026-11-26-61db2f8 (catalog/emulators/kytyps5.json).
-commit=61db2f8874d4a94fd2908a87cefa973ddc48ef6e
+# The commit behind KytyPS5-2026-12-04-d3e3251 (catalog/emulators/kytyps5.json).
+commit=d3e325159e5ce6cdb580c6f6b360430489fd0cda
 # Raise with every change to the patches; catalog/setup.json asks for the same.
-revision=7
+revision=8
 recipe=$(cd "$(dirname "$0")" && pwd)
 data=${1:-${XDG_DATA_HOME:-$HOME/.local/share}/marquee}
 work=${MARQUEE_BUILD_DIR:-${XDG_CACHE_HOME:-$HOME/.cache}/marquee-builds/kytyps5-fixed}
@@ -19,7 +19,10 @@ jobs=${BUILD_JOBS:-$(nproc)}
 cpus=${BUILD_CPUS:-0-$(($(nproc) - 1))}
 mkdir -p "$work"
 [ -d "$work/src/.git" ] || git clone -q --filter=blob:none https://github.com/KytyPS5/KytyPS5.git "$work/src"
-git -C "$work/src" fetch -q origin || true
+# Only this commit: a whole fetch into an older partial clone can fail
+# ("pack has unresolved deltas"), and then the checkout below cannot work.
+git -C "$work/src" cat-file -e "$commit^{commit}" 2>/dev/null \
+    || git -C "$work/src" fetch -q --depth 1 origin "$commit"
 git -C "$work/src" checkout -q --force "$commit"
 # Files a patch added last time are untracked and would stop it applying again;
 # the build folder (_Build) is ignored and kept.
@@ -41,6 +44,8 @@ out=$data/builds/kytyps5-fixed
 install -D -m 755 "$work/src/_Build/linux/kyty_emulator" "$out/kyty_emulator"
 rm -rf "${out:?}/assets"
 cp -r "$work/src/_Build/linux/assets" "$out/assets"
-{ echo "$commit"; (cd "$recipe" && sha256sum ./*.patch); } > "$out/source.txt"
+# Changes to one game in memory; the launcher picks by title and version.
+cp -r "$recipe/game-patches" "$out/assets/game-patches"
+{ echo "$commit"; (cd "$recipe" && sha256sum ./*.patch game-patches/*.json); } > "$out/source.txt"
 echo "$revision" > "$out/revision"
 echo "installed $out/kyty_emulator"

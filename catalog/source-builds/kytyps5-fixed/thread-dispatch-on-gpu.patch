@@ -1,8 +1,8 @@
 diff --git a/CMakeLists.txt b/CMakeLists.txt
-index 40a05c17..e250abfb 100644
+index 57acd969..db1fc6e0 100644
 --- a/CMakeLists.txt
 +++ b/CMakeLists.txt
-@@ -368,6 +368,7 @@ add_gpu_blit_shader(gpu_imgui_hdr gpu_video_out_overlay.frag -DIMGUI_HDR=1)
+@@ -370,6 +370,7 @@ add_gpu_blit_shader(gpu_imgui_hdr gpu_video_out_overlay.frag -DIMGUI_HDR=1)
  add_gpu_blit_shader(gpu_pssr_linear gpu_pssr_linear.comp)
  add_gpu_blit_shader(gpu_bvh_mirror gpu_bvh_mirror.comp)
  add_gpu_blit_shader(gpu_bvh_walk gpu_bvh_mirror.comp -DWALK=1)
@@ -11,7 +11,7 @@ index 40a05c17..e250abfb 100644
  add_gpu_blit_shader(gpu_mesh_indirect gpu_mesh_indirect.task --target-env spirv1.5)
  list(APPEND kyty_emulator_src ${gpu_blit_shader_headers})
 diff --git a/src/graphics/guest_gpu/graphicsRun.cpp b/src/graphics/guest_gpu/graphicsRun.cpp
-index 70df7ad8..d5f70cdc 100644
+index d4199c26..bc666c01 100644
 --- a/src/graphics/guest_gpu/graphicsRun.cpp
 +++ b/src/graphics/guest_gpu/graphicsRun.cpp
 @@ -890,12 +890,6 @@ void CommandProcessor::ProcessPssr(const Pssr::Request& request) {
@@ -60,7 +60,7 @@ index f5e67da4..fa672fd3 100644
  	vk::PipelineLayout                    m_pssr_pipeline_layout   = nullptr;
  	vk::Pipeline                          m_pssr_pipeline          = nullptr;
 diff --git a/src/graphics/host_gpu/renderer/renderCompute.cpp b/src/graphics/host_gpu/renderer/renderCompute.cpp
-index ad1bf855..c4fa5324 100644
+index f6a7a12b..ee4928ec 100644
 --- a/src/graphics/host_gpu/renderer/renderCompute.cpp
 +++ b/src/graphics/host_gpu/renderer/renderCompute.cpp
 @@ -1,3 +1,4 @@
@@ -68,7 +68,7 @@ index ad1bf855..c4fa5324 100644
  #include "common/assert.h"
  #include "common/common.h"
  #include "common/debugCounters.h"
-@@ -260,6 +261,13 @@ static void BindSharedMemory(RenderContext& context, ShaderComputeInputInfo& inp
+@@ -265,6 +266,13 @@ static void BindSharedMemory(RenderContext& context, ShaderComputeInputInfo& inp
  		cache.ReadMemory(indirect_args, sizeof(vk::DispatchIndirectCommand));
  		std::memcpy(input.workgroup_counts, reinterpret_cast<const void*>(indirect_args),
  		            sizeof(input.workgroup_counts));
@@ -82,7 +82,7 @@ index ad1bf855..c4fa5324 100644
  	}
  	// LDS has no contents to preserve between dispatches. The existing shader hazard
  	// barriers also order other users of this GPU-only utility buffer.
-@@ -278,6 +286,13 @@ static void BindSharedMemory(RenderContext& context, ShaderComputeInputInfo& inp
+@@ -283,6 +291,13 @@ static void BindSharedMemory(RenderContext& context, ShaderComputeInputInfo& inp
  	bindings.shared_memory = {storage.Handle(), 0, size};
  }
  
@@ -96,7 +96,7 @@ index ad1bf855..c4fa5324 100644
  static bool HasStorageWrites(const ShaderComputeInputInfo& input_info,
                               const PreparedBindings&       bindings) {
  	const auto& images = input_info.stage.module->info.info.images;
-@@ -496,8 +511,8 @@ void RenderExecutor::DispatchDirect(CommandBuffer& buffer, uint32_t thread_group
+@@ -502,8 +517,8 @@ void RenderExecutor::DispatchDirect(CommandBuffer& buffer, uint32_t thread_group
  
  void RenderExecutor::DispatchIndirect(CommandBuffer& buffer, uint64_t args_addr, uint32_t mode,
                                        bool async_compute) {
@@ -107,7 +107,7 @@ index ad1bf855..c4fa5324 100644
  	m_context.GetCommandScheduler().PopPendingOperations();
  	Common::LockGuard lock(m_context.GetMutex());
  	vk::DispatchIndirectCommand args {};
-@@ -513,6 +528,8 @@ void RenderExecutor::DispatchIndirect(CommandBuffer& buffer, uint64_t args_addr,
+@@ -519,6 +534,8 @@ void RenderExecutor::DispatchIndirect(CommandBuffer& buffer, uint64_t args_addr,
  	ShaderComputeInputInfo input_info {};
  	input_info.async_compute = async_compute;
  	input_info.indirect_args_address = args_addr;
@@ -116,7 +116,7 @@ index ad1bf855..c4fa5324 100644
  	m_context.GetImageHeap().BeginDraw();
  	if (!m_context.GetPipelineCache().GetComputeProgram(cs_regs, input_info)) return;
  	buffer.EndRendering();
-@@ -537,6 +554,24 @@ void RenderExecutor::DispatchIndirect(CommandBuffer& buffer, uint64_t args_addr,
+@@ -543,6 +560,24 @@ void RenderExecutor::DispatchIndirect(CommandBuffer& buffer, uint64_t args_addr,
  	    args_addr, sizeof(vk::DispatchIndirectCommand), false);
  	EXIT_IF((args_offset & 3u) != 0);
  	RebindBuffers(bindings);
@@ -141,15 +141,15 @@ index ad1bf855..c4fa5324 100644
  	CommitBindings(buffer, vk::PipelineBindPoint::eCompute, pipeline,
  	               std::span {&descriptor_stage, 1u});
  	const auto vk_buffer = buffer.Handle();
-@@ -544,7 +579,7 @@ void RenderExecutor::DispatchIndirect(CommandBuffer& buffer, uint64_t args_addr,
+@@ -550,7 +585,7 @@ void RenderExecutor::DispatchIndirect(CommandBuffer& buffer, uint64_t args_addr,
  		ShaderWriteHazardBarrier(vk_buffer, vk::PipelineStageFlagBits::eComputeShader);
  	}
  	vk_buffer.bindPipeline(vk::PipelineBindPoint::eCompute, pipeline.pipeline);
 -	vk_buffer.dispatchIndirect(args_buffer->Handle(), args_offset);
 +	vk_buffer.dispatchIndirect(dispatch_record.buffer, dispatch_record.groups_offset);
  	Common::DebugCounters::Add(Common::DebugCounters::Counter::Dispatches);
+ 	m_context.GetBufferCache().RecordPendingWrites(program.has_address_writes);
  	ShaderAccessBarrier(vk_buffer, vk::PipelineStageFlagBits::eComputeShader);
- 	ResetBindings();
 diff --git a/src/graphics/host_gpu/renderer/renderPssr.cpp b/src/graphics/host_gpu/renderer/renderPssr.cpp
 index 7967765c..15e32454 100644
 --- a/src/graphics/host_gpu/renderer/renderPssr.cpp
@@ -399,10 +399,10 @@ index 00000000..e9a9c05b
 +    target[base + 6u] = threads.z;
 +}
 diff --git a/src/graphics/shader/recompiler/backend/spirv/spirvEmitterFlow.cpp b/src/graphics/shader/recompiler/backend/spirv/spirvEmitterFlow.cpp
-index c45e5973..a18071aa 100644
+index 110172e4..6fb0a85a 100644
 --- a/src/graphics/shader/recompiler/backend/spirv/spirvEmitterFlow.cpp
 +++ b/src/graphics/shader/recompiler/backend/spirv/spirvEmitterFlow.cpp
-@@ -778,6 +778,26 @@ uint32_t EmitGetDispatchThreadExtent(ValueEmitContext& ctx, const IR::Inst& inst
+@@ -767,6 +767,26 @@ uint32_t EmitGetDispatchThreadExtent(ValueEmitContext& ctx, const IR::Inst& inst
  	if (start == IR::PushData::NoStart || !inst.Arg(0).IsImmediate() || inst.Arg(0).U32() >= 3u) {
  		ctx.Fail(inst, "invalid dispatch thread extent");
  	}
@@ -430,10 +430,10 @@ index c45e5973..a18071aa 100644
  }
  
 diff --git a/src/graphics/shader/recompiler/backend/spirv/spirvEmitterModule.cpp b/src/graphics/shader/recompiler/backend/spirv/spirvEmitterModule.cpp
-index 1ba22cdd..1451a16e 100644
+index 0b6ec50b..148747ca 100644
 --- a/src/graphics/shader/recompiler/backend/spirv/spirvEmitterModule.cpp
 +++ b/src/graphics/shader/recompiler/backend/spirv/spirvEmitterModule.cpp
-@@ -772,7 +772,9 @@ void DefineModule(EmitterState& state) {
+@@ -778,7 +778,9 @@ void DefineModule(EmitterState& state) {
  	}
  	const bool physical_addresses =
  	    state.program.info.uses_dma || state.program.info.uses_image_heap ||

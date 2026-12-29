@@ -1,0 +1,107 @@
+diff --git a/src/graphics/presentation/window/hostInput.cpp b/src/graphics/presentation/window/hostInput.cpp
+index 90eeb8a6..773ac0fa 100644
+--- a/src/graphics/presentation/window/hostInput.cpp
++++ b/src/graphics/presentation/window/hostInput.cpp
+@@ -502,6 +502,10 @@ void SetControl(std::size_t control, bool down) {
+ 	SetStickKey(info.axis, info.positive, down);
+ }
+ 
++// Marquee: V held shakes the pad, for prompts a keyboard cannot answer.
++bool           g_shake_held     = false;
++constexpr int  SHAKE_INTERVAL_MS = 8;
++
+ void DefaultKeyboardInput(int key_code, bool down) {
+ 	switch (NormalizeKey(static_cast<SDL_Keycode>(key_code))) {
+ 		case SDLK_BACKSPACE: SetTouchPad(0.25f, down); return;
+@@ -511,6 +515,7 @@ void DefaultKeyboardInput(int key_code, bool down) {
+ 			}
+ 			return;
+ 		case SDLK_TAB: SetTouchPad(0.75f, down); return;
++		case SDLK_V: g_shake_held = down; return;
+ 		case SDLK_1: CycleSettingOnPress(Controller::Setting::SpeakerVolume, down); return;
+ 		case SDLK_2: CycleSettingOnPress(Controller::Setting::VibrationIntensity, down); return;
+ 		case SDLK_3: CycleSettingOnPress(Controller::Setting::TriggerEffectIntensity, down); return;
+@@ -1022,6 +1027,10 @@ bool HostInputWaitEvent(SDL_Event* event, int max_wait_ms) {
+ 	if (const int swipe_timeout = PollTouchPadSwipe(SDL_GetTicks()); swipe_timeout >= 0) {
+ 		timeout = timeout < 0 ? swipe_timeout : std::min(timeout, swipe_timeout);
+ 	}
++	if (g_shake_held) {
++		Controller::ShakeMotion(Controller::HOST_INPUT_CONTROLLER_ID);
++		timeout = timeout < 0 ? SHAKE_INTERVAL_MS : std::min(timeout, SHAKE_INTERVAL_MS);
++	}
+ 	timeout              = timeout < 0 ? max_wait_ms : std::min(timeout, max_wait_ms);
+ 	const bool has_event = SDL_WaitEventTimeout(event, timeout);
+ 
+@@ -1041,6 +1050,7 @@ bool HostInputWaitEvent(SDL_Event* event, int max_wait_ms) {
+ 	    event->window.windowID == SDL_GetWindowID(g_mouse_window)) {
+ 		g_mouse.next_poll = 0;
+ 		CenterMouseStick();
++		g_shake_held = false;
+ 	}
+ 	return has_event;
+ }
+diff --git a/src/libs/controller.cpp b/src/libs/controller.cpp
+index 7cddfa14..c2622aec 100644
+--- a/src/libs/controller.cpp
++++ b/src/libs/controller.cpp
+@@ -124,6 +124,7 @@ public:
+ 	void RightStick(int id, int x, int y);
+ 	void TouchPad(int id, int finger, bool down, float x, float y, bool click);
+ 	void Motion(int id, Sensor sensor, const float* data, uint64_t time_us);
++	void ShakeMotion(int id);
+ 	void SetMotionSensorState(bool enable);
+ 	void ResetOrientation();
+ 	void ToggleGyroEmulation(int id);
+@@ -795,6 +796,26 @@ void GameController::UpdateEmulatedTilt() {
+ 	m_state.gyro = {};
+ }
+ 
++// One sample of a pad shaken from the keyboard: about 5 swings a second along its long
++// axis and around the axis that points out of it, 2 G each way. The attitude stays level.
++void GameController::ShakeMotion(int id) {
++	Common::LockGuard lock(m_mutex);
++	if ((id != HOST_INPUT_CONTROLLER_ID && id != m_active_id) || !m_motion_enabled) {
++		return;
++	}
++	const uint64_t now   = LibKernel::KernelGetProcessTime();
++	const float    phase = static_cast<float>(now % 200000) * 0.00003141593f;
++	const float    swing = std::sin(phase);
++	const auto     rest  = m_state.accel;
++	m_state.accel[0] += 2.0f * swing;
++	m_state.gyro = {0.0f, 0.0f, 8.0f * std::cos(phase)};
++	m_state.time = now;
++	AddState();
++	// The next sample starts from rest, so letting go of the key ends the shake.
++	m_state.accel = rest;
++	m_state.gyro  = {};
++}
++
+ void GameController::ToggleGyroEmulation(int id) {
+ 	Common::LockGuard lock(m_mutex);
+ 	if (id != HOST_INPUT_CONTROLLER_ID && id != m_active_id) {
+@@ -1154,6 +1175,13 @@ void ToggleGyroEmulation(int id) {
+ 	}
+ }
+ 
++void ShakeMotion(int id) {
++	Common::LockGuard lock(g_router_mutex);
++	if (auto* player = PlayerForDevice(id)) {
++		player->ShakeMotion(id);
++	}
++}
++
+ void ResetInputState() {
+ 	for (const auto& player: g_players) {
+ 		if (player != nullptr) {
+diff --git a/src/libs/controller.h b/src/libs/controller.h
+index 2bc7b135..e2e582f7 100644
+--- a/src/libs/controller.h
++++ b/src/libs/controller.h
+@@ -89,6 +89,7 @@ void SetRightStick(int id, int x, int y);
+ void SetTouchPad(int id, int finger, bool down, float x, float y, bool click = true);
+ void SetSensor(int id, Sensor sensor, const float* data, uint64_t time_us);
+ void ToggleGyroEmulation(int id);
++void ShakeMotion(int id);
+ void ResetInputState();
+ int  GetActiveControllerId();
+ // True when the player has a keyboard or gamepad assigned.

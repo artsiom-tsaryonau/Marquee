@@ -1,13 +1,13 @@
 # KytyPS5 with Marquee's fixes (official build)
 
 `build.sh` builds the official commit behind Marquee's pinned release
-(`61db2f8`, KytyPS5-2026-11-26) with every `*.patch` in this folder, in name
+(`d3e3251`, KytyPS5-2026-12-04) with every `*.patch` in this folder, in name
 order (GPL-2.0, like the emulator). It installs the result under
 `<data>/builds/kytyps5-fixed/`. The `kytyps5` launcher then uses it for every
 title of that runner. Delete the folder to go back to the downloaded release.
 Without this build, PRAGMATA falls back to the
 [RE Engine build](../kyty-re-engine/README.md) if that one is built. Setup
-offers this build for PRAGMATA.
+offers this build for PRAGMATA and ASTRO BOT.
 
 This is the "one KytyPS5, fixes in one place" build from the
 [roadmap](../../../docs/ROADMAP.md): the official commit Marquee pins, plus
@@ -18,13 +18,28 @@ setup rebuilds older builds.
 
 | Patch | Fixes |
 | --- | --- |
+| `00-upstream-prs.patch` | Upstream PRs #2740, #2802, #2822 and #2931, not merged there on 2026-12-23: read-backs of GPU memory that do not hold up the frame, and other fixes for ASTRO BOT. Applied first; drop each part once official has it |
 | `avplayer-close-race.patch` | TMNT: Shredder's Revenge sometimes closes the emulator when its intro video is skipped: the game closes the video player while its own audio thread still asks whether the player is active, and the emulator read the freed player (a fault in `pthread_mutex_lock` from `AvPlayerIsActive`, thread `av_audio_output_thread`). Handles now stay valid while a call uses them; a closed handle reads as null |
 | `depth-dcc-bits.patch` | Demon's Souls exits in character creation: "unsupported sampled depth image" |
 | `meta-clear-runs.patch` | PRAGMATA hangs while loading (`Xid 109`) |
-| `mip-view-past-max.patch` | ASTRO BOT exits 14 s after launch: "unsupported texture mip view changes physical layout" (upstream PR #2172, revision 6) |
-| `read-protected-pages.patch` | A file read into a GPU-watched page returns short (upstream PR #2141, revision 7). Upstream reports ASTRO BOT asserts from it; no change seen here |
+| `shake-key.patch` | ASTRO BOT asks to shake the controller, which a keyboard cannot: holding V shakes it |
 | `thread-dispatch-on-gpu.patch` | PRAGMATA's frame rate: about 1,100 times a second the emulator read an indirect dispatch's thread counts back to the CPU, draining the GPU each time |
 | `user-service-init.patch` | TMNT: Shredder's Revenge ignores every key at "Press any button" |
+
+Revision 8 (2026-12-23) moved from `61db2f8` to `d3e3251` and dropped
+`mip-view-past-max.patch` and `read-protected-pages.patch`, whose fixes the new
+base and the merged PRs contain.
+
+`game-patches/<title id>-<version>.json` changes one game's program in memory,
+for exactly that title and version; the launcher passes it as `--game-patch`. The
+game's files stay as they are.
+
+**Checked 2026-12-23 (revision 8), hidden runs:**
+- ASTRO BOT: 6 of 6 runs of 110 s passed the opening, and two runs of 400 s
+  reached play, at about 57 fps.
+- TMNT 60 fps, Guilty Gear 59–60 fps, as before.
+- PRAGMATA: @PRAG@
+- No `Xid` in any run.
 
 **Checked 2026-12-03 through normal Play (revision 4):**
 - PRAGMATA: title, intro, walking in the first corridor and the lobby, no
@@ -34,14 +49,20 @@ setup rebuilds older builds.
   checked on revision 2; revision 4 changes only thread-dimension indirect
   dispatches.
 
-**Checked 2026-12-13 (revision 7), hidden runs:** ASTRO BOT reaches its title,
-save slots and the start of the opening scene, then stops on its own assert
-"There are too many objects/batches in this scene" (not fixed). PRAGMATA
-reached its first settings screen, Guilty Gear its menus and TMNT the how-to-play
-screens, with no faults; frame rates were not measured.
-
 The build matches the release's settings (Release, clang, ThinLTO); the release
 also builds its Qt launcher, which Marquee does not use.
+
+## ASTRO BOT: command buffers too small
+
+The game records its drawing into five command buffers of a fixed size (7, 7, 4,
+4 and 6 MB) and stops with "There are too many objects/batches in this scene"
+when one is full. On this emulator they fill up in the opening, in the threads
+`Draw Shadow` and `Draw Geometry`. It looked like a null write at guest pc
+`0x9004a020e`, which is that assert. Why they need more room here than on the
+console is not known. The game patch doubles all five.
+
+Open: one earlier run stopped on an empty file name in the thread
+`GfxModelStreamerThread` (guest pc `0x90706b5be`), seen once.
 
 ## PRAGMATA: a skipped clear
 

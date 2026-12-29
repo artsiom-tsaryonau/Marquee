@@ -9,9 +9,9 @@
   "asset_suffix": "Linux-x86_64.tar.gz",
   "asset_excludes": [],
   "download": {
-    "url": "https://github.com/KytyPS5/KytyPS5/releases/download/KytyPS5-2026-11-26-61db2f8/KytyPS5-2026-11-26-61db2f8-Linux-x86_64.tar.gz",
-    "sha256": "382538a88da20a2b24b9aaa3ba6d910f731df7a1d8962ec7e3b91490191a9109",
-    "version": "KytyPS5-2026-11-26-61db2f8"
+    "url": "https://github.com/KytyPS5/KytyPS5/releases/download/KytyPS5-2026-12-04-d3e3251/KytyPS5-2026-12-04-d3e3251-Linux-x86_64.tar.gz",
+    "sha256": "7587680a2eb97ab91e5a6fb66173252ff26b38dc78bc993a9787356ab92dfd25",
+    "version": "KytyPS5-2026-12-04-d3e3251"
   },
   "binary": "marquee-run.sh",
   "launcher": "kyty",
